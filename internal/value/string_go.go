@@ -14,18 +14,25 @@ const (
 	// keeps their hash and atom.
 	aliasMin = 32
 
-	highBits      uint64 = 0x8080_8080_8080_8080
-	wordBytes            = 8
-	surrogateLow         = 0xD800
-	surrogateHigh        = 0xDC00
-	surrogateEnd         = 0xE000
-	firstAstral          = 0x10000
-	surrogateBits        = 10
-	surrogateMask        = 1<<surrogateBits - 1
-	maxUnit              = 0xFFFF
-	utf8TwoBytes         = 0x800
-	utf8ThreeByte        = 3
-	latin1UTF8Max        = 2
+	highBits            uint64 = 0x8080_8080_8080_8080
+	wordBytes                  = 8
+	surrogateLow               = 0xD800
+	surrogateHigh              = 0xDC00
+	surrogateEnd               = 0xE000
+	firstAstral                = 0x10000
+	surrogateBits              = 10
+	surrogateMask              = 1<<surrogateBits - 1
+	maxUnit                    = 0xFFFF
+	utf8TwoBytes               = 0x800
+	utf8ThreeByte              = 3
+	latin1UTF8Max              = 2
+	wtf8SurrogateLen           = 3
+	wtf8SurrogateLead          = 0xED
+	wtf8SurrogateSecond        = 0xA0
+	continuationMin            = 0x80
+	continuationMax            = 0xBF
+	continuationBits           = 0x3F
+	continuationShift          = 6
 )
 
 func asciiString(text string) bool {
@@ -90,6 +97,47 @@ func FromGo(text string) (String, bool) {
 	}
 	s.w |= flagWide
 	return s, true
+}
+
+// FromWTF8 reports false for more than MaxLength code units. A lone surrogate that the text encodes the way UTF-8
+// encodes a code point stays a lone surrogate, and other invalid bytes become U+FFFD. The frontend writes string
+// literals in this form.
+func FromWTF8(text string) (String, bool) {
+	if asciiString(text) || !hasSurrogate(text) {
+		return FromGo(text) // Avoids the buffer of units for text without a surrogate.
+	}
+	units := make([]uint16, 0, len(text))
+	for i := 0; i < len(text); {
+		if c, ok := surrogateAt(text, i); ok {
+			units = append(units, c)
+			i += wtf8SurrogateLen
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(text[i:])
+		units = utf16.AppendRune(units, r)
+		i += size
+	}
+	return FromUTF16(units)
+}
+
+// hasSurrogate reports whether text encodes a surrogate, which only the lead byte 0xED followed by 0xA0 or above
+// can begin.
+func hasSurrogate(text string) bool {
+	for i := range len(text) {
+		if _, ok := surrogateAt(text, i); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// surrogateAt returns the surrogate that the three bytes at i encode, and false if they encode none.
+func surrogateAt(text string, i int) (uint16, bool) {
+	if i+wtf8SurrogateLen > len(text) || text[i] != wtf8SurrogateLead || text[i+1] < wtf8SurrogateSecond ||
+		text[i+1] > continuationMax || text[i+2] < continuationMin || text[i+2] > continuationMax {
+		return 0, false
+	}
+	return surrogateLow | uint16(text[i+1]&continuationBits)<<continuationShift | uint16(text[i+2]&continuationBits), true
 }
 
 // ToGo returns s as UTF-8 text. A lone surrogate becomes U+FFFD. An ASCII s is returned without copying.
