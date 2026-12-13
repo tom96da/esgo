@@ -1,0 +1,4 @@
+[submodule "testdata/test262"]
+	path = testdata/test262
+	url = https://github.com/tc39/test262.git
+	shallow = true
