@@ -134,7 +134,7 @@ func GetFunctionRealm(c *Agent, o *Object) *Realm {
 func Call(c *Agent, f, this value.Value, args ...value.Value) value.Value {
 	o := ObjectOf(f)
 	if o == nil || !o.IsCallable() {
-		c.ThrowTypeError("not a function")
+		c.ThrowTypeError(DescribeValue(f) + " is not a function")
 	}
 	return o.shape.kind.Call(c, o, this, args)
 }

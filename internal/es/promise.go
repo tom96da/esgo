@@ -90,7 +90,7 @@ func FulfillPromise(c *Agent, promise *Object, v value.Value) {
 func NewPromiseCapability(c *Agent, ctor value.Value) *PromiseCapability {
 	ctorObject := ObjectOf(ctor)
 	if ctorObject == nil || !ctorObject.IsConstructor() {
-		c.ThrowTypeError("not a constructor")
+		c.ThrowTypeError(DescribeValue(ctor) + " is not a constructor")
 	}
 	resolve, reject := value.Undefined(), value.Undefined()
 	executor := NewNative(c, c.realm, value.Empty().Value(), executorLength, executorSteps(&resolve, &reject))

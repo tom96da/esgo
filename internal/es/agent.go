@@ -77,7 +77,7 @@ func (c *Agent) Enter(r *Realm) *Realm {
 	c.depth++
 	if c.depth > c.depthLimit {
 		c.depth--
-		c.ThrowRangeError("Maximum call stack size exceeded")
+		c.ThrowRangeError("maximum call stack size exceeded")
 	}
 	saved := c.realm
 	c.realm = r

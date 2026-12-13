@@ -88,7 +88,8 @@ func newThrowTypeError(c *Agent, r *Realm) *Object {
 }
 
 func throwTypeError(c *Agent, _ value.Value, _ []value.Value) value.Value {
-	c.ThrowTypeError("restricted property")
+	c.ThrowTypeError(`"caller", "callee" and "arguments" cannot be accessed` +
+		" on strict functions and their arguments objects")
 	return value.Undefined()
 }
 

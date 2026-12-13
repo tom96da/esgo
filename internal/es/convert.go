@@ -56,7 +56,7 @@ func ToPrimitive(c *Agent, val value.Value, hint Hint) value.Value {
 	s, _ := value.FromGo(hint.name())
 	result := Call(c, exotic, val, s.Value())
 	if result.IsObject() {
-		c.ThrowTypeError("cannot convert object to primitive value")
+		c.ThrowTypeError("cannot convert an object to a primitive value")
 	}
 	return result
 }
@@ -74,7 +74,7 @@ func ordinaryToPrimitive(c *Agent, o *Object, hint Hint) value.Value {
 			}
 		}
 	}
-	c.ThrowTypeError("cannot convert object to primitive value")
+	c.ThrowTypeError("cannot convert an object to a primitive value")
 	return value.Undefined()
 }
 
@@ -178,7 +178,7 @@ func ToObject(c *Agent, val value.Value) *Object {
 	r := c.realm
 	switch val.Kind() {
 	case value.KindUndefined, value.KindNull:
-		c.ThrowTypeError("cannot convert undefined or null to object")
+		c.ThrowTypeError("cannot convert " + DescribeValue(val) + " to an object")
 	case value.KindBoolean:
 		return newWrapper(c, r.Intrinsic(BooleanPrototype), booleanKind, val)
 	case value.KindNumber:
@@ -193,7 +193,7 @@ func ToObject(c *Agent, val value.Value) *Object {
 		return ObjectOf(val)
 	case value.KindHole, value.KindUninitialized, value.KindInternal:
 	}
-	c.ThrowTypeError("cannot convert to object")
+	c.ThrowTypeError("cannot convert " + DescribeValue(val) + " to an object")
 	return nil
 }
 
@@ -226,7 +226,7 @@ func GetMethod(c *Agent, val value.Value, k value.Key) value.Value {
 		return value.Undefined()
 	}
 	if obj := ObjectOf(f); obj == nil || !obj.IsCallable() {
-		c.ThrowTypeError("not a function")
+		c.ThrowTypeError(DescribeValue(f) + " is not a function")
 	}
 	return f
 }

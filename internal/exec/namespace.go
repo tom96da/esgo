@@ -138,7 +138,7 @@ func namespaceGet(c *es.Agent, o *es.Object, k value.Key, receiver value.Value) 
 	}
 	v := binding.cell.V
 	if v.IsUninitialized() {
-		c.ThrowReferenceError("the binding " + k.String() + " is not initialized")
+		c.ThrowReferenceError("the binding " + es.QuoteKey(k) + " is not initialized")
 	}
 	return v
 }
