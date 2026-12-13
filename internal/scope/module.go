@@ -1,0 +1,36 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package scope
+
+import (
+	"github.com/tom96da/esgo/internal/syntax"
+)
+
+// declareImports declares the import bindings of a module before anything else.
+func (a *analyzer) declareImports(prog *syntax.Program, top *Scope) {
+	for _, s := range prog.Body {
+		if d, ok := s.(*syntax.ImportDecl); ok {
+			for _, id := range syntax.BoundNames(nil, d) {
+				a.declare(top, id.Name, BindImport, true, id, id.Start)
+			}
+		}
+	}
+}
+
+// checkExports applies the early errors that the ExportedNames of a module have a duplicate, and that an
+// ExportedBinding is not declared.
+func (a *analyzer) checkExports(prog *syntax.Program, top *Scope) {
+	seen := map[string]bool{}
+	for _, e := range prog.ExportEntries {
+		if !e.Star {
+			if seen[e.ExportName] {
+				a.fail(e.Pos, "the export name "+syntax.Quote(e.ExportName)+" is repeated")
+			}
+			seen[e.ExportName] = true
+		}
+		if e.Request < 0 && top.Names[e.LocalName] == nil {
+			a.fail(e.Pos, "the exported binding "+syntax.Quote(e.LocalName)+" is not declared in the module")
+		}
+	}
+}
