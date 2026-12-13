@@ -1,0 +1,382 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package es
+
+import (
+	"slices"
+
+	"github.com/tom96da/esgo/internal/value"
+)
+
+// Fields that a property descriptor has.
+const (
+	HasValue uint8 = 1 << iota
+	HasWritable
+	HasGet
+	HasSet
+	HasEnumerable
+	HasConfigurable
+
+	hasAccessorFields = HasGet | HasSet
+	hasDataFields     = HasValue | HasWritable
+)
+
+// PropertyDescriptor is the specification's Property Descriptor. Has records which fields are present, and Attrs
+// holds the writable, enumerable and configurable fields that are.
+type PropertyDescriptor struct {
+	Value value.Value
+	Get   value.Value
+	Set   value.Value
+	Attrs uint8
+	Has   uint8
+}
+
+// DataDescriptor returns a complete data descriptor.
+func DataDescriptor(v value.Value, attrs uint8) PropertyDescriptor {
+	return PropertyDescriptor{
+		Value: v, Attrs: attrs &^ AttrAccessor,
+		Has: HasValue | HasWritable | HasEnumerable | HasConfigurable,
+	}
+}
+
+// AccessorDescriptor returns a complete accessor descriptor. An absent function is undefined.
+func AccessorDescriptor(get, set value.Value, attrs uint8) PropertyDescriptor {
+	return PropertyDescriptor{
+		Get: get, Set: set, Attrs: attrs&(AttrEnumerable|AttrConfigurable) | AttrAccessor,
+		Has: HasGet | HasSet | HasEnumerable | HasConfigurable,
+	}
+}
+
+func (d *PropertyDescriptor) IsAccessor() bool { return d.Has&hasAccessorFields != 0 }
+func (d *PropertyDescriptor) IsData() bool     { return d.Has&hasDataFields != 0 }
+
+func (d *PropertyDescriptor) has(field uint8) bool { return d.Has&field != 0 }
+
+// describe returns the complete descriptor of a property stored as v with attrs.
+func describe(v value.Value, attrs uint8) PropertyDescriptor {
+	if attrs&AttrAccessor != 0 {
+		p := pairOf(v)
+		return AccessorDescriptor(p.get, p.set, attrs)
+	}
+	return DataDescriptor(v, attrs)
+}
+
+func (o *Object) OrdinarySetPrototypeOf(c *Agent, proto *Object) bool {
+	current := o.shape.proto
+	if proto == current {
+		return true
+	}
+	if !o.shape.extensible() {
+		return false
+	}
+	for p := proto; p != nil; p = p.shape.proto {
+		if p == o {
+			return false
+		}
+		if p.shape.kind.GetPrototypeOf != nil {
+			break
+		}
+	}
+	o.shape = o.shape.withProto(c, proto)
+	return true
+}
+
+func (o *Object) OrdinaryPreventExtensions(c *Agent) {
+	o.materialize(c) // The lazy installation defines properties, which a non-extensible object would refuse.
+	if o.shape.extensible() {
+		o.shape = o.shape.withoutExtensions()
+	}
+}
+
+func (o *Object) OrdinaryGetOwnProperty(c *Agent, k value.Key) (PropertyDescriptor, bool) {
+	o.materialize(c)
+	if k.IsIndex() {
+		p, ok := o.getIndexed(k.Index())
+		if !ok {
+			return PropertyDescriptor{}, false
+		}
+		return describe(p.v, p.attrs), true
+	}
+	i := o.shape.find(k.Atom())
+	if i < 0 {
+		return PropertyDescriptor{}, false
+	}
+	return describe(o.slots[i], o.shape.props[i].attrs), true
+}
+
+func (o *Object) OrdinaryDefineOwnProperty(c *Agent, k value.Key, desc PropertyDescriptor) bool {
+	current, found := o.GetOwnProperty(c, k)
+	extensible := o.IsExtensible(c)
+	return o.validateAndApply(k, extensible, desc, current, found)
+}
+
+// validateAndApply is ValidateAndApplyPropertyDescriptor on o.
+func (o *Object) validateAndApply(k value.Key, extensible bool, desc, current PropertyDescriptor, found bool) bool {
+	if !found {
+		if !extensible {
+			return false
+		}
+		o.store(k, completed(desc), false)
+		return true
+	}
+	if !compatible(desc, current) {
+		return false
+	}
+	o.store(k, merged(desc, current), true)
+	return true
+}
+
+// completed fills the absent fields of a descriptor for a new property with their defaults.
+func completed(desc PropertyDescriptor) PropertyDescriptor {
+	attrs := desc.Attrs & (AttrEnumerable | AttrConfigurable)
+	if desc.IsAccessor() {
+		get, set := value.Undefined(), value.Undefined()
+		if desc.has(HasGet) {
+			get = desc.Get
+		}
+		if desc.has(HasSet) {
+			set = desc.Set
+		}
+		return AccessorDescriptor(get, set, attrs)
+	}
+	v := value.Undefined()
+	if desc.has(HasValue) {
+		v = desc.Value
+	}
+	return DataDescriptor(v, attrs|desc.Attrs&AttrWritable)
+}
+
+// compatible reports whether desc may change the existing property current, with the checks of
+// ValidateAndApplyPropertyDescriptor for a non-configurable property.
+func compatible(desc, current PropertyDescriptor) bool {
+	if current.Attrs&AttrConfigurable != 0 {
+		return true
+	}
+	if desc.has(HasConfigurable) && desc.Attrs&AttrConfigurable != 0 {
+		return false
+	}
+	if desc.has(HasEnumerable) && desc.Attrs&AttrEnumerable != current.Attrs&AttrEnumerable {
+		return false
+	}
+	if !desc.IsAccessor() && !desc.IsData() {
+		return true
+	}
+	if desc.IsAccessor() != current.IsAccessor() {
+		return false
+	}
+	return sameFields(desc, current)
+}
+
+// sameFields reports whether desc leaves the fields of the non-configurable property current as they are, where a
+// writable data property may still change its value and become read-only.
+func sameFields(desc, current PropertyDescriptor) bool {
+	if current.IsAccessor() {
+		return (!desc.has(HasGet) || value.SameValue(desc.Get, current.Get)) &&
+			(!desc.has(HasSet) || value.SameValue(desc.Set, current.Set))
+	}
+	if current.Attrs&AttrWritable != 0 {
+		return true
+	}
+	return (!desc.has(HasWritable) || desc.Attrs&AttrWritable == 0) &&
+		(!desc.has(HasValue) || value.SameValue(desc.Value, current.Value))
+}
+
+// merged returns the complete descriptor that applying desc to current gives.
+func merged(desc, current PropertyDescriptor) PropertyDescriptor {
+	attrs := current.Attrs & (AttrEnumerable | AttrConfigurable)
+	if desc.has(HasEnumerable) {
+		attrs = attrs&^AttrEnumerable | desc.Attrs&AttrEnumerable
+	}
+	if desc.has(HasConfigurable) {
+		attrs = attrs&^AttrConfigurable | desc.Attrs&AttrConfigurable
+	}
+	switch {
+	case desc.IsAccessor() && current.IsData():
+		return completed(PropertyDescriptor{Get: desc.Get, Set: desc.Set, Attrs: attrs, Has: desc.Has & hasAccessorFields})
+	case desc.IsData() && current.IsAccessor():
+		data := PropertyDescriptor{Value: desc.Value, Attrs: attrs | desc.Attrs&AttrWritable, Has: desc.Has & hasDataFields}
+		return completed(data)
+	case current.IsAccessor():
+		get, set := current.Get, current.Set
+		if desc.has(HasGet) {
+			get = desc.Get
+		}
+		if desc.has(HasSet) {
+			set = desc.Set
+		}
+		return AccessorDescriptor(get, set, attrs)
+	}
+	v, writable := current.Value, current.Attrs&AttrWritable
+	if desc.has(HasValue) {
+		v = desc.Value
+	}
+	if desc.has(HasWritable) {
+		writable = desc.Attrs & AttrWritable
+	}
+	return DataDescriptor(v, attrs|writable)
+}
+
+// store writes the complete descriptor desc as the own property k, which already exists when exists is set.
+func (o *Object) store(k value.Key, desc PropertyDescriptor, exists bool) {
+	val, attrs := desc.Value, desc.Attrs
+	if desc.IsAccessor() {
+		val = pairValue(desc.Get, desc.Set)
+	}
+	if k.IsIndex() {
+		o.putIndexed(k.Index(), indexedProperty{v: val, attrs: attrs})
+		return
+	}
+	if !exists {
+		o.shape = o.shape.withAdded(k.Atom(), attrs)
+		o.slots = append(o.slots, val)
+		return
+	}
+	i := o.shape.find(k.Atom())
+	if o.shape.props[i].attrs != attrs {
+		o.shape = o.shape.withAttrs(i, attrs)
+	}
+	o.slots[i] = val
+}
+
+func (o *Object) OrdinaryHasProperty(c *Agent, k value.Key) bool {
+	for obj := o; ; {
+		if _, ok := obj.GetOwnProperty(c, k); ok {
+			return true
+		}
+		parent := obj.GetPrototypeOf(c)
+		if parent == nil {
+			return false
+		}
+		if parent.shape.kind.HasProperty != nil {
+			return parent.HasProperty(c, k)
+		}
+		obj = parent
+	}
+}
+
+// OrdinaryGet walks the prototype chain in a loop while the prototypes use the ordinary [[Get]], so a long chain
+// cannot overflow the Go stack, which would end the process.
+func (o *Object) OrdinaryGet(c *Agent, k value.Key, receiver value.Value) value.Value {
+	for obj := o; ; {
+		if v, ok := obj.ownData(k); ok {
+			return v
+		}
+		if desc, ok := obj.GetOwnProperty(c, k); ok {
+			return getFrom(c, desc, receiver)
+		}
+		parent := obj.GetPrototypeOf(c)
+		if parent == nil {
+			return value.Undefined()
+		}
+		if parent.shape.kind.Get != nil {
+			return parent.Get(c, k, receiver)
+		}
+		obj = parent
+	}
+}
+
+// ownData returns an own named data property found through the shape alone. It avoids building a descriptor for the
+// most common read.
+func (o *Object) ownData(k value.Key) (value.Value, bool) {
+	if k.IsIndex() || o.flags&objectLazy != 0 || o.shape.kind.GetOwnProperty != nil {
+		return value.Value{}, false
+	}
+	if i := o.shape.find(k.Atom()); i >= 0 && o.shape.props[i].attrs&AttrAccessor == 0 {
+		return o.slots[i], true
+	}
+	return value.Value{}, false
+}
+
+// getFrom returns the value that the complete descriptor desc gives a read with the receiver.
+func getFrom(c *Agent, desc PropertyDescriptor, receiver value.Value) value.Value {
+	if desc.IsData() {
+		return desc.Value
+	}
+	if desc.Get.IsUndefined() {
+		return value.Undefined()
+	}
+	return Call(c, desc.Get, receiver)
+}
+
+// OrdinarySet walks the prototype chain in a loop while the prototypes use the ordinary [[Set]], so a long chain
+// cannot overflow the Go stack, which would end the process.
+func (o *Object) OrdinarySet(c *Agent, k value.Key, val, receiver value.Value) bool {
+	for obj := o; ; {
+		if own, ok := obj.GetOwnProperty(c, k); ok {
+			return setWithOwnDescriptor(c, k, val, receiver, own)
+		}
+		parent := obj.GetPrototypeOf(c)
+		if parent == nil {
+			return setWithOwnDescriptor(c, k, val, receiver, DataDescriptor(value.Undefined(), AttrDefault))
+		}
+		if parent.shape.kind.Set != nil {
+			return parent.Set(c, k, val, receiver)
+		}
+		obj = parent
+	}
+}
+
+// setWithOwnDescriptor is OrdinarySetWithOwnDescriptor.
+func setWithOwnDescriptor(c *Agent, k value.Key, val, receiver value.Value, own PropertyDescriptor) bool {
+	if own.IsAccessor() {
+		if own.Set.IsUndefined() {
+			return false
+		}
+		Call(c, own.Set, receiver, val)
+		return true
+	}
+	if own.Attrs&AttrWritable == 0 {
+		return false
+	}
+	target := ObjectOf(receiver)
+	if target == nil {
+		return false
+	}
+	existing, ok := target.GetOwnProperty(c, k)
+	if !ok {
+		return target.DefineOwnProperty(c, k, DataDescriptor(val, AttrDefault))
+	}
+	if existing.IsAccessor() || existing.Attrs&AttrWritable == 0 {
+		return false
+	}
+	return target.DefineOwnProperty(c, k, PropertyDescriptor{Value: val, Has: HasValue})
+}
+
+func (o *Object) OrdinaryDelete(c *Agent, k value.Key) bool {
+	desc, ok := o.GetOwnProperty(c, k)
+	if !ok {
+		return true
+	}
+	if desc.Attrs&AttrConfigurable == 0 {
+		return false
+	}
+	if k.IsIndex() {
+		o.deleteIndexed(k.Index())
+		return true
+	}
+	i := o.shape.find(k.Atom())
+	o.shape = o.shape.withRemoved(i)
+	o.slots = slices.Delete(o.slots, i, i+1)
+	return true
+}
+
+func (o *Object) OrdinaryOwnPropertyKeys(c *Agent) []value.Key {
+	o.materialize(c)
+	indexes := o.indexKeys()
+	keys := make([]value.Key, 0, len(indexes)+len(o.shape.props))
+	for _, i := range indexes {
+		keys = append(keys, value.IndexKey(i))
+	}
+	for _, p := range o.shape.props {
+		if !p.key.IsSymbol() {
+			keys = append(keys, value.AtomKey(p.key))
+		}
+	}
+	for _, p := range o.shape.props {
+		if p.key.IsSymbol() {
+			keys = append(keys, value.AtomKey(p.key))
+		}
+	}
+	return keys
+}

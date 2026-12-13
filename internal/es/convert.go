@@ -1,0 +1,245 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package es
+
+import (
+	"math"
+
+	"github.com/tom96da/esgo/internal/value"
+)
+
+// Hint is the preferred type of ToPrimitive.
+type Hint uint8
+
+const (
+	HintDefault Hint = iota
+	HintString
+	HintNumber
+)
+
+//nolint:gochecknoglobals // Keys that the object model itself uses, interned once for the process.
+var (
+	keyLength   = value.KeyFromGo("length")
+	keyName     = value.KeyFromGo("name")
+	keyMessage  = value.KeyFromGo("message")
+	keyValueOf  = value.KeyFromGo("valueOf")
+	keyToString = value.KeyFromGo("toString")
+)
+
+func (h Hint) name() string {
+	switch h {
+	case HintDefault:
+		return "default"
+	case HintString:
+		return "string"
+	case HintNumber:
+		return "number"
+	}
+	return "default"
+}
+
+func ToPrimitive(c *Agent, val value.Value, hint Hint) value.Value {
+	obj := ObjectOf(val)
+	if obj == nil {
+		return val
+	}
+	exotic := GetMethod(c, val, value.AtomKey(value.SymbolToPrimitive.Symbol()))
+	if exotic.IsUndefined() {
+		if hint == HintDefault {
+			hint = HintNumber
+		}
+		return ordinaryToPrimitive(c, obj, hint)
+	}
+	s, _ := value.FromGo(hint.name())
+	result := Call(c, exotic, val, s.Value())
+	if result.IsObject() {
+		c.ThrowTypeError("cannot convert object to primitive value")
+	}
+	return result
+}
+
+func ordinaryToPrimitive(c *Agent, o *Object, hint Hint) value.Value {
+	order := [2]value.Key{keyValueOf, keyToString}
+	if hint == HintString {
+		order = [2]value.Key{keyToString, keyValueOf}
+	}
+	for _, k := range order {
+		method := o.Get(c, k, o.Value())
+		if ObjectOf(method) != nil && ObjectOf(method).IsCallable() {
+			if result := Call(c, method, o.Value()); !result.IsObject() {
+				return result
+			}
+		}
+	}
+	c.ThrowTypeError("cannot convert object to primitive value")
+	return value.Undefined()
+}
+
+func ToBoolean(val value.Value) bool {
+	switch val.Kind() {
+	case value.KindBoolean:
+		return val.IsTrue()
+	case value.KindUndefined, value.KindNull:
+		return false
+	case value.KindNumber:
+		f := val.Float()
+		return f != 0 && !math.IsNaN(f)
+	case value.KindBigInt:
+		return val.BigInt().Sign() != 0
+	case value.KindString:
+		return val.Str().Len() > 0
+	case value.KindSymbol, value.KindObject:
+		return true
+	case value.KindHole, value.KindUninitialized, value.KindInternal:
+	}
+	return false
+}
+
+// ToNumeric returns a number or a BigInt.
+func ToNumeric(c *Agent, val value.Value) value.Value {
+	p := ToPrimitive(c, val, HintNumber)
+	if p.IsBigInt() {
+		return p
+	}
+	return value.Number(ToNumber(c, p))
+}
+
+func ToNumber(c *Agent, val value.Value) float64 {
+	if val.IsNumber() {
+		return val.Float() // Avoids the call for the common case.
+	}
+	return toNumberSlow(c, val)
+}
+
+func toNumberSlow(c *Agent, val value.Value) float64 {
+	switch val.Kind() {
+	case value.KindNumber:
+		return val.Float()
+	case value.KindSymbol:
+		c.ThrowTypeError("cannot convert a Symbol value to a number")
+	case value.KindBigInt:
+		c.ThrowTypeError("cannot convert a BigInt value to a number")
+	case value.KindUndefined:
+		return math.NaN()
+	case value.KindNull:
+		return 0
+	case value.KindBoolean:
+		if val.IsTrue() {
+			return 1
+		}
+		return 0
+	case value.KindString:
+		return value.StringToNumber(val.Str())
+	case value.KindObject:
+		return ToNumber(c, ToPrimitive(c, val, HintNumber))
+	case value.KindHole, value.KindUninitialized, value.KindInternal:
+	}
+	return math.NaN()
+}
+
+func ToString(c *Agent, val value.Value) value.String {
+	switch val.Kind() {
+	case value.KindString:
+		return val.Str()
+	case value.KindSymbol:
+		c.ThrowTypeError("cannot convert a Symbol value to a string")
+	case value.KindUndefined:
+		return goString("undefined")
+	case value.KindNull:
+		return goString("null")
+	case value.KindBoolean:
+		if val.IsTrue() {
+			return goString("true")
+		}
+		return goString("false")
+	case value.KindNumber:
+		return c.NumberToString(val.Float())
+	case value.KindBigInt:
+		return goString(val.BigInt().String())
+	case value.KindObject:
+		return ToString(c, ToPrimitive(c, val, HintString))
+	case value.KindHole, value.KindUninitialized, value.KindInternal:
+	}
+	return value.Empty()
+}
+
+// goString returns the string of a short Go text of the engine.
+func goString(g string) value.String {
+	s, _ := value.FromGo(g)
+	return s
+}
+
+// ToObject returns the object of val, wrapping a primitive in the current realm, and throws TypeError for undefined
+// and null.
+func ToObject(c *Agent, val value.Value) *Object {
+	r := c.realm
+	switch val.Kind() {
+	case value.KindUndefined, value.KindNull:
+		c.ThrowTypeError("cannot convert undefined or null to object")
+	case value.KindBoolean:
+		return newWrapper(c, r.Intrinsic(BooleanPrototype), booleanKind, val)
+	case value.KindNumber:
+		return newWrapper(c, r.Intrinsic(NumberPrototype), numberKind, val)
+	case value.KindString:
+		return newStringObject(c, r.Intrinsic(StringPrototype), val.Str())
+	case value.KindSymbol:
+		return newWrapper(c, r.Intrinsic(SymbolPrototype), symbolKind, val)
+	case value.KindBigInt:
+		return newWrapper(c, r.Intrinsic(BigIntPrototype), bigintKind, val)
+	case value.KindObject:
+		return ObjectOf(val)
+	case value.KindHole, value.KindUninitialized, value.KindInternal:
+	}
+	c.ThrowTypeError("cannot convert to object")
+	return nil
+}
+
+func ToPropertyKey(c *Agent, val value.Value) value.Key {
+	switch {
+	case val.IsString():
+		return value.KeyFromString(val.Str())
+	case val.IsSymbol():
+		return value.AtomKey(val.Symbol())
+	case val.IsNumber():
+		return value.KeyFromNumber(val.Float())
+	}
+	key := ToPrimitive(c, val, HintString)
+	if key.IsSymbol() {
+		return value.AtomKey(key.Symbol())
+	}
+	return value.KeyFromString(ToString(c, key))
+}
+
+// GetV reads the property k of val, which may be a primitive.
+func GetV(c *Agent, val value.Value, k value.Key) value.Value {
+	return ToObject(c, val).Get(c, k, val)
+}
+
+// GetMethod returns the method k of val, undefined when it is undefined or null, and throws TypeError if it is not
+// callable.
+func GetMethod(c *Agent, val value.Value, k value.Key) value.Value {
+	f := GetV(c, val, k)
+	if f.IsNullish() {
+		return value.Undefined()
+	}
+	if obj := ObjectOf(f); obj == nil || !obj.IsCallable() {
+		c.ThrowTypeError("not a function")
+	}
+	return f
+}
+
+func Typeof(val value.Value) string {
+	switch val.Kind() {
+	case value.KindNull:
+		return "object"
+	case value.KindObject:
+		if ObjectOf(val).IsCallable() {
+			return "function"
+		}
+		return "object"
+	case value.KindUndefined, value.KindBoolean, value.KindNumber, value.KindString, value.KindSymbol,
+		value.KindBigInt, value.KindHole, value.KindUninitialized, value.KindInternal:
+	}
+	return val.Kind().String()
+}
