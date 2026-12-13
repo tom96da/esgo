@@ -74,6 +74,10 @@ func ObjectOf(v value.Value) *Object {
 func (o *Object) Shape() *Shape     { return o.shape }
 func (o *Object) Kind() *ObjectKind { return o.shape.kind }
 
+// As converts o to the struct of its kind. It requires that T embeds Object as its first field and that o was
+// created as a T.
+func As[T any](o *Object) *T { return (*T)(unsafe.Pointer(o)) }
+
 // SetLazy makes init install the own properties of o on the first operation that observes them.
 func (o *Object) SetLazy(init func(c *Agent, o *Object)) {
 	o.extension().lazy = init

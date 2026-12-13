@@ -217,6 +217,12 @@ func merged(desc, current PropertyDescriptor) PropertyDescriptor {
 	return DataDescriptor(v, attrs|writable)
 }
 
+// DefineAtCreation adds the property k to an object that its kind is still creating, without asking the kind's
+// internal methods, which may refuse additions.
+func (o *Object) DefineAtCreation(k value.Key, desc PropertyDescriptor) {
+	o.store(k, completed(desc), false)
+}
+
 // store writes the complete descriptor desc as the own property k, which already exists when exists is set.
 func (o *Object) store(k value.Key, desc PropertyDescriptor, exists bool) {
 	val, attrs := desc.Value, desc.Attrs
