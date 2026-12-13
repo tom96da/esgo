@@ -54,3 +54,22 @@ func (c *Agent) Catch(body func()) (thrown *Throw) {
 	body()
 	return nil
 }
+
+// CatchTerminate runs body and reports whether the agent was terminated during it. Throws and panics of the engine
+// pass through.
+//
+//nolint:nonamedreturns // Only a named result lets recover return a value.
+func (*Agent) CatchTerminate(body func()) (terminated bool) {
+	defer func() {
+		r := recover()
+		if r == nil {
+			return
+		}
+		if _, ok := r.(*Terminate); !ok {
+			panic(r)
+		}
+		terminated = true
+	}()
+	body()
+	return false
+}
