@@ -9,6 +9,12 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
+// The values of [[AsyncEvaluationOrder]] that are not counts.
+const (
+	AsyncEvaluationUnset = 0
+	AsyncEvaluationDone  = -1
+)
+
 // Status is the [[Status]] of a cyclic module record.
 type Status uint8
 
@@ -22,8 +28,8 @@ const (
 	StatusEvaluated
 )
 
-// Module is a Source Text Module Record with the fields of the specification's tables that linking needs, in their
-// order.
+// Module is a Source Text Module Record with the fields of the specification's tables in their order, apart from the
+// host data, which comes with the host.
 type Module struct {
 	Realm *es.Realm
 	// Environment holds the bindings by the stable keys of the IR. An import binding is the exporter's own cell, so
@@ -36,6 +42,12 @@ type Module struct {
 	DFSAncestorIndex int
 	LoadedModules    []*Module // By the index of the request in Code.Requests, filled by the loader.
 	CycleRoot        *Module
+	// AsyncEvaluationOrder is AsyncEvaluationUnset, AsyncEvaluationDone or a count that orders the modules whose
+	// evaluation is asynchronous.
+	AsyncEvaluationOrder     int
+	TopLevelCapability       *es.PromiseCapability
+	AsyncParentModules       []*Module
+	PendingAsyncDependencies int
 
 	Code       *ir.Module
 	ImportMeta *es.Object
@@ -68,4 +80,6 @@ func (m *Module) HasTLA() bool { return m.Code.HasTopLevelAwait() }
 type Tier interface {
 	// Instantiate creates the function object of the declaration fn of the module m.
 	Instantiate(c *es.Agent, m *Module, fn *ir.Function) *es.Function
+	// ExecuteModule runs the body of m, which throws when capability is nil, and settles capability otherwise.
+	ExecuteModule(c *es.Agent, m *Module, capability *es.PromiseCapability)
 }

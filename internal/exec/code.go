@@ -8,6 +8,19 @@ import (
 	"github.com/tom96da/esgo/internal/ir"
 )
 
+// State is what exec keeps for one agent.
+type State struct {
+	Codes                      Codes
+	moduleAsyncEvaluationCount int // The agent's [[ModuleAsyncEvaluationCount]], initially 0.
+}
+
+// IncrementModuleAsyncEvaluationCount increments the count and returns one more than the specification's result,
+// which keeps 0 for AsyncEvaluationUnset. Only the order of the results matters.
+func (s *State) IncrementModuleAsyncEvaluationCount() int {
+	s.moduleAsyncEvaluationCount++
+	return s.moduleAsyncEvaluationCount
+}
+
 // Codes holds the code slots of one agent, one per IR function, which every closure of the function shares.
 type Codes struct {
 	slots map[*ir.Function]*es.Code
