@@ -1,0 +1,70 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package es
+
+import "github.com/tom96da/esgo/internal/value"
+
+// stackChunk is the number of values in a chunk of the value stack.
+const stackChunk = 4096
+
+// Stack holds the frames of interpreted calls in chunks that never move, so a frame stays valid while the stack
+// grows. The zero Stack is empty.
+type Stack struct {
+	chunks [][]value.Value
+	top    []value.Value // The chunk in use, nil before the first.
+	chunk  int           // The index of top in chunks.
+	used   int           // The values in use in top.
+}
+
+// StackMark is a position of the stack to release back to.
+type StackMark struct {
+	chunk, used int
+}
+
+// Mark returns the position that Release goes back to.
+func (s *Stack) Mark() StackMark { return StackMark{chunk: s.chunk, used: s.used} }
+
+// Alloc returns n values on top of the stack, which are +0 until the caller sets them.
+func (s *Stack) Alloc(n int) []value.Value {
+	if end := s.used + n; end <= len(s.top) {
+		frame := s.top[s.used:end:end]
+		s.used = end
+		return frame
+	}
+	return s.grow(n)
+}
+
+// Release frees everything above mark and clears it, so that no released frame keeps its values from the collector.
+func (s *Stack) Release(mark StackMark) {
+	if len(s.chunks) == 0 {
+		return
+	}
+	if mark.chunk == s.chunk {
+		clear(s.top[mark.used:s.used])
+		s.used = mark.used
+		return
+	}
+	clear(s.top[:s.used])
+	for i := mark.chunk + 1; i < s.chunk; i++ {
+		clear(s.chunks[i])
+	}
+	clear(s.chunks[mark.chunk][mark.used:])
+	s.top, s.chunk, s.used = s.chunks[mark.chunk], mark.chunk, mark.used
+}
+
+// grow moves to the next chunk, making it large enough for n values.
+func (s *Stack) grow(n int) []value.Value {
+	next := s.chunk + 1
+	if len(s.chunks) == 0 {
+		next = 0
+	}
+	if next == len(s.chunks) {
+		s.chunks = append(s.chunks, nil)
+	}
+	if len(s.chunks[next]) < n {
+		s.chunks[next] = make([]value.Value, max(n, stackChunk))
+	}
+	s.top, s.chunk, s.used = s.chunks[next], next, n
+	return s.top[:n:n]
+}

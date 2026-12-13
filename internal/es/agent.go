@@ -37,8 +37,8 @@ type Agent struct {
 	interrupt  atomic.Bool // Set by any goroutine, read by the agent at safepoints.
 	microtasks []Job
 
-	// Stack holds the values of interpreted frames. The tiers lay their frames out on it.
-	Stack []value.Value
+	// Stack holds the frames of interpreted calls.
+	Stack Stack
 	// CaptureStack records the call stack on a new error object. The running tier installs it, and nil records none.
 	CaptureStack func(c *Agent, e *Object)
 

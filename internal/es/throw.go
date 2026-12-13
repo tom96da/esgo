@@ -37,7 +37,7 @@ func (*Agent) Terminate() {
 //
 //nolint:nonamedreturns // Only a named result lets recover return a value.
 func (c *Agent) Catch(body func()) (thrown *Throw) {
-	depth, top, realm := c.depth, len(c.Stack), c.realm
+	depth, top, realm := c.depth, c.Stack.Mark(), c.realm
 	defer func() {
 		r := recover()
 		if r == nil {
@@ -47,7 +47,8 @@ func (c *Agent) Catch(body func()) (thrown *Throw) {
 		if !ok {
 			panic(r)
 		}
-		c.depth, c.Stack, c.realm = depth, c.Stack[:top], realm
+		c.depth, c.realm = depth, realm
+		c.Stack.Release(top)
 		thrown = t
 	}()
 	body()
