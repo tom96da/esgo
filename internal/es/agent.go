@@ -5,6 +5,8 @@ package es
 
 import (
 	"math"
+	"runtime"
+	"sync"
 	"sync/atomic"
 
 	"github.com/tom96da/esgo/internal/value"
@@ -17,9 +19,12 @@ const (
 	numberCacheSize   = 1 << numberCacheBits
 	fibonacciHash     = 0x9E37_79B9_7F4A_7C15
 	float64Bits       = 64
+	// The loop back edges between two yields of the processor, which keep CPU-bound agents from starving other
+	// goroutines.
+	yieldEvery = 4096
 )
 
-// Job is a job of the microtask queue.
+// Job is work that an agent runs, from its microtask queue or at a safepoint.
 type Job func(c *Agent)
 
 type numberEntry struct {
@@ -28,14 +33,20 @@ type numberEntry struct {
 	set  bool
 }
 
-// Agent is the running state of one agent, which only the agent's goroutine touches. Every operation that can run
-// JavaScript, throw or allocate an object takes it first.
+// Agent is the running state of one agent. Only the agent's goroutine touches it, apart from the safepoint queue.
+// Every operation that can run JavaScript, throw or allocate an object takes it first.
 type Agent struct {
 	realm      *Realm
 	depth      int
 	depthLimit int
-	interrupt  atomic.Bool // Set by any goroutine, read by the agent at safepoints.
 	microtasks []Job
+	yieldIn    int // The back edges left until the next yield.
+
+	// The work for the next safepoint, which any goroutine may add. The flag lets a safepoint with nothing to do
+	// take one atomic load.
+	safepointMu      sync.Mutex
+	safepointWork    []Job
+	safepointPending atomic.Bool
 
 	// Stack holds the frames of interpreted calls.
 	Stack Stack
@@ -55,7 +66,6 @@ func (c *Agent) Realm() *Realm              { return c.realm }
 func (c *Agent) SetRealm(r *Realm)          { c.realm = r }
 func (c *Agent) SetDepthLimit(n int)        { c.depthLimit = n }
 func (c *Agent) Depth() int                 { return c.depth }
-func (c *Agent) Interrupt()                 { c.interrupt.Store(true) }
 func (c *Agent) EnqueueMicrotask(job Job)   { c.microtasks = append(c.microtasks, job) }
 func (c *Agent) HasPendingMicrotasks() bool { return len(c.microtasks) > 0 }
 
@@ -79,12 +89,29 @@ func (c *Agent) Leave(saved *Realm) {
 	c.realm = saved
 }
 
-// Safepoint terminates the agent if another goroutine asked for it. The tiers call it at function entries and loop
-// back edges.
+// RequestSafepoint makes the agent run job at its next safepoint. Any goroutine may call it.
+func (c *Agent) RequestSafepoint(job Job) {
+	c.safepointMu.Lock()
+	c.safepointWork = append(c.safepointWork, job)
+	c.safepointPending.Store(true)
+	c.safepointMu.Unlock()
+}
+
+// Interrupt terminates the agent at its next safepoint. Any goroutine may call it.
+func (c *Agent) Interrupt() { c.RequestSafepoint(func(c *Agent) { c.Terminate() }) }
+
+// Safepoint runs the work that other goroutines asked for. The tiers call it at function entries.
 func (c *Agent) Safepoint() {
-	if c.interrupt.Load() {
-		c.interrupt.Store(false)
-		c.Terminate()
+	if c.safepointPending.Load() {
+		c.runSafepoint() // Avoids a call at every function entry when nothing waits.
+	}
+}
+
+// BackEdge is the safepoint of a loop back edge, which also yields the processor now and then.
+func (c *Agent) BackEdge() {
+	c.yieldIn--
+	if c.yieldIn <= 0 || c.safepointPending.Load() {
+		c.backEdgeSlow() // Avoids a call on every iteration when nothing is due.
 	}
 }
 
@@ -113,6 +140,32 @@ func (c *Agent) NumberToString(f float64) value.String {
 	s := value.NumberToString(f)
 	*e = numberEntry{bits: bits, s: s, set: true}
 	return s
+}
+
+func (c *Agent) backEdgeSlow() {
+	if c.yieldIn <= 0 {
+		c.yieldIn = yieldEvery
+		runtime.Gosched()
+	}
+	c.Safepoint()
+}
+
+// runSafepoint takes the jobs one at a time, so that the jobs after one that throws stay queued for the next
+// safepoint.
+func (c *Agent) runSafepoint() {
+	for {
+		c.safepointMu.Lock()
+		if len(c.safepointWork) == 0 {
+			c.safepointPending.Store(false)
+			c.safepointMu.Unlock()
+			return
+		}
+		job := c.safepointWork[0]
+		c.safepointWork[0] = nil
+		c.safepointWork = c.safepointWork[1:]
+		c.safepointMu.Unlock()
+		job(c)
+	}
 }
 
 // numberSlot maps an int32 by its value, so that consecutive integers never collide, and other numbers by a hash of
