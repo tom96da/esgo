@@ -1,0 +1,180 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package value
+
+import (
+	"errors"
+	"math"
+	"math/big"
+	"strconv"
+)
+
+const (
+	radixBinary  = 2
+	radixOctal   = 8
+	radixDecimal = 10
+	radixHex     = 16
+	digitLetter  = 10
+	notDigit     = 99
+	prefixLength = 2
+
+	byteOrderMark      = 0xFEFF
+	noBreakSpace       = 0xA0
+	oghamSpace         = 0x1680
+	enQuad             = 0x2000
+	hairSpace          = 0x200A
+	narrowNoBreakSpace = 0x202F
+	mathSpace          = 0x205F
+	ideographicSpace   = 0x3000
+	lineSeparator      = 0x2028
+	paragraphSeparator = 0x2029
+)
+
+// IsWhitespace reports whether the code unit c is WhiteSpace or a LineTerminator.
+func IsWhitespace(c uint16) bool {
+	switch c {
+	case '\t', '\v', '\f', byteOrderMark, ' ', noBreakSpace, oghamSpace, narrowNoBreakSpace, mathSpace,
+		ideographicSpace, '\n', '\r', lineSeparator, paragraphSeparator:
+		return true
+	}
+	return c >= enQuad && c <= hairSpace
+}
+
+// Trim returns s without WhiteSpace and LineTerminators at its start, at its end, or both.
+func (s String) Trim(start, end bool) String {
+	str := s.flat()
+	i, j := 0, str.Len()
+	for start && i < j && IsWhitespace(str.unit(i)) {
+		i++
+	}
+	for end && j > i && IsWhitespace(str.unit(j-1)) {
+		j--
+	}
+	return str.Sub(i, j)
+}
+
+// asciiText returns the units of s as the bytes of a Go string, and false if a unit is above 0xFF. The grammars of
+// numbers and BigInts reject every other non-ASCII byte later.
+func (s String) asciiText() (string, bool) {
+	if s.isLatin1() {
+		return string(s.bytes()), true
+	}
+	b := narrowBytes(s.units())
+	return string(b), b != nil
+}
+
+// StringToNumber returns StringToNumber of s.
+func StringToNumber(s String) float64 {
+	s = s.Trim(true, true)
+	if s.Len() == 0 {
+		return 0
+	}
+	text, ok := s.asciiText()
+	if !ok {
+		return math.NaN()
+	}
+	switch text {
+	case "Infinity", "+Infinity":
+		return math.Inf(1)
+	case "-Infinity":
+		return math.Inf(-1)
+	}
+	if radix, digits := radixPrefix(text); radix != radixDecimal {
+		return parseRadix(digits, radix)
+	}
+	if !decimalSyntax(text) {
+		return math.NaN()
+	}
+	f, err := strconv.ParseFloat(text, float64Bits)
+	if err != nil && !errors.Is(err, strconv.ErrRange) {
+		return math.NaN()
+	}
+	return f
+}
+
+// decimalSyntax reports whether text holds only the characters of a decimal literal. It rejects what ParseFloat
+// accepts beyond the grammar, such as "inf" and "0x1p3".
+func decimalSyntax(text string) bool {
+	for i := range len(text) {
+		c := text[i]
+		if (c < '0' || c > '9') && c != '.' && c != 'e' && c != 'E' && c != '+' && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+// radixPrefix returns the radix of a 0x, 0o or 0b prefix with the digits after it, or 10 and text.
+func radixPrefix(text string) (int, string) {
+	if len(text) <= prefixLength || text[0] != '0' {
+		return radixDecimal, text
+	}
+	switch text[1] {
+	case 'x', 'X':
+		return radixHex, text[prefixLength:]
+	case 'o', 'O':
+		return radixOctal, text[prefixLength:]
+	case 'b', 'B':
+		return radixBinary, text[prefixLength:]
+	}
+	return radixDecimal, text
+}
+
+// parseRadix parses unsigned digits in radix 2, 8 or 16, rounding correctly beyond 2^53.
+func parseRadix(digits string, radix int) float64 {
+	for i := range len(digits) {
+		if digitValue(digits[i]) >= radix {
+			return math.NaN()
+		}
+	}
+	if u, err := strconv.ParseUint(digits, radix, float64Bits); err == nil {
+		return float64(u) // Avoids a big.Int for digits that fit, as the conversion rounds to nearest once.
+	} else if !errors.Is(err, strconv.ErrRange) {
+		return math.NaN()
+	}
+	b, ok := new(big.Int).SetString(digits, radix)
+	if !ok {
+		return math.NaN()
+	}
+	f, _ := new(big.Float).SetInt(b).Float64()
+	return f
+}
+
+func digitValue(c byte) int {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0')
+	case c >= 'a' && c <= 'z':
+		return int(c-'a') + digitLetter
+	case c >= 'A' && c <= 'Z':
+		return int(c-'A') + digitLetter
+	}
+	return notDigit
+}
+
+// StringToBigInt returns StringToBigInt of s, and false where the specification returns undefined.
+func StringToBigInt(s String) (*big.Int, bool) {
+	s = s.Trim(true, true)
+	if s.Len() == 0 {
+		return new(big.Int), true
+	}
+	g, ok := s.asciiText()
+	if !ok {
+		return nil, false
+	}
+	radix, digits := radixPrefix(g)
+	sign := ""
+	if radix == radixDecimal && (digits[0] == '+' || digits[0] == '-') {
+		sign, digits = digits[:1], digits[1:]
+	}
+	if digits == "" {
+		return nil, false
+	}
+	for i := range len(digits) {
+		if digitValue(digits[i]) >= radix {
+			return nil, false
+		}
+	}
+	return new(big.Int).SetString(sign+digits, radix)
+}
