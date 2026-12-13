@@ -52,6 +52,8 @@ type Agent struct {
 	Stack Stack
 	// CaptureStack records the call stack on a new error object. The running tier installs it, and nil records none.
 	CaptureStack func(c *Agent, e *Object)
+	// RejectionTracker is HostPromiseRejectionTracker, which the host installs, and nil tracks nothing.
+	RejectionTracker func(c *Agent, promise *Object, operation RejectionOperation)
 
 	numbers   [numberCacheSize]numberEntry
 	nullRoots map[*ObjectKind]*Shape // The root shapes of objects without a prototype.

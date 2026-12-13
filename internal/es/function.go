@@ -121,6 +121,15 @@ func defineLengthAndName(c *Agent, o *Object, name value.Value, length int) {
 	o.DefineOwnProperty(c, keyName, DataDescriptor(name, AttrConfigurable))
 }
 
+// GetFunctionRealm returns the realm of the function object o, and the current realm for a function object that has
+// none of its own.
+func GetFunctionRealm(c *Agent, o *Object) *Realm {
+	if f := FunctionOf(o); f != nil {
+		return f.Realm
+	}
+	return c.realm
+}
+
 // Call calls f, and throws TypeError if f is not callable.
 func Call(c *Agent, f, this value.Value, args ...value.Value) value.Value {
 	o := ObjectOf(f)

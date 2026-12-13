@@ -17,6 +17,8 @@ const (
 	FunctionPrototype
 	NumberPrototype
 	ObjectPrototype
+	Promise
+	PromisePrototype
 	RangeErrorPrototype
 	ReferenceErrorPrototype
 	StringPrototype
@@ -67,6 +69,7 @@ func NewRealm(c *Agent) *Realm {
 	r.setPrototype(BooleanPrototype, newWrapper(c, &objectProto.Object, booleanKind, value.False()))
 	r.setPrototype(NumberPrototype, newWrapper(c, &objectProto.Object, numberKind, value.Number(0)))
 	r.setPrototype(StringPrototype, newStringObject(c, &objectProto.Object, value.Empty()))
+	r.setPrototype(PromisePrototype, NewObject(c, &objectProto.Object))
 	r.setPrototype(SymbolPrototype, NewObject(c, &objectProto.Object))
 	r.setPrototype(BigIntPrototype, NewObject(c, &objectProto.Object))
 

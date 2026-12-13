@@ -20,11 +20,13 @@ const (
 
 //nolint:gochecknoglobals // Keys that the object model itself uses, interned once for the process.
 var (
-	keyLength   = value.KeyFromGo("length")
-	keyName     = value.KeyFromGo("name")
-	keyMessage  = value.KeyFromGo("message")
-	keyValueOf  = value.KeyFromGo("valueOf")
-	keyToString = value.KeyFromGo("toString")
+	keyLength      = value.KeyFromGo("length")
+	keyName        = value.KeyFromGo("name")
+	keyMessage     = value.KeyFromGo("message")
+	keyValueOf     = value.KeyFromGo("valueOf")
+	keyToString    = value.KeyFromGo("toString")
+	keyThen        = value.KeyFromGo("then")
+	keyConstructor = value.KeyFromGo("constructor")
 )
 
 func (h Hint) name() string {
