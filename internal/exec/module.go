@@ -1,0 +1,71 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package exec
+
+import (
+	"github.com/tom96da/esgo/internal/es"
+	"github.com/tom96da/esgo/internal/ir"
+	"github.com/tom96da/esgo/internal/value"
+)
+
+// Status is the [[Status]] of a cyclic module record.
+type Status uint8
+
+const (
+	StatusNew Status = iota
+	StatusUnlinked
+	StatusLinking
+	StatusLinked
+	StatusEvaluating
+	StatusEvaluatingAsync
+	StatusEvaluated
+)
+
+// Module is a Source Text Module Record with the fields of the specification's tables that linking needs, in their
+// order.
+type Module struct {
+	Realm *es.Realm
+	// Environment holds the bindings by the stable keys of the IR. An import binding is the exporter's own cell, so
+	// that it stays live.
+	Environment map[string]*es.Cell
+	Namespace   *es.Object
+
+	Status           Status
+	EvaluationError  *es.Throw
+	DFSAncestorIndex int
+	LoadedModules    []*Module // By the index of the request in Code.Requests, filled by the loader.
+	CycleRoot        *Module
+
+	Code       *ir.Module
+	ImportMeta *es.Object
+}
+
+// NewModule returns the record of code in the realm r, with the cells of its own bindings. Its imports are bound by
+// Link.
+func NewModule(code *ir.Module, r *es.Realm) *Module {
+	mod := &Module{
+		Realm: r, Environment: map[string]*es.Cell{}, Status: StatusUnlinked, Code: code,
+		LoadedModules: make([]*Module, len(code.Requests)),
+	}
+	for _, binding := range code.Bindings {
+		if binding.Import != nil {
+			continue
+		}
+		v := value.Undefined()
+		if binding.Uninit {
+			v = value.Uninitialized()
+		}
+		mod.Environment[binding.Key] = &es.Cell{V: v}
+	}
+	return mod
+}
+
+// HasTLA is the [[HasTLA]] field.
+func (m *Module) HasTLA() bool { return m.Code.HasTopLevelAwait() }
+
+// Tier makes the function objects that module code needs. The running tier implements it.
+type Tier interface {
+	// Instantiate creates the function object of the declaration fn of the module m.
+	Instantiate(c *es.Agent, m *Module, fn *ir.Function) *es.Function
+}
