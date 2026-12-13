@@ -117,19 +117,18 @@ func (c *Agent) BackEdge() {
 	}
 }
 
-// RunMicrotasks runs the microtask queue until it is empty and returns the first value thrown by a job, and nil if
-// none threw. A job that throws does not stop the others.
+// RunMicrotasks runs the microtask queue until it is empty, or until a job throws, which it returns. The jobs after
+// a throw stay queued, so the caller decides whether to go on.
 func (c *Agent) RunMicrotasks() *Throw {
-	var first *Throw
 	for len(c.microtasks) > 0 {
 		job := c.microtasks[0]
 		c.microtasks[0] = nil
 		c.microtasks = c.microtasks[1:]
-		if t := c.Catch(func() { job(c) }); t != nil && first == nil {
-			first = t
+		if t := c.Catch(func() { job(c) }); t != nil {
+			return t
 		}
 	}
-	return first
+	return nil
 }
 
 // NumberToString returns Number::toString(f) through the agent's cache of recent results.
