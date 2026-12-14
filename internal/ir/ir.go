@@ -19,7 +19,7 @@ func MakePos(off uint32) Pos { return Pos(off + 1) }
 // Offset requires that p is not NoPos.
 func (p Pos) Offset() uint32 { return uint32(p) - 1 }
 
-// TypeAnn is a static type from the TypeScript frontend, absent for JavaScript.
+// TypeAnn is a static type, absent for JavaScript.
 type TypeAnn struct{}
 
 // Meta is embedded in every node.

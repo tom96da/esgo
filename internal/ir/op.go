@@ -41,6 +41,7 @@ const (
 	OpNewDisposableResourceStack
 	OpSetFunctionName
 	OpGetTemplateObject
+	OpCallThisValue
 	OpGetSuperConstructor
 	OpIsUndefinedOrNull
 	OpImportCall
@@ -49,6 +50,7 @@ const (
 	OpForInNext
 	OpForInStart
 	OpClassHeritage
+	OpAnnexBDefinable
 	OpRegExpCreate
 	OpDebugger
 	OpIteratorDone
@@ -102,7 +104,7 @@ const (
 	specDisposeResources = "sec-disposeresources"
 )
 
-//nolint:gochecknoglobals // A fixed table, which the verifier and every backend read.
+//nolint:gochecknoglobals // a fixed table, which nothing changes after it is built
 var opTable = [opCount]OpInfo{
 	OpMakeReference: {
 		"MakeReference", 1, 1, []ArgKind{ArgRef}, ResultInternal, "sec-reference-record-specification-type",
@@ -203,6 +205,9 @@ var opTable = [opCount]OpInfo{
 	OpGetTemplateObject: {
 		"GetTemplateObject", 1, 1, []ArgKind{ArgLitNum}, ResultValue, "sec-gettemplateobject",
 	},
+	OpCallThisValue: {
+		"CallThisValue", 1, 1, []ArgKind{ArgInternal}, ResultValue, "sec-evaluatecall",
+	},
 	OpGetSuperConstructor: {
 		"GetSuperConstructor", 1, 1, nil, ResultValue, "sec-getsuperconstructor",
 	},
@@ -226,6 +231,9 @@ var opTable = [opCount]OpInfo{
 	},
 	OpClassHeritage: {
 		"ClassHeritage", 1, 1, nil, ResultInternal, "sec-runtime-semantics-classdefinitionevaluation",
+	},
+	OpAnnexBDefinable: {
+		"AnnexBDefinable", 1, 1, []ArgKind{ArgLitStr}, ResultBool, "sec-globaldeclarationinstantiation",
 	},
 	OpRegExpCreate: {
 		"RegExpCreate", 2, 2, []ArgKind{ArgLitStr, ArgLitStr}, ResultValue, "sec-regexpcreate",

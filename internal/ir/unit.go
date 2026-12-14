@@ -3,6 +3,11 @@
 
 package ir
 
+// Unit is a Script, a Module or an Eval.
+type Unit interface {
+	unit()
+}
+
 // Template is a template literal site, whose object GetTemplateObject caches per site and realm.
 type Template struct {
 	Raw    []string
@@ -22,7 +27,7 @@ type Script struct {
 	VarNames    []string   // The var-declared names that are not functions.
 	LexNames    []LexName  // The let, const and class names.
 	Funcs       []FuncInit // The functions to initialize, in order, whose targets are RefGlobal.
-	AnnexBNames []string   // The names of functions in blocks that become global variables by Annex B.
+	AnnexBNames []string   // Functions in blocks made global variables where the environment allows (B.3.2).
 	Templates   []*Template
 	Body        *Function // A FuncScript.
 }
@@ -63,7 +68,7 @@ type Module struct {
 	File            string
 	Requests        []ModuleRequest
 	Bindings        []*ModuleBinding
-	LocalExports    []ExportEntry // They never name an import cell, which the frontend exports as an indirect export.
+	LocalExports    []ExportEntry // They never name an import cell, whose export is an indirect export instead.
 	IndirectExports []ExportEntry
 	StarExports     []int      // The request indexes of export * from.
 	Funcs           []FuncInit // The hoisted function declarations, whose targets are RefCell.
@@ -86,11 +91,17 @@ func (m *Module) Binding(k string) *ModuleBinding {
 
 // Eval is eval code.
 type Eval struct {
-	File      string
-	Strict    bool
-	Direct    bool
-	VarNames  []string   // The var-scoped names, functions included, created in the variable environment.
-	Funcs     []FuncInit // The functions to initialize, whose targets resolve into the variable environment.
-	Templates []*Template
-	Body      *Function // A FuncEval, whose captures are matched by name against DirectEval.Visible.
+	File        string
+	Strict      bool
+	Direct      bool
+	VarNames    []string   // The var-scoped names, functions included, created in the variable environment.
+	Funcs       []FuncInit // The functions to initialize, whose targets resolve into the variable environment.
+	AnnexBNames []string   // Functions in blocks made variables where the environment allows (B.3.2).
+	Templates   []*Template
+	Body        *Function // A FuncEval, whose captures are the bindings of DirectEval.Visible that Outer names.
+	Outer       []int     // For each capture of Body, the index in DirectEval.Visible of the binding it captures.
 }
+
+func (*Script) unit() {}
+func (*Module) unit() {}
+func (*Eval) unit()   {}

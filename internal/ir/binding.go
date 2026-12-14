@@ -16,7 +16,7 @@ const (
 	LocalParam                        // A formal parameter.
 	LocalCatch                        // A catch parameter.
 	LocalUsing                        // A binding of using or await using.
-	LocalTemp                         // A temporary of the frontend, never in a temporal dead zone.
+	LocalTemp                         // A temporary that no source declaration makes, never in a temporal dead zone.
 	LocalThis                         // The this binding, uninitialized in a derived constructor.
 	LocalNewTarget                    // The new.target binding.
 	LocalHome                         // The home object of the running method.
@@ -24,7 +24,7 @@ const (
 	LocalSelf                         // The running function object.
 	LocalPrivateName                  // A Private Name created by a class evaluation.
 	LocalWithObject                   // The binding object of a with statement.
-	LocalEvalVars                     // The variable object of a sloppy direct eval in this function.
+	LocalEvalVars                     // The variable object of a non-strict direct eval in this function.
 )
 
 func (k LocalKind) Immutable() bool {
@@ -91,6 +91,10 @@ type Ref struct {
 	Check    bool   // The access checks the temporal dead zone.
 }
 
+// IsBinding reports whether r refers to a binding that the function holds, its own local, a capture or a module
+// cell, rather than a global or a dynamic name.
+func (r Ref) IsBinding() bool { return r.Kind == RefLocal || r.Kind == RefCapture || r.Kind == RefCell }
+
 func LocalRef(l *Local) Ref { return Ref{Kind: RefLocal, Local: l, Name: l.Name, Check: l.Uninit} }
 
 func CaptureRef(f *Function, i int) Ref {
@@ -105,7 +109,7 @@ func RefTo(site *Function, local *Local) Ref {
 		return LocalRef(local)
 	}
 	if site.Parent == nil {
-		//nolint:forbidigo // An unreachable state, as the frontend resolves names within enclosing functions.
+		//nolint:forbidigo // an unreachable state, as a reference names only a local of an enclosing function
 		panic("ir: the local " + local.Name + " is not in a function enclosing the reference")
 	}
 	local.Boxed = true
@@ -149,4 +153,14 @@ func (s *Scope) Declare(l *Local) *Local {
 type FuncInit struct {
 	Target Ref
 	Fn     *Function
+}
+
+// DeclaresFunc reports whether one of funcs declares the function name.
+func DeclaresFunc(funcs []FuncInit, name string) bool {
+	for _, init := range funcs {
+		if init.Target.Name == name {
+			return true
+		}
+	}
+	return false
 }

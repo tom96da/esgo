@@ -52,7 +52,8 @@ type Function struct {
 	Arguments       *Local
 	MappedArguments bool   // The arguments object aliases the parameters.
 	Self            *Local // The running function object, or the self binding of a named function expression.
-	EvalVars        *Local // The variable object of a sloppy direct eval.
+	EvalVars        *Local // The variable object of a non-strict direct eval, in the parameter scope.
+	BodyEvalVars    *Local // The variable object of a non-strict direct eval in a body with a var scope of its own.
 	Completion      *Local // The completion value of script and eval code.
 
 	HasDirectEval bool // The function itself, not a nested one, contains a direct eval.
