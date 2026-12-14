@@ -8,7 +8,11 @@ import (
 	"math"
 	"math/big"
 	"strconv"
+	"strings"
 )
+
+// maxExactDigits is the most decimal digits whose integer a float64 holds exactly.
+const maxExactDigits = 15
 
 const (
 	radixBinary  = 2
@@ -119,6 +123,46 @@ func radixPrefix(text string) (int, string) {
 		return radixBinary, text[prefixLength:]
 	}
 	return radixDecimal, text
+}
+
+// NumericValue returns the NumericValue of a NumericLiteral without the BigInt suffix, whose text the parser checked.
+// The text is decimal, has a base prefix or is legacy octal, and may hold numeric separators.
+func NumericValue(literal string) float64 {
+	if strings.IndexByte(literal, '_') >= 0 {
+		literal = strings.ReplaceAll(literal, "_", "")
+	}
+	if radix, digits := radixPrefix(literal); radix != radixDecimal {
+		return parseRadix(digits, radix)
+	}
+	if legacyOctal(literal) {
+		return parseRadix(literal[1:], radixOctal)
+	}
+	if len(literal) <= maxExactDigits && !strings.ContainsAny(literal, ".eE") {
+		// Avoids ParseFloat for an integer that a float64 holds exactly.
+		var v int64
+		for _, c := range []byte(literal) {
+			v = v*radixDecimal + int64(c-'0')
+		}
+		return float64(v)
+	}
+	// ParseFloat rounds to nearest as the MV does, and its only error here is an overflow to the infinity that the MV
+	// rounds to, as the parser let through only the syntax that ParseFloat takes.
+	v, _ := strconv.ParseFloat(literal, float64Bits)
+	return v
+}
+
+// legacyOctal reports whether a decimal literal is a LegacyOctalIntegerLiteral, which is a 0 followed by octal digits
+// only.
+func legacyOctal(literal string) bool {
+	if len(literal) < 2 || literal[0] != '0' {
+		return false
+	}
+	for i := 1; i < len(literal); i++ {
+		if literal[i] < '0' || literal[i] > '7' {
+			return false
+		}
+	}
+	return true
 }
 
 // parseRadix parses unsigned digits in radix 2, 8 or 16, rounding correctly beyond 2^53.

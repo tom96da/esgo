@@ -95,6 +95,8 @@ type EvalBinding struct {
 	Ref     Ref
 	Kind    LocalKind
 	Lexical bool // A lexical binding between the eval and its variable scope, for the conflict check.
+	// InVarEnv marks a binding of the variable environment of non-strict eval code, which a var of the same name reuses.
+	InVarEnv bool
 	// Shadowed marks a var of the calling function that a catch parameter of the same name hides, which eval code
 	// reaches only through its variable environment.
 	Shadowed bool
