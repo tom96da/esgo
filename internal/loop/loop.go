@@ -44,12 +44,13 @@ type Loop struct {
 	inbox []es.Job
 	wake  chan struct{} // Holds one signal at most, so a post never blocks.
 	refs  atomic.Int64
+	runs  atomic.Uint64 // Counts the calls of Run, so that the end of a context stops only its own run.
 
 	timers   timerHeap
 	timerIDs map[int]*timer
 	lastID   int
 	// The time of the timers that the current pass runs, and zero between passes. A timer set during a pass waits
-	// for the next one, as in Node, so a timer that sets itself again cannot starve posted tasks.
+	// for the next one, so a timer that sets itself again cannot starve posted tasks.
 	passNow time.Time
 
 	rejected []*es.Object // The rejected promises without a handler since the last checkpoint, in order.
@@ -91,7 +92,8 @@ func (l *Loop) Terminate() {
 // when ctx ends first.
 func (l *Loop) Run(ctx context.Context) error {
 	l.agent.RejectionTracker = l.track
-	stop := context.AfterFunc(ctx, l.Terminate)
+	run := l.runs.Add(1)
+	stop := context.AfterFunc(ctx, func() { l.terminateRun(run) })
 	defer stop()
 	var err error
 	if l.agent.CatchTerminate(func() { err = l.drive(ctx) }) {
@@ -101,6 +103,16 @@ func (l *Loop) Run(ctx context.Context) error {
 		return ErrTerminated
 	}
 	return err
+}
+
+// terminateRun stops the agent at its next safepoint if Run has not been called again since the run numbered run.
+func (l *Loop) terminateRun(run uint64) {
+	l.agent.RequestSafepoint(func(c *es.Agent) {
+		if l.runs.Load() == run {
+			c.Terminate()
+		}
+	})
+	l.signal()
 }
 
 func (l *Loop) drive(ctx context.Context) error {
@@ -200,7 +212,6 @@ func (l *Loop) wait(ctx context.Context) error {
 	case <-l.wake:
 	case <-due:
 	case <-ctx.Done():
-		l.agent.Interrupt()
 		return fmt.Errorf("esgo: the loop stopped: %w", ctx.Err())
 	}
 	return nil

@@ -10,7 +10,7 @@ import (
 	"github.com/tom96da/esgo/internal/es"
 )
 
-// minDelay is the shortest delay of a timer, as in Node.
+// minDelay is the shortest delay of a timer.
 const minDelay = time.Millisecond
 
 type timer struct {
@@ -71,6 +71,7 @@ func (h *timerHeap) due(now time.Time) *timer {
 // SetTimer runs task after delay, which is at least one millisecond, and returns the id that ClearTimer takes.
 func (l *Loop) SetTimer(delay time.Duration, task es.Job) int {
 	l.lastID++
+	// A shorter delay counts as 1 ms, so that timers set below 1 ms and at 1 ms run in the order they were set.
 	t := &timer{at: time.Now().Add(max(delay, minDelay)), id: l.lastID, task: task}
 	heap.Push(&l.timers, t)
 	l.timerIDs[t.id] = t
