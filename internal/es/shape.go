@@ -22,11 +22,19 @@ const (
 const (
 	shapeExtensible uint8 = 1 << iota // Properties may be added.
 	shapeUnique                       // Never shared, as the shape of a prototype must not be cached in another object.
+	// Unique and changed in place, which keeps many changes from taking time and memory quadratic in the number of
+	// properties. A deleted property leaves a hole whose key is nil.
+	shapeDictionary
 )
 
 // linearFindMax is the most properties a shape searches without its key index, up to which comparing the atom
 // pointers in turn is faster than the map.
 const linearFindMax = 12
+
+// dictionaryAfter is the number of properties past which an addition turns the shape into a dictionary. Past it, the
+// chain of shapes of a layout, which grows with the square of its length, takes more memory than objects that share
+// the layout lose as dictionaries.
+const dictionaryAfter = 64
 
 type property struct {
 	key   *value.Atom
@@ -43,13 +51,13 @@ const (
 	opAdd uint8 = iota
 	opAttrs
 	opPreventExtensions
-	opRemove
 )
 
-// Shape is an immutable description of an object's prototype, kind, extensibility and named properties, whose
-// values sit in the object's slots in the order of props. Objects that gain the same properties in the same order
-// share a shape. A tree of shapes grows from a root on a prototype or on an agent, so only that agent touches it, and
-// its transitions need no lock.
+// Shape describes an object's prototype, kind, extensibility and named properties, whose values sit in the object's
+// slots in the order of props. Objects that gain the same properties in the same order share a shape. A tree of shapes
+// grows from a root on a prototype or on an agent, so only that agent touches it, and its transitions need no lock. A
+// shape never changes, apart from a dictionary shape, which belongs to one object and changes with it, so a cache keyed
+// by shapes must not keep one.
 type Shape struct {
 	proto  *Object
 	kind   *ObjectKind
@@ -57,6 +65,7 @@ type Shape struct {
 	parent *Shape
 	id     uint32
 	flags  uint8
+	holes  int // The deleted properties of a dictionary that props still holds.
 
 	transitions map[transitionKey]*Shape
 	// The transition taken last, which avoids the map for a run of objects built alike.
@@ -114,7 +123,7 @@ func (s *Shape) extensible() bool { return s.flags&shapeExtensible != 0 }
 
 // find returns the position of key in props, and -1 if the shape has no such property.
 func (s *Shape) find(key *value.Atom) int {
-	if len(s.props) <= linearFindMax {
+	if s.index == nil && len(s.props) <= linearFindMax {
 		for i := range s.props {
 			if s.props[i].key == key {
 				return i
@@ -123,15 +132,33 @@ func (s *Shape) find(key *value.Atom) int {
 		return -1
 	}
 	if s.index == nil {
-		s.index = make(map[*value.Atom]int, len(s.props))
-		for i, p := range s.props {
-			s.index[p.key] = i
-		}
+		s.buildIndex()
 	}
 	if i, ok := s.index[key]; ok {
 		return i
 	}
 	return -1
+}
+
+func (s *Shape) buildIndex() {
+	s.index = make(map[*value.Atom]int, len(s.props))
+	for i, p := range s.props {
+		if p.key != nil {
+			s.index[p.key] = i
+		}
+	}
+}
+
+func (s *Shape) dictionary() bool { return s.flags&shapeDictionary != 0 }
+
+// toDictionary returns a dictionary shape with the properties of s.
+func (s *Shape) toDictionary() *Shape {
+	// Avoids a copy of the properties at each of the next additions.
+	props := make([]property, len(s.props), 2*len(s.props)+1)
+	copy(props, s.props)
+	d := newShape(s.proto, s.kind, props, s.flags|shapeUnique|shapeDictionary)
+	d.buildIndex()
+	return d
 }
 
 // derive returns the shape that key leads to from s, building it with build on first use. A unique shape is never
@@ -159,6 +186,14 @@ func (s *Shape) derive(key transitionKey, build func() *Shape) *Shape {
 
 // withAdded leads to a shape whose new property takes the next slot.
 func (s *Shape) withAdded(key *value.Atom, attrs uint8) *Shape {
+	if !s.dictionary() && len(s.props) >= dictionaryAfter {
+		s = s.toDictionary()
+	}
+	if s.dictionary() {
+		s.index[key] = len(s.props)
+		s.props = append(s.props, property{key: key, attrs: attrs})
+		return s
+	}
 	return s.derive(transitionKey{key: key, attrs: attrs, op: opAdd}, func() *Shape {
 		props := make([]property, len(s.props), len(s.props)+1)
 		copy(props, s.props)
@@ -171,6 +206,10 @@ func (s *Shape) withAdded(key *value.Atom, attrs uint8) *Shape {
 
 // withAttrs leads to a shape in which the property at i keeps its slot.
 func (s *Shape) withAttrs(i int, attrs uint8) *Shape {
+	if s.dictionary() {
+		s.props[i].attrs = attrs
+		return s
+	}
 	return s.derive(transitionKey{key: s.props[i].key, attrs: attrs, op: opAttrs}, func() *Shape {
 		props := append([]property(nil), s.props...)
 		props[i].attrs = attrs
@@ -180,25 +219,37 @@ func (s *Shape) withAttrs(i int, attrs uint8) *Shape {
 
 // withoutExtensions leads to a shape in which every property keeps its slot.
 func (s *Shape) withoutExtensions() *Shape {
+	if s.dictionary() {
+		s.flags &^= shapeExtensible
+		return s
+	}
 	return s.derive(transitionKey{op: opPreventExtensions}, func() *Shape {
 		return newShape(s.proto, s.kind, s.props, s.flags&^shapeExtensible)
 	})
 }
 
-// withRemoved returns the shape without the property at i, whose slot the object removes as well.
+// withRemoved returns the shape without the property at i. The last property added goes back to the parent shape,
+// and the object removes its slot. Another one leaves a hole in a dictionary, and the object clears its slot.
 func (s *Shape) withRemoved(i int) *Shape {
-	if i == len(s.props)-1 && s.parent != nil {
+	if !s.dictionary() && i == len(s.props)-1 && s.parent != nil {
 		return s.parent
 	}
-	return s.derive(transitionKey{key: s.props[i].key, op: opRemove}, func() *Shape {
-		props := append(append([]property(nil), s.props[:i]...), s.props[i+1:]...)
-		return newShape(s.proto, s.kind, props, s.flags)
-	})
+	if !s.dictionary() {
+		s = s.toDictionary()
+	}
+	delete(s.index, s.props[i].key)
+	s.props[i] = property{}
+	s.holes++
+	return s
 }
 
 // withProto returns a shape like s with another prototype. It rebuilds the properties from the new root, so that
 // objects that change their prototype the same way share shapes again.
 func (s *Shape) withProto(c *Agent, proto *Object) *Shape {
+	if s.dictionary() {
+		s.proto = proto
+		return s
+	}
 	next := rootShape(c, proto, s.kind)
 	for _, p := range s.props {
 		next = next.withAdded(p.key, p.attrs)
@@ -214,5 +265,8 @@ func (s *Shape) withProto(c *Agent, proto *Object) *Shape {
 
 // unique returns a copy of s that no other object shares.
 func (s *Shape) unique() *Shape {
+	if s.dictionary() {
+		return s
+	}
 	return newShape(s.proto, s.kind, s.props, s.flags|shapeUnique)
 }

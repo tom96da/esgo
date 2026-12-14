@@ -363,24 +363,47 @@ func (o *Object) OrdinaryDelete(c *Agent, k value.Key) bool {
 	}
 	i := o.shape.find(k.Atom())
 	o.shape = o.shape.withRemoved(i)
+	if s := o.shape; s.dictionary() {
+		o.slots[i] = value.Undefined() // Keeps the deleted value from staying reachable.
+		// Keeps props within twice the live properties, and each compaction is paid for by as many deletions.
+		if s.holes > len(s.props)/2 {
+			o.compact()
+		}
+		return true
+	}
 	o.slots = slices.Delete(o.slots, i, i+1)
 	return true
+}
+
+// compact drops the holes from the dictionary shape of o and from the slots.
+func (o *Object) compact() {
+	s, n := o.shape, 0
+	for i, p := range s.props {
+		if p.key != nil {
+			s.props[n], o.slots[n] = p, o.slots[i]
+			s.index[p.key] = n
+			n++
+		}
+	}
+	clear(s.props[n:])
+	clear(o.slots[n:])
+	s.props, o.slots, s.holes = s.props[:n], o.slots[:n], 0
 }
 
 func (o *Object) OrdinaryOwnPropertyKeys(c *Agent) []value.Key {
 	o.materialize(c)
 	indexes := o.indexKeys()
-	keys := make([]value.Key, 0, len(indexes)+len(o.shape.props))
+	keys := make([]value.Key, 0, len(indexes)+len(o.shape.props)-o.shape.holes)
 	for _, i := range indexes {
 		keys = append(keys, value.IndexKey(i))
 	}
 	for _, p := range o.shape.props {
-		if !p.key.IsSymbol() {
+		if p.key != nil && !p.key.IsSymbol() {
 			keys = append(keys, value.AtomKey(p.key))
 		}
 	}
 	for _, p := range o.shape.props {
-		if p.key.IsSymbol() {
+		if p.key != nil && p.key.IsSymbol() {
 			keys = append(keys, value.AtomKey(p.key))
 		}
 	}
