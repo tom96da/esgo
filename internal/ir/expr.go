@@ -319,6 +319,7 @@ type Class struct {
 
 	Name         string    // The name for SetFunctionName, empty when anonymous or set at run time.
 	Scope        *Scope    // The inner name, the private names and the field key temporaries.
+	ScopeEntered bool      // An enclosing Block entered Scope, so that parts of the class run in it beforehand.
 	Inner        *Local    // The inner name, nil when anonymous.
 	Heritage     Expr      // Nil for a base class, or the internal result of %ClassHeritage in the normal form.
 	HeritageName string    // The name of Heritage in the source, for messages, or empty.
