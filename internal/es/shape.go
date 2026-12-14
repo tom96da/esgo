@@ -4,7 +4,6 @@
 package es
 
 import (
-	"sync"
 	"sync/atomic"
 
 	"github.com/tom96da/esgo/internal/value"
@@ -46,14 +45,10 @@ const (
 	opRemove
 )
 
-type transition struct {
-	key  transitionKey
-	next *Shape
-}
-
 // Shape is an immutable description of an object's prototype, kind, extensibility and named properties, whose
 // values sit in the object's slots in the order of props. Objects that gain the same properties in the same order
-// share a shape. Shapes are process-wide.
+// share a shape. A tree of shapes grows from a root on a prototype or on an agent, so only that agent touches it, and
+// its transitions need no lock.
 type Shape struct {
 	proto  *Object
 	kind   *ObjectKind
@@ -62,18 +57,17 @@ type Shape struct {
 	id     uint32
 	flags  uint8
 
-	transitions map[transitionKey]*Shape            // Guarded by shapeMu.
-	last        atomic.Pointer[transition]          // Avoids shapeMu for a transition taken again right away.
-	index       atomic.Pointer[map[*value.Atom]int] // Built on the first search of a shape over linearFindMax.
+	transitions map[transitionKey]*Shape
+	// The transition taken last, which avoids the map for a run of objects built alike.
+	lastKey  transitionKey
+	lastNext *Shape
+	index    map[*value.Atom]int // Built on the first search of a shape over linearFindMax.
 }
 
-// shapeMu guards the transitions of every shape.
+// lastShapeID numbers the shapes of every agent, so that an ID names one shape in the process.
 //
-//nolint:gochecknoglobals // The shape tree is process-wide by design, shared by every agent.
-var (
-	shapeMu     sync.Mutex
-	lastShapeID atomic.Uint32
-)
+//nolint:gochecknoglobals // shape IDs are unique in the process, across agents
+var lastShapeID atomic.Uint32
 
 func newShape(proto *Object, kind *ObjectKind, props []property, flags uint8) *Shape {
 	return &Shape{proto: proto, kind: kind, props: props, id: lastShapeID.Add(1), flags: flags}
@@ -127,16 +121,13 @@ func (s *Shape) find(key *value.Atom) int {
 		}
 		return -1
 	}
-	index := s.index.Load()
-	if index == nil {
-		m := make(map[*value.Atom]int, len(s.props))
+	if s.index == nil {
+		s.index = make(map[*value.Atom]int, len(s.props))
 		for i, p := range s.props {
-			m[p.key] = i
+			s.index[p.key] = i
 		}
-		index = &m
-		s.index.Store(index)
 	}
-	if i, ok := (*index)[key]; ok {
+	if i, ok := s.index[key]; ok {
 		return i
 	}
 	return -1
@@ -145,15 +136,14 @@ func (s *Shape) find(key *value.Atom) int {
 // derive returns the shape that key leads to from s, building it with build on first use. A unique shape is never
 // shared, so its successor is built every time.
 func (s *Shape) derive(key transitionKey, build func() *Shape) *Shape {
-	if t := s.last.Load(); t != nil && t.key == key {
-		return t.next
+	if s.lastNext != nil && s.lastKey == key {
+		return s.lastNext
 	}
 	if s.flags&shapeUnique != 0 {
 		next := build()
 		next.flags |= shapeUnique
 		return next
 	}
-	shapeMu.Lock()
 	next := s.transitions[key]
 	if next == nil {
 		next = build()
@@ -162,8 +152,7 @@ func (s *Shape) derive(key transitionKey, build func() *Shape) *Shape {
 		}
 		s.transitions[key] = next
 	}
-	shapeMu.Unlock()
-	s.last.Store(&transition{key: key, next: next})
+	s.lastKey, s.lastNext = key, next
 	return next
 }
 
