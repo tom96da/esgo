@@ -117,7 +117,10 @@ func (l *Loop) terminateRun(run uint64) {
 
 func (l *Loop) drive(ctx context.Context) error {
 	for {
-		l.agent.Safepoint() // Lets a task that runs only Go code be terminated between tasks.
+		// Lets a task that runs only Go code be terminated between tasks.
+		if thrown := l.agent.Catch(l.agent.Safepoint); thrown != nil {
+			return &UncaughtError{Value: thrown.Value}
+		}
 		if task, ok := l.next(); ok {
 			if err := l.runTask(task); err != nil {
 				return err
