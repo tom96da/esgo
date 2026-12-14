@@ -30,6 +30,7 @@ type objectExt struct {
 	ordinaryRoot *Shape                 // The root shape of the ordinary objects whose prototype this is.
 	roots        map[*ObjectKind]*Shape // The root shapes of the other kinds.
 	lazy         func(c *Agent, o *Object)
+	private      []PrivateElement
 }
 
 type indexedProperty struct {
@@ -54,6 +55,20 @@ func NewObject(c *Agent, proto *Object) *Object {
 	o.shape = rootShape(c, proto, ordinaryKind)
 	o.slots = o.inline[:0:inlineSlots]
 	return &o.Object
+}
+
+// OrdinaryCreateFromConstructor returns an ordinary object.
+func OrdinaryCreateFromConstructor(c *Agent, ctor *Object, fallback Intrinsic) *Object {
+	return NewObject(c, GetPrototypeFromConstructor(c, ctor, fallback))
+}
+
+// GetPrototypeFromConstructor returns the prototype property of ctor, or the intrinsic fallback of ctor's realm when
+// that is not an object.
+func GetPrototypeFromConstructor(c *Agent, ctor *Object, fallback Intrinsic) *Object {
+	if proto := ObjectOf(ctor.Get(c, keyPrototype, ctor.Value())); proto != nil {
+		return proto
+	}
+	return GetFunctionRealm(c, ctor).Intrinsic(fallback)
 }
 
 // InitHeader prepares the header of a new object of kind with the prototype proto. A kind's constructor calls it.

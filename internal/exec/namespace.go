@@ -32,7 +32,7 @@ type export struct {
 	binding *ResolvedBinding
 }
 
-//nolint:gochecknoglobals // A kind is a fixed table that every agent shares.
+//nolint:gochecknoglobals // a kind is a fixed table that every agent shares
 var (
 	namespaceKind     = &es.ObjectKind{Name: "Module"}
 	namespaceKindOnce sync.Once

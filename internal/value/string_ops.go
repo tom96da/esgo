@@ -227,7 +227,7 @@ func equalPrefix(a, b String, n int) int {
 	return i
 }
 
-//nolint:gochecknoglobals // One seed for the process, as atoms are shared by every agent.
+//nolint:gochecknoglobals // one seed for the process, as atoms are shared by every agent
 var hashSeed = maphash.MakeSeed()
 
 const (

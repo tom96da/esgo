@@ -18,7 +18,7 @@ const (
 	HintNumber
 )
 
-//nolint:gochecknoglobals // Keys that the object model itself uses, interned once for the process.
+//nolint:gochecknoglobals // keys that the object model itself uses, interned once for the process
 var (
 	keyLength      = value.KeyFromGo("length")
 	keyName        = value.KeyFromGo("name")
@@ -27,6 +27,7 @@ var (
 	keyToString    = value.KeyFromGo("toString")
 	keyThen        = value.KeyFromGo("then")
 	keyConstructor = value.KeyFromGo("constructor")
+	keyPrototype   = value.KeyFromGo("prototype")
 )
 
 func (h Hint) name() string {
@@ -178,7 +179,7 @@ func ToObject(c *Agent, val value.Value) *Object {
 	r := c.realm
 	switch val.Kind() {
 	case value.KindUndefined, value.KindNull:
-		c.ThrowTypeError("cannot convert " + DescribeValue(val) + " to an object")
+		c.ThrowTypeError(NotA("", val, "an object"))
 	case value.KindBoolean:
 		return newWrapper(c, r.Intrinsic(BooleanPrototype), booleanKind, val)
 	case value.KindNumber:
@@ -193,7 +194,7 @@ func ToObject(c *Agent, val value.Value) *Object {
 		return ObjectOf(val)
 	case value.KindHole, value.KindUninitialized, value.KindInternal:
 	}
-	c.ThrowTypeError("cannot convert " + DescribeValue(val) + " to an object")
+	c.ThrowTypeError(NotA("", val, "an object"))
 	return nil
 }
 
@@ -213,35 +214,36 @@ func ToPropertyKey(c *Agent, val value.Value) value.Key {
 	return value.KeyFromString(ToString(c, key))
 }
 
-// GetV reads the property k of val, which may be a primitive.
-func GetV(c *Agent, val value.Value, k value.Key) value.Value {
+// RequireObjectCoercible returns val, and throws TypeError if it is undefined or null. The source names val name
+// unless it is empty.
+func RequireObjectCoercible(c *Agent, val value.Value, name string) value.Value {
+	if val.IsNullish() {
+		c.ThrowTypeError(NotA(NameOr(name, ""), val, "an object"))
+	}
+	return val
+}
+
+// GetV reads the property k of val, which may be a primitive. The source names val name unless it is empty.
+func GetV(c *Agent, val value.Value, k value.Key, name string) value.Value {
+	if val.IsNullish() {
+		throwReadNullish(c, k, val, name)
+	}
 	return ToObject(c, val).Get(c, k, val)
+}
+
+func throwReadNullish(c *Agent, k value.Key, val value.Value, name string) {
+	c.ThrowTypeError("cannot read the property " + QuoteKey(k) + " of " + Described(name, val))
 }
 
 // GetMethod returns the method k of val, undefined when it is undefined or null, and throws TypeError if it is not
 // callable.
 func GetMethod(c *Agent, val value.Value, k value.Key) value.Value {
-	f := GetV(c, val, k)
+	f := GetV(c, val, k, "")
 	if f.IsNullish() {
 		return value.Undefined()
 	}
 	if obj := ObjectOf(f); obj == nil || !obj.IsCallable() {
-		c.ThrowTypeError(DescribeValue(f) + " is not a function")
+		ThrowNotCallable(c, "", f)
 	}
 	return f
-}
-
-func Typeof(val value.Value) string {
-	switch val.Kind() {
-	case value.KindNull:
-		return "object"
-	case value.KindObject:
-		if ObjectOf(val).IsCallable() {
-			return "function"
-		}
-		return "object"
-	case value.KindUndefined, value.KindBoolean, value.KindNumber, value.KindString, value.KindSymbol,
-		value.KindBigInt, value.KindHole, value.KindUninitialized, value.KindInternal:
-	}
-	return val.Kind().String()
 }

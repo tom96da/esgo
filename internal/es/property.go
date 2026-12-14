@@ -261,8 +261,8 @@ func (o *Object) OrdinaryHasProperty(c *Agent, k value.Key) bool {
 	}
 }
 
-// OrdinaryGet walks the prototype chain in a loop while the prototypes use the ordinary [[Get]], so a long chain
-// cannot overflow the Go stack, which would end the process.
+// OrdinaryGet walks the prototype chain in a loop while the prototypes act as the ordinary [[Get]] does, so a long
+// chain of them cannot overflow the Go stack, which would end the process.
 func (o *Object) OrdinaryGet(c *Agent, k value.Key, receiver value.Value) value.Value {
 	for obj := o; ; {
 		if v, ok := obj.ownData(k); ok {
@@ -275,7 +275,7 @@ func (o *Object) OrdinaryGet(c *Agent, k value.Key, receiver value.Value) value.
 		if parent == nil {
 			return value.Undefined()
 		}
-		if parent.shape.kind.Get != nil {
+		if parent.shape.kind.Get != nil && !parent.shape.kind.OrdinaryAsPrototype {
 			return parent.Get(c, k, receiver)
 		}
 		obj = parent
@@ -305,8 +305,8 @@ func getFrom(c *Agent, desc PropertyDescriptor, receiver value.Value) value.Valu
 	return Call(c, desc.Get, receiver)
 }
 
-// OrdinarySet walks the prototype chain in a loop while the prototypes use the ordinary [[Set]], so a long chain
-// cannot overflow the Go stack, which would end the process.
+// OrdinarySet walks the prototype chain in a loop while the prototypes act as the ordinary [[Set]] does, so a long
+// chain of them cannot overflow the Go stack, which would end the process.
 func (o *Object) OrdinarySet(c *Agent, k value.Key, val, receiver value.Value) bool {
 	for obj := o; ; {
 		if own, ok := obj.GetOwnProperty(c, k); ok {
@@ -316,7 +316,7 @@ func (o *Object) OrdinarySet(c *Agent, k value.Key, val, receiver value.Value) b
 		if parent == nil {
 			return setWithOwnDescriptor(c, k, val, receiver, DataDescriptor(value.Undefined(), AttrDefault))
 		}
-		if parent.shape.kind.Set != nil {
+		if parent.shape.kind.Set != nil && !parent.shape.kind.OrdinaryAsPrototype {
 			return parent.Set(c, k, val, receiver)
 		}
 		obj = parent

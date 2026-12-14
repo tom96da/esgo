@@ -100,8 +100,7 @@ func FromGo(text string) (String, bool) {
 }
 
 // FromWTF8 reports false for more than MaxLength code units. A lone surrogate that the text encodes the way UTF-8
-// encodes a code point stays a lone surrogate, and other invalid bytes become U+FFFD. The frontend writes string
-// literals in this form.
+// encodes a code point stays a lone surrogate, and other invalid bytes become U+FFFD.
 func FromWTF8(text string) (String, bool) {
 	if asciiString(text) || !hasSurrogate(text) {
 		return FromGo(text) // Avoids the buffer of units for text without a surrogate.
@@ -157,10 +156,21 @@ func (s String) ToGo() string {
 		}
 		return unsafe.String(&out[0], len(out))
 	}
-	return utf16ToGo(str.units())
+	return utf16ToGo(str.units(), false)
 }
 
-func utf16ToGo(units []uint16) string {
+// ToWTF8 returns s as WTF-8, UTF-8 text in which a lone surrogate takes the three bytes that UTF-8 gives other code
+// points of its size. An ASCII s is returned without copying.
+func (s String) ToWTF8() string {
+	str := s.flat()
+	if str.Len() == 0 || str.isLatin1() {
+		return s.ToGo()
+	}
+	return utf16ToGo(str.units(), true)
+}
+
+// utf16ToGo encodes units as UTF-8, with a lone surrogate as U+FFFD, or in the form of WTF-8 when wtf8 is set.
+func utf16ToGo(units []uint16, wtf8 bool) string {
 	size := 0
 	for _, c := range units {
 		switch {
@@ -179,6 +189,13 @@ func utf16ToGo(units []uint16) string {
 			r = combine(units[i], units[i+1])
 			i++
 		} else if isSurrogate(units[i]) {
+			if wtf8 {
+				c := units[i]
+				//nolint:gosec // each byte takes only the bits of the surrogate that belong to it
+				out = append(out, byte(wtf8SurrogateLead), byte(continuationMin|c>>continuationShift&continuationBits),
+					byte(continuationMin|c&continuationBits))
+				continue
+			}
 			r = utf8.RuneError
 		}
 		out = utf8.AppendRune(out, r)

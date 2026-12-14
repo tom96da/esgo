@@ -16,7 +16,7 @@ type wrapper struct {
 	primitive value.Value
 }
 
-//nolint:gochecknoglobals // A kind is a fixed table that every agent shares.
+//nolint:gochecknoglobals // a kind is a fixed table that every agent shares
 var (
 	booleanKind = &ObjectKind{Name: "Boolean"}
 	stringKind  = &ObjectKind{

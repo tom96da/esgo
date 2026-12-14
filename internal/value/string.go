@@ -43,7 +43,7 @@ const (
 	asciiUnits  = 0x80
 )
 
-//nolint:gochecknoglobals // The empty string and the one-unit strings are shared by every agent.
+//nolint:gochecknoglobals // the empty string and the one-unit strings are shared by every agent
 var (
 	emptyPayload [headerSize + 8]byte
 	emptyString  = String{p: unsafe.Pointer(&emptyPayload[headerSize]), w: flagLatin1 | flagASCII | flagHeader}

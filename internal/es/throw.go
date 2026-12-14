@@ -35,9 +35,9 @@ func (*Agent) Terminate() {
 // stack and the realm that a throw left behind, as calls restore them only on a normal return. Termination and
 // panics of the engine pass through.
 //
-//nolint:nonamedreturns // Only a named result lets recover return a value.
+//nolint:nonamedreturns // only a named result lets recover return a value
 func (c *Agent) Catch(body func()) (thrown *Throw) {
-	depth, top, realm := c.depth, c.Stack.Mark(), c.realm
+	depth, weight, top, realm := c.depth, c.weight, c.Stack.Mark(), c.realm
 	defer func() {
 		r := recover()
 		if r == nil {
@@ -47,7 +47,7 @@ func (c *Agent) Catch(body func()) (thrown *Throw) {
 		if !ok {
 			panic(r)
 		}
-		c.depth, c.realm = depth, realm
+		c.depth, c.weight, c.realm = depth, weight, realm
 		c.Stack.Release(top)
 		thrown = t
 	}()
@@ -58,7 +58,7 @@ func (c *Agent) Catch(body func()) (thrown *Throw) {
 // CatchTerminate runs body and reports whether the agent was terminated during it. Throws and panics of the engine
 // pass through.
 //
-//nolint:nonamedreturns // Only a named result lets recover return a value.
+//nolint:nonamedreturns // only a named result lets recover return a value
 func (*Agent) CatchTerminate(body func()) (terminated bool) {
 	defer func() {
 		r := recover()

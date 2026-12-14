@@ -25,7 +25,7 @@ func (s *State) IncrementModuleAsyncEvaluationCount() int {
 type Codes struct {
 	slots map[*ir.Function]*es.Code
 	// Stub fills a new code slot with its first entries, which compile the function on its first call and replace
-	// themselves. The running tier sets it.
+	// themselves.
 	Stub func(fn *ir.Function, code *es.Code)
 }
 

@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	// DefaultDepthLimit is the call depth at which a call throws RangeError.
+	// DefaultDepthLimit is the weighted call depth at which a call throws RangeError.
 	DefaultDepthLimit = 10_000
 	numberCacheBits   = 12
 	numberCacheSize   = 1 << numberCacheBits
@@ -36,8 +36,12 @@ type numberEntry struct {
 // Agent is the running state of one agent. Only the agent's goroutine touches it, apart from the safepoint queue.
 // Every operation that can run JavaScript, throw or allocate an object takes it first.
 type Agent struct {
-	realm      *Realm
-	depth      int
+	canBlock bool
+	realm    *Realm
+	depth    int // The calls running.
+	// The sum of the weights of the calls running, which depthLimit bounds. A call whose code takes more Go stack
+	// weighs more, so that the limit keeps the Go stack bounded.
+	weight     int
 	depthLimit int
 	microtasks []Job
 	yieldIn    int // The back edges left until the next yield.
@@ -48,9 +52,9 @@ type Agent struct {
 	safepointWork    []Job
 	safepointPending atomic.Bool
 
-	// Stack holds the frames of interpreted calls.
+	// Stack holds the call frames of the agent.
 	Stack Stack
-	// CaptureStack records the call stack on a new error object. The running tier installs it, and nil records none.
+	// CaptureStack records the call stack on a new error object, and nil records none.
 	CaptureStack func(c *Agent, e *Object)
 	// RejectionTracker is HostPromiseRejectionTracker, which the host installs, and nil tracks nothing.
 	RejectionTracker func(c *Agent, promise *Object, operation RejectionOperation)
@@ -61,9 +65,11 @@ type Agent struct {
 
 // NewAgent returns an agent record without a realm.
 func NewAgent() *Agent {
-	return &Agent{depthLimit: DefaultDepthLimit}
+	return &Agent{canBlock: true, depthLimit: DefaultDepthLimit}
 }
 
+func (c *Agent) CanBlock() bool             { return c.canBlock }
+func (c *Agent) SetCanBlock(b bool)         { c.canBlock = b }
 func (c *Agent) Realm() *Realm              { return c.realm }
 func (c *Agent) SetRealm(r *Realm)          { c.realm = r }
 func (c *Agent) SetDepthLimit(n int)        { c.depthLimit = n }
@@ -71,14 +77,14 @@ func (c *Agent) Depth() int                 { return c.depth }
 func (c *Agent) EnqueueMicrotask(job Job)   { c.microtasks = append(c.microtasks, job) }
 func (c *Agent) HasPendingMicrotasks() bool { return len(c.microtasks) > 0 }
 
-// Enter counts a call into code of the realm r and makes r current. It throws RangeError past the depth limit, and
-// returns the realm that was current, which the end of the call makes current again.
-func (c *Agent) Enter(r *Realm) *Realm {
-	c.depth++
-	if c.depth > c.depthLimit {
-		c.depth--
+// Enter counts a call of the given weight into code of the realm r and makes r current. It throws RangeError past
+// the depth limit, and returns the realm that was current, which the end of the call makes current again.
+func (c *Agent) Enter(r *Realm, weight int) *Realm {
+	if c.weight+weight > c.depthLimit {
 		c.ThrowRangeError("maximum call stack size exceeded")
 	}
+	c.weight += weight
+	c.depth++
 	saved := c.realm
 	c.realm = r
 	return saved
@@ -86,7 +92,8 @@ func (c *Agent) Enter(r *Realm) *Realm {
 
 // Leave uncounts a call and makes saved current again. A throw skips it, and the catching side restores the depth
 // and the realm.
-func (c *Agent) Leave(saved *Realm) {
+func (c *Agent) Leave(saved *Realm, weight int) {
+	c.weight -= weight
 	c.depth--
 	c.realm = saved
 }
@@ -102,7 +109,7 @@ func (c *Agent) RequestSafepoint(job Job) {
 // Interrupt terminates the agent at its next safepoint. Any goroutine may call it.
 func (c *Agent) Interrupt() { c.RequestSafepoint(func(c *Agent) { c.Terminate() }) }
 
-// Safepoint runs the work that other goroutines asked for. The tiers call it at function entries.
+// Safepoint runs the work that other goroutines asked for, and is called at every function entry.
 func (c *Agent) Safepoint() {
 	if c.safepointPending.Load() {
 		c.runSafepoint() // Avoids a call at every function entry when nothing waits.

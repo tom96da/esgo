@@ -10,18 +10,31 @@ type Intrinsic int
 
 const (
 	AggregateErrorPrototype Intrinsic = iota
+	ArrayPrototype
+	ArrayPrototypeValues
+	AsyncFromSyncIteratorPrototype
+	AsyncFunctionPrototype
+	AsyncGeneratorFunctionPrototype
+	AsyncGeneratorPrototype
+	AsyncIteratorPrototype
 	BigIntPrototype
 	BooleanPrototype
 	ErrorPrototype
+	Eval
 	EvalErrorPrototype
 	FunctionPrototype
+	GeneratorFunctionPrototype
+	GeneratorPrototype
+	IteratorPrototype
 	NumberPrototype
 	ObjectPrototype
 	Promise
 	PromisePrototype
 	RangeErrorPrototype
 	ReferenceErrorPrototype
+	RegExp
 	StringPrototype
+	SuppressedErrorPrototype
 	SymbolPrototype
 	SyntaxErrorPrototype
 	ThrowTypeError
@@ -30,13 +43,15 @@ const (
 	intrinsicCount
 )
 
-// Realm is a realm with its intrinsics and its global object.
+// Realm is a realm with its intrinsics and its global object. It also stands in for the Global Environment Record of
+// the realm, whose methods it has.
 type Realm struct {
 	intrinsics [intrinsicCount]*Object
 	global     *Object
+	lexical    map[*value.Atom]*GlobalLexical // The declarative record of the global environment.
 }
 
-//nolint:gochecknoglobals // A kind is a fixed table that every agent shares.
+//nolint:gochecknoglobals // a kind is a fixed table that every agent shares
 var objectPrototypeKind = &ObjectKind{Name: "Object", SetPrototypeOf: setImmutablePrototype}
 
 // setImmutablePrototype is SetImmutablePrototype, which only accepts the current prototype.
@@ -62,7 +77,7 @@ func NewRealm(c *Agent) *Realm {
 	r.setPrototype(ErrorPrototype, errorProto)
 	for _, i := range []Intrinsic{
 		EvalErrorPrototype, RangeErrorPrototype, ReferenceErrorPrototype, SyntaxErrorPrototype,
-		TypeErrorPrototype, URIErrorPrototype, AggregateErrorPrototype,
+		TypeErrorPrototype, URIErrorPrototype, AggregateErrorPrototype, SuppressedErrorPrototype,
 	} {
 		r.setPrototype(i, NewObject(c, errorProto))
 	}
@@ -72,6 +87,7 @@ func NewRealm(c *Agent) *Realm {
 	r.setPrototype(PromisePrototype, NewObject(c, &objectProto.Object))
 	r.setPrototype(SymbolPrototype, NewObject(c, &objectProto.Object))
 	r.setPrototype(BigIntPrototype, NewObject(c, &objectProto.Object))
+	newIterationPrototypes(c, r)
 
 	r.intrinsics[ThrowTypeError] = newThrowTypeError(c, r)
 	r.global = NewObject(c, &objectProto.Object)
@@ -96,6 +112,21 @@ func throwTypeError(c *Agent, _ value.Value, _ []value.Value) value.Value {
 func (r *Realm) Intrinsic(i Intrinsic) *Object       { return r.intrinsics[i] }
 func (r *Realm) SetIntrinsic(i Intrinsic, o *Object) { r.intrinsics[i] = o }
 func (r *Realm) Global() *Object                     { return r.global }
+
+// newIterationPrototypes makes the prototypes that arrays, iterators, generators and async functions need. The
+// library adds their methods.
+func newIterationPrototypes(c *Agent, r *Realm) {
+	objectProto, functionProto := r.Intrinsic(ObjectPrototype), r.Intrinsic(FunctionPrototype)
+	r.setPrototype(ArrayPrototype, newArray(c, objectProto, 0))
+	r.setPrototype(IteratorPrototype, NewObject(c, objectProto))
+	r.setPrototype(AsyncIteratorPrototype, NewObject(c, objectProto))
+	r.setPrototype(GeneratorPrototype, NewObject(c, r.Intrinsic(IteratorPrototype)))
+	r.setPrototype(AsyncGeneratorPrototype, NewObject(c, r.Intrinsic(AsyncIteratorPrototype)))
+	r.setPrototype(GeneratorFunctionPrototype, NewObject(c, functionProto))
+	r.setPrototype(AsyncGeneratorFunctionPrototype, NewObject(c, functionProto))
+	r.setPrototype(AsyncFunctionPrototype, NewObject(c, functionProto))
+	r.setPrototype(AsyncFromSyncIteratorPrototype, newAsyncFromSyncIteratorPrototype(c, r))
+}
 
 func (r *Realm) setPrototype(i Intrinsic, o *Object) {
 	o.MakePrototype()

@@ -45,6 +45,31 @@ func DescribeValue(val value.Value) string {
 	return "an internal value"
 }
 
+// NotA returns the message that v is not what. The subject is how the message names v, a source name in quotes or a
+// role, and v stands alone when the subject is empty.
+func NotA(subject string, v value.Value, what string) string {
+	if subject == "" {
+		return DescribeValue(v) + " is not " + what
+	}
+	return subject + " is " + DescribeValue(v) + ", not " + what
+}
+
+// NameOr returns the source name of a value in quotes, and role when the source gives the value no name.
+func NameOr(name, role string) string {
+	if name == "" {
+		return role
+	}
+	return QuoteName(name)
+}
+
+// Described names v in the object of a message, after its source name when it has one.
+func Described(name string, v value.Value) string {
+	if name == "" {
+		return DescribeValue(v)
+	}
+	return QuoteName(name) + ", which is " + DescribeValue(v)
+}
+
 // QuoteKey returns how a message names a property key or a binding.
 func QuoteKey(k value.Key) string {
 	if k.IsSymbol() {
@@ -59,6 +84,12 @@ func Quote(s value.String) string {
 		return `"` + s.ToGo() + `"`
 	}
 	return `"` + cut(s).ToGo() + `..."`
+}
+
+// QuoteName returns a WTF-8 name in double quotes for a message.
+func QuoteName(name string) string {
+	s, _ := value.FromWTF8(name)
+	return Quote(s)
 }
 
 func describeSymbol(atom *value.Atom) string {

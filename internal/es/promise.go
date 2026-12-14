@@ -90,7 +90,7 @@ func FulfillPromise(c *Agent, promise *Object, v value.Value) {
 func NewPromiseCapability(c *Agent, ctor value.Value) *PromiseCapability {
 	ctorObject := ObjectOf(ctor)
 	if ctorObject == nil || !ctorObject.IsConstructor() {
-		c.ThrowTypeError(DescribeValue(ctor) + " is not a constructor")
+		ThrowNotConstructor(c, "", ctor)
 	}
 	resolve, reject := value.Undefined(), value.Undefined()
 	executor := NewNative(c, c.realm, value.Empty().Value(), executorLength, executorSteps(&resolve, &reject))
@@ -309,7 +309,7 @@ type promise struct {
 	isHandled        bool
 }
 
-//nolint:gochecknoglobals // A kind is a fixed table that every agent shares.
+//nolint:gochecknoglobals // a kind is a fixed table that every agent shares
 var promiseKind = &ObjectKind{Name: "Promise"}
 
 // NewPromise returns a pending promise with the prototype proto, as the Promise constructor makes it.

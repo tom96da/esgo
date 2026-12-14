@@ -1,13 +1,13 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-// Package exec holds the contract that the interpreter, compiled code and the loader share.
+// Package exec holds the frames, code slots and module records that every way of running the Core IR shares.
 package exec
 
 import "github.com/tom96da/esgo/internal/ir"
 
-// Layout is the frame of an IR function, which the interpreter and the compiled tier lay out the same way. A slot is
-// the index of its local, and -1 marks an absent one.
+// Layout is the frame of an IR function, the same for every way of running it. A slot is the index of its local, and
+// -1 marks an absent one.
 type Layout struct {
 	Slots   int
 	Boxed   []bool // A boxed slot holds the cell of its local as an internal marker.

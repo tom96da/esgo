@@ -74,7 +74,7 @@ type atomTable struct {
 // The ids resolve to atoms through chunks that are published once and never move, so a reader takes no lock. The
 // hash table is replaced as a whole when it grows, under atomMu, which also orders inserts.
 //
-//nolint:gochecknoglobals // Atoms are process-wide by design, shared by every agent.
+//nolint:gochecknoglobals // atoms are process-wide by design, shared by every agent
 var (
 	lastAtomID   atomic.Uint32
 	lastSymbolID atomic.Uint32
@@ -281,7 +281,7 @@ const (
 	wellKnownCount
 )
 
-//nolint:gochecknoglobals // The well-known symbols are shared by all realms, as the specification requires.
+//nolint:gochecknoglobals // the well-known symbols are shared by all realms, as the specification requires
 var wellKnown = makeWellKnown()
 
 func makeWellKnown() *[wellKnownCount]*Atom {

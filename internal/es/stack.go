@@ -8,7 +8,7 @@ import "github.com/tom96da/esgo/internal/value"
 // stackChunk is the number of values in a chunk of the value stack.
 const stackChunk = 4096
 
-// Stack holds the frames of interpreted calls in chunks that never move, so a frame stays valid while the stack
+// Stack holds call frames in chunks that never move, so a frame stays valid while the stack
 // grows. The zero Stack is empty.
 type Stack struct {
 	chunks [][]value.Value

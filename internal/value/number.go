@@ -18,6 +18,32 @@ const (
 	float64Bits      = 64
 )
 
+const shiftMask = 31 // A shift count takes the low five bits of its operand.
+
+// NumberExponentiate is Number::exponentiate, which differs from math.Pow for a NaN exponent and for a base of
+// magnitude 1 with an infinite exponent.
+func NumberExponentiate(base, exponent float64) float64 {
+	if math.IsNaN(exponent) || math.IsInf(exponent, 0) && math.Abs(base) == 1 {
+		return math.NaN()
+	}
+	return math.Pow(base, exponent)
+}
+
+// NumberLeftShift is Number::leftShift.
+func NumberLeftShift(x, y float64) float64 {
+	return float64(ToInt32(x) << (ToUint32(y) & shiftMask))
+}
+
+// NumberSignedRightShift is Number::signedRightShift.
+func NumberSignedRightShift(x, y float64) float64 {
+	return float64(ToInt32(x) >> (ToUint32(y) & shiftMask))
+}
+
+// NumberUnsignedRightShift is Number::unsignedRightShift.
+func NumberUnsignedRightShift(x, y float64) float64 {
+	return float64(ToUint32(x) >> (ToUint32(y) & shiftMask))
+}
+
 // NumberToString returns Number::toString(f) in base 10.
 func NumberToString(f float64) String {
 	var buf [numberBufferSize]byte
@@ -112,6 +138,10 @@ func ToInt32(f float64) int32 {
 	if i := int32(f); float64(i) == f {
 		return i
 	}
+	return toInt32Wrapped(f) // Keeps the rare case out of the body that callers inline.
+}
+
+func toInt32Wrapped(f float64) int32 {
 	u := ToUint32(f)
 	if u <= math.MaxInt32 {
 		return int32(u)
@@ -121,6 +151,13 @@ func ToInt32(f float64) int32 {
 
 // ToUint32 returns ToUint32 of the number num.
 func ToUint32(num float64) uint32 {
+	if u := uint32(num); float64(u) == num {
+		return u
+	}
+	return toUint32Wrapped(num) // Keeps the rare case out of the body that callers inline.
+}
+
+func toUint32Wrapped(num float64) uint32 {
 	if math.IsNaN(num) || math.IsInf(num, 0) {
 		return 0
 	}

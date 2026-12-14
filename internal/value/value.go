@@ -88,7 +88,7 @@ const (
 	canonicalNaN uint64 = 0x7FF8_0000_0000_0000
 )
 
-//nolint:gochecknoglobals // The pointer word of undefined, null and the booleans needs one fixed address.
+//nolint:gochecknoglobals // the pointer word of undefined, null and the booleans needs one fixed address
 var sentinel uint64
 
 func special(tag uint64) Value {

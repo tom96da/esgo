@@ -1,0 +1,188 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package es
+
+import "github.com/tom96da/esgo/internal/value"
+
+//nolint:gochecknoglobals // keys that the iterator protocol uses, interned once for the process
+var (
+	keyNext   = value.KeyFromGo("next")
+	keyDone   = value.KeyFromGo("done")
+	keyValue  = value.KeyFromGo("value")
+	keyReturn = value.KeyFromGo("return")
+	keyThrow  = value.KeyFromGo("throw")
+)
+
+// IteratorRecord steps an iterator through the next method read when the record was made.
+type IteratorRecord struct {
+	Iterator   *Object
+	NextMethod value.Value
+	Done       bool
+}
+
+// IteratorKind is the kind of GetIterator.
+type IteratorKind uint8
+
+const (
+	IteratorSync IteratorKind = iota
+	IteratorAsync
+)
+
+// The operations on iterator objects, in the order of their section (7.4).
+
+// GetIteratorFromMethod calls method on obj and checks that it returns an object.
+func GetIteratorFromMethod(c *Agent, obj, method value.Value) *IteratorRecord {
+	result := Call(c, method, obj)
+	iterator := ObjectOf(result)
+	if iterator == nil {
+		c.ThrowTypeError(NotA("the iterator", result, "an object"))
+	}
+	return &IteratorRecord{Iterator: iterator, NextMethod: iterator.Get(c, keyNext, iterator.Value())}
+}
+
+// GetIterator returns the iterator of obj, an async one made from a sync one if obj has no async iterator. The source
+// names obj name unless it is empty.
+func GetIterator(c *Agent, obj value.Value, kind IteratorKind, name string) *IteratorRecord {
+	if obj.IsNullish() {
+		// Throws where GetMethod would throw, with the message of a value that is not iterable.
+		throwNotIterable(c, obj, kind, name)
+	}
+	if kind == IteratorAsync {
+		if method := GetMethod(c, obj, value.AtomKey(value.SymbolAsyncIterator.Symbol())); !method.IsUndefined() {
+			return GetIteratorFromMethod(c, obj, method)
+		}
+	}
+	method := GetMethod(c, obj, value.AtomKey(value.SymbolIterator.Symbol()))
+	switch {
+	case method.IsUndefined():
+		throwNotIterable(c, obj, kind, name)
+	case kind == IteratorAsync:
+		return CreateAsyncFromSyncIterator(c, GetIteratorFromMethod(c, obj, method))
+	}
+	return GetIteratorFromMethod(c, obj, method)
+}
+
+func throwNotIterable(c *Agent, obj value.Value, kind IteratorKind, name string) {
+	if kind == IteratorAsync {
+		c.ThrowTypeError(NotA(NameOr(name, ""), obj, "async iterable"))
+	}
+	c.ThrowTypeError(NotA(NameOr(name, ""), obj, "iterable"))
+}
+
+// IteratorNext calls the next method, with v as its argument unless v is nil, and checks that it returns an object.
+func IteratorNext(c *Agent, rec *IteratorRecord, v *value.Value) *Object {
+	var result value.Value
+	if v == nil {
+		result = Call(c, rec.NextMethod, rec.Iterator.Value())
+	} else {
+		result = Call(c, rec.NextMethod, rec.Iterator.Value(), *v)
+	}
+	return CheckIteratorResult(c, result)
+}
+
+// CheckIteratorResult returns the result of the next method of an iterator as an object, and throws TypeError if
+// it is not one.
+func CheckIteratorResult(c *Agent, result value.Value) *Object {
+	o := ObjectOf(result)
+	if o == nil {
+		c.ThrowTypeError(NotA("the iterator result", result, "an object"))
+	}
+	return o
+}
+
+// IteratorComplete reads the done property of an iterator result as a boolean.
+func IteratorComplete(c *Agent, result *Object) bool {
+	return ToBoolean(result.Get(c, keyDone, result.Value()))
+}
+
+// IteratorValue reads the value property of an iterator result.
+func IteratorValue(c *Agent, result *Object) value.Value {
+	return result.Get(c, keyValue, result.Value())
+}
+
+// IteratorStep returns the next result, and nil when the iterator is done. A throw marks the record done.
+func IteratorStep(c *Agent, rec *IteratorRecord) *Object {
+	ok := false
+	defer func() {
+		if !ok {
+			rec.Done = true
+		}
+	}()
+	result := IteratorNext(c, rec, nil)
+	if IteratorComplete(c, result) {
+		return nil
+	}
+	ok = true
+	return result
+}
+
+// IteratorStepValue returns the next value, and false when the iterator is done. A throw marks the record done.
+func IteratorStepValue(c *Agent, rec *IteratorRecord) (value.Value, bool) {
+	result := IteratorStep(c, rec)
+	if result == nil {
+		return value.Undefined(), false
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			rec.Done = true
+		}
+	}()
+	v := IteratorValue(c, result)
+	ok = true
+	return v, true
+}
+
+// IteratorClose is IteratorClose for a normal completion, whose errors propagate.
+func IteratorClose(c *Agent, rec *IteratorRecord) {
+	iterator := rec.Iterator.Value()
+	ret := GetMethod(c, iterator, keyReturn)
+	if ret.IsUndefined() {
+		return
+	}
+	CheckReturnResult(c, Call(c, ret, iterator))
+}
+
+// CheckReturnResult throws TypeError if the result of the return method of an iterator is not an object.
+func CheckReturnResult(c *Agent, result value.Value) {
+	if !result.IsObject() {
+		c.ThrowTypeError(NotA("the result of the return method of an iterator", result, "an object"))
+	}
+}
+
+// ThrowNoThrowMethod throws TypeError for an iterator that has no throw method to receive a throw.
+func ThrowNoThrowMethod(c *Agent) {
+	c.ThrowTypeError("the iterator has no throw method")
+}
+
+// IteratorCloseOnThrow is IteratorClose for a throw completion, which the caller throws again, so the errors of
+// closing are dropped.
+func IteratorCloseOnThrow(c *Agent, rec *IteratorRecord) {
+	c.Catch(func() {
+		iterator := rec.Iterator.Value()
+		if ret := GetMethod(c, iterator, keyReturn); !ret.IsUndefined() {
+			Call(c, ret, iterator)
+		}
+	})
+}
+
+// CreateIteratorResultObject returns a new object whose value and done properties hold v and done.
+func CreateIteratorResultObject(c *Agent, v value.Value, done bool) *Object {
+	o := NewObject(c, c.realm.Intrinsic(ObjectPrototype))
+	o.store(keyValue, DataDescriptor(v, AttrDefault), false)
+	o.store(keyDone, DataDescriptor(value.Bool(done), AttrDefault), false)
+	return o
+}
+
+// IteratorToList returns the remaining values.
+func IteratorToList(c *Agent, rec *IteratorRecord) []value.Value {
+	var list []value.Value
+	for {
+		v, ok := IteratorStepValue(c, rec)
+		if !ok {
+			return list
+		}
+		list = append(list, v)
+	}
+}

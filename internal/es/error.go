@@ -17,6 +17,7 @@ const (
 	TypeError
 	URIError
 	AggregateError
+	SuppressedError
 )
 
 func (t ErrorType) prototype() Intrinsic {
@@ -37,15 +38,17 @@ func (t ErrorType) prototype() Intrinsic {
 		return URIErrorPrototype
 	case AggregateError:
 		return AggregateErrorPrototype
+	case SuppressedError:
+		return SuppressedErrorPrototype
 	}
 	return ErrorPrototype
 }
 
-//nolint:gochecknoglobals // A kind is a fixed table that every agent shares.
+//nolint:gochecknoglobals // a kind is a fixed table that every agent shares
 var errorKind = &ObjectKind{Name: "Error"}
 
 // NewError returns an error object of the type t in the current realm, with message as its message property unless
-// it is empty, and with the call stack that the running tier records.
+// it is empty, and with the call stack when the agent records one.
 func NewError(c *Agent, t ErrorType, message string) *Object {
 	return NewErrorWithPrototype(c, c.realm.Intrinsic(t.prototype()), message)
 }

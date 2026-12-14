@@ -17,9 +17,26 @@ type Cell struct {
 	V value.Value
 }
 
+// Value returns the cell as an internal value, which a frame slot of a boxed local holds.
+func (cell *Cell) Value() value.Value { return value.FromInternal(unsafe.Pointer(cell)) }
+
+// CellOf requires that v holds a cell.
+func CellOf(v value.Value) *Cell { return (*Cell)(v.Pointer()) }
+
+// Internal holds a record of the engine, such as an Iterator Record, as a value that no program sees.
+type Internal struct {
+	V any
+}
+
+func (x *Internal) Value() value.Value { return value.FromInternal(unsafe.Pointer(x)) }
+
+// InternalOf requires that v holds an Internal.
+func InternalOf(v value.Value) *Internal { return (*Internal)(v.Pointer()) }
+
 // Code is the code slot of a source function in one agent, which all its closures share. Replacing code stores new
 // entries here. An arity entry is nil when the code has none, and then callers take CallN. Every entry that runs
-// JavaScript or a builtin counts the call depth and switches the realm on the callee side.
+// JavaScript or a builtin counts the call depth and switches the realm on the callee side. The args of CallN and
+// Construct may lie on the value stack and stay valid only during the call, so an entry that keeps them copies them.
 type Code struct {
 	Call0     func(c *Agent, f *Function, this value.Value) value.Value
 	Call1     func(c *Agent, f *Function, this, a0 value.Value) value.Value
@@ -36,10 +53,17 @@ type Function struct {
 	Realm    *Realm
 	Captures []*Cell
 	Home     *Object
+	Class    *ClassFields // The [[Fields]] and [[PrivateMethods]] of a class constructor, nil for other functions.
 	inline   [functionSlots]value.Value
 }
 
-//nolint:gochecknoglobals // A kind is a fixed table that every agent shares.
+// ClassFields holds what a class constructor adds to every instance.
+type ClassFields struct {
+	Init           *Function // The initializer of the instance fields, nil when there are none.
+	PrivateMethods []PrivateElement
+}
+
+//nolint:gochecknoglobals // a kind is a fixed table that every agent shares
 var (
 	functionKind    = &ObjectKind{Name: "Function", Call: callFunction}
 	constructorKind = &ObjectKind{Name: "Function", Call: callFunction, Construct: constructFunction}
@@ -76,18 +100,69 @@ func FunctionOf(o *Object) *Function {
 	return (*Function)(unsafe.Pointer(o))
 }
 
-// Native is the Go code of a builtin function.
+// MakeConstructor defines the prototype property of f, which takes a new object with a constructor property when
+// proto is nil.
+func MakeConstructor(c *Agent, function *Object, writable bool, proto *Object) {
+	attrs := uint8(0)
+	if writable {
+		attrs = AttrWritable
+	}
+	if proto == nil {
+		proto = NewObject(c, c.realm.Intrinsic(ObjectPrototype))
+		proto.DefineOwnProperty(c, keyConstructor, DataDescriptor(function.Value(), attrs|AttrConfigurable))
+	}
+	function.DefineOwnProperty(c, keyPrototype, DataDescriptor(proto.Value(), attrs))
+}
+
+// SetFunctionName defines the name property of f from a property key value, a symbol becoming its description in
+// brackets, with prefix and a space before it when prefix is not empty.
+func SetFunctionName(c *Agent, function *Object, name value.Value, prefix string) {
+	s := value.Empty()
+	switch {
+	case name.IsSymbol():
+		if desc := name.Symbol().Description(); !desc.IsUndefined() {
+			s = concat(c, goString("["), desc.Str(), goString("]"))
+		}
+	case name.IsString():
+		s = name.Str()
+	default:
+		s = ToString(c, name)
+	}
+	if prefix != "" {
+		s = concat(c, goString(prefix+" "), s)
+	}
+	function.DefineOwnProperty(c, keyName, DataDescriptor(s.Value(), AttrConfigurable))
+}
+
+// concat joins strings and throws RangeError past the maximum length.
+func concat(c *Agent, parts ...value.String) value.String {
+	s, ok := value.ConcatN(parts...)
+	if !ok {
+		c.ThrowRangeError("invalid string length")
+	}
+	return s
+}
+
+// SetFunctionLength defines the length property of f, which is only configurable.
+func SetFunctionLength(c *Agent, f *Object, length float64) {
+	f.DefineOwnProperty(c, keyLength, DataDescriptor(value.Number(length), AttrConfigurable))
+}
+
+// Native is the Go code of a builtin function. Its args stay valid only during the call, as they may lie on the
+// value stack, so a native that keeps them copies them.
 type Native func(c *Agent, this value.Value, args []value.Value) value.Value
 
-// NativeConstructor is the Go code of a builtin constructor, which newTarget is nil for when it is called.
+// NativeConstructor is the Go code of a builtin constructor, which newTarget is nil for when it is called. Its args
+// stay valid only during the call, as they may lie on the value stack, so a constructor that keeps them copies them.
 type NativeConstructor func(c *Agent, this value.Value, args []value.Value, newTarget *Object) value.Value
 
 // NewNative returns a builtin function of the realm r with its length and name properties.
 func NewNative(c *Agent, r *Realm, name value.Value, length int, native Native) *Function {
 	code := &Code{CallN: func(c *Agent, f *Function, this value.Value, args []value.Value) value.Value {
-		saved := c.Enter(f.Realm)
+		saved := c.Enter(f.Realm, 1)
+		c.Safepoint() // Lets a loop that calls only builtins be interrupted.
 		v := native(c, this, args)
-		c.Leave(saved) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
+		c.Leave(saved, 1) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
 		return v
 	}}
 	f := NewFunction(c, r.Intrinsic(FunctionPrototype), code, r)
@@ -99,15 +174,17 @@ func NewNative(c *Agent, r *Realm, name value.Value, length int, native Native) 
 func NewNativeConstructor(c *Agent, r *Realm, name value.Value, length int, native NativeConstructor) *Function {
 	code := &Code{
 		CallN: func(c *Agent, f *Function, this value.Value, args []value.Value) value.Value {
-			saved := c.Enter(f.Realm)
+			saved := c.Enter(f.Realm, 1)
+			c.Safepoint() // Lets a loop that calls only builtins be interrupted.
 			v := native(c, this, args, nil)
-			c.Leave(saved) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
+			c.Leave(saved, 1) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
 			return v
 		},
 		Construct: func(c *Agent, f *Function, args []value.Value, newTarget *Object) value.Value {
-			saved := c.Enter(f.Realm)
+			saved := c.Enter(f.Realm, 1)
+			c.Safepoint() // Lets a loop that calls only builtins be interrupted.
 			v := native(c, value.Undefined(), args, newTarget)
-			c.Leave(saved) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
+			c.Leave(saved, 1) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
 			return v
 		},
 	}
@@ -134,9 +211,21 @@ func GetFunctionRealm(c *Agent, o *Object) *Realm {
 func Call(c *Agent, f, this value.Value, args ...value.Value) value.Value {
 	o := ObjectOf(f)
 	if o == nil || !o.IsCallable() {
-		c.ThrowTypeError(DescribeValue(f) + " is not a function")
+		ThrowNotCallable(c, "", f)
 	}
 	return o.shape.kind.Call(c, o, this, args)
+}
+
+// ThrowNotCallable throws TypeError for a callee f that is not callable, which the source names name unless it is
+// empty.
+func ThrowNotCallable(c *Agent, name string, f value.Value) {
+	c.ThrowTypeError(NotA(NameOr(name, ""), f, "a function"))
+}
+
+// ThrowNotConstructor throws TypeError for a callee f that is not a constructor, which the source names name unless
+// it is empty.
+func ThrowNotConstructor(c *Agent, name string, f value.Value) {
+	c.ThrowTypeError(NotA(NameOr(name, ""), f, "a constructor"))
 }
 
 // Construct requires that f is a constructor, and takes f itself as the new target when newTarget is nil.

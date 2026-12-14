@@ -1,0 +1,154 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package es
+
+import (
+	"slices"
+
+	"github.com/tom96da/esgo/internal/value"
+)
+
+// The operations on objects, in the order of their section (7.3).
+
+// Set throws TypeError when [[Set]] fails and throw is set.
+func Set(c *Agent, o *Object, k value.Key, v value.Value, throw bool) {
+	if !o.Set(c, k, v, o.Value()) && throw {
+		ThrowReadOnly(c, k)
+	}
+}
+
+// CreateDataProperty defines a writable, enumerable and configurable data property, and reports whether o took it.
+func CreateDataProperty(c *Agent, o *Object, k value.Key, v value.Value) bool {
+	return o.DefineOwnProperty(c, k, DataDescriptor(v, AttrDefault))
+}
+
+// CreateDataPropertyOrThrow defines a writable, enumerable and configurable data property, and throws TypeError
+// when o refuses it.
+func CreateDataPropertyOrThrow(c *Agent, o *Object, k value.Key, v value.Value) {
+	if !CreateDataProperty(c, o, k, v) {
+		c.ThrowTypeError("cannot define the property " + QuoteKey(k))
+	}
+}
+
+// CreateNonEnumerableDataPropertyOrThrow defines a writable and configurable property that is not enumerable.
+func CreateNonEnumerableDataPropertyOrThrow(c *Agent, o *Object, k value.Key, v value.Value) {
+	DefinePropertyOrThrow(c, o, k, DataDescriptor(v, AttrWritable|AttrConfigurable))
+}
+
+// DefinePropertyOrThrow defines the property k of o as d says, and throws TypeError when o refuses it.
+func DefinePropertyOrThrow(c *Agent, o *Object, k value.Key, d PropertyDescriptor) {
+	if !o.DefineOwnProperty(c, k, d) {
+		c.ThrowTypeError("cannot redefine the property " + QuoteKey(k))
+	}
+}
+
+// DeletePropertyOrThrow deletes the property k of o, and throws TypeError when o refuses.
+func DeletePropertyOrThrow(c *Agent, o *Object, k value.Key) {
+	if !o.Delete(c, k) {
+		ThrowNotDeletable(c, k)
+	}
+}
+
+// HasOwnProperty reports whether o has the own property k, which [[GetOwnProperty]] of o decides.
+func HasOwnProperty(c *Agent, o *Object, k value.Key) bool {
+	_, ok := o.GetOwnProperty(c, k)
+	return ok
+}
+
+// IntegrityLevel is the level of SetIntegrityLevel.
+type IntegrityLevel uint8
+
+const (
+	Sealed IntegrityLevel = iota
+	Frozen
+)
+
+// SetIntegrityLevel makes obj non-extensible and its properties non-configurable, and data properties also read-only
+// at the frozen level. It reports false when obj refuses to become non-extensible.
+func SetIntegrityLevel(c *Agent, obj *Object, level IntegrityLevel) bool {
+	if !obj.PreventExtensions(c) {
+		return false
+	}
+	keys := obj.OwnPropertyKeys(c)
+	if level == Sealed {
+		for _, k := range keys {
+			DefinePropertyOrThrow(c, obj, k, PropertyDescriptor{Has: HasConfigurable})
+		}
+		return true
+	}
+	for _, k := range keys {
+		current, ok := obj.GetOwnProperty(c, k)
+		if !ok {
+			continue
+		}
+		if current.IsAccessor() {
+			DefinePropertyOrThrow(c, obj, k, PropertyDescriptor{Has: HasConfigurable})
+		} else {
+			DefinePropertyOrThrow(c, obj, k, PropertyDescriptor{Has: HasConfigurable | HasWritable})
+		}
+	}
+	return true
+}
+
+// OrdinaryHasInstance throws TypeError when the prototype property of ctor is not an object. The source names ctor
+// name unless it is empty.
+func OrdinaryHasInstance(c *Agent, ctor, o value.Value, name string) bool {
+	cobj := ObjectOf(ctor)
+	if cobj == nil || !cobj.IsCallable() {
+		return false
+	}
+	obj := ObjectOf(o)
+	if obj == nil {
+		return false
+	}
+	protoValue := cobj.Get(c, keyPrototype, ctor)
+	proto := ObjectOf(protoValue)
+	if proto == nil {
+		c.ThrowTypeError(NotA("the prototype property of "+NameOr(name, "the constructor"), protoValue, "an object"))
+	}
+	for {
+		obj = obj.GetPrototypeOf(c)
+		if obj == nil {
+			return false
+		}
+		if obj == proto {
+			return true
+		}
+	}
+}
+
+// EnumerableOwnProperties returns the enumerable own properties of obj that have string keys, in the order of
+// [[OwnPropertyKeys]], with their values when values is set.
+func EnumerableOwnProperties(c *Agent, obj *Object, values bool) ([]value.Key, []value.Value) {
+	var keys []value.Key
+	var vals []value.Value
+	for _, k := range obj.OwnPropertyKeys(c) {
+		if k.IsSymbol() {
+			continue
+		}
+		if desc, ok := obj.GetOwnProperty(c, k); ok && desc.Attrs&AttrEnumerable != 0 {
+			keys = append(keys, k)
+			if values {
+				vals = append(vals, obj.Get(c, k, obj.Value()))
+			}
+		}
+	}
+	return keys, vals
+}
+
+// CopyDataProperties copies the own enumerable properties of source to target, apart from the keys in excluded.
+func CopyDataProperties(c *Agent, target *Object, source value.Value, excluded []value.Key) {
+	if source.IsNullish() {
+		return
+	}
+	from := ToObject(c, source)
+	for _, k := range from.OwnPropertyKeys(c) {
+		if slices.Contains(excluded, k) {
+			continue
+		}
+		if desc, ok := from.GetOwnProperty(c, k); ok && desc.Attrs&AttrEnumerable != 0 {
+			CreateDataPropertyOrThrow(c, target, k, from.Get(c, k, from.Value()))
+		}
+	}
+}

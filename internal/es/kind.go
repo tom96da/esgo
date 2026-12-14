@@ -24,9 +24,13 @@ type ObjectKind struct {
 	OwnPropertyKeys   func(c *Agent, o *Object) []value.Key
 	Call              func(c *Agent, o *Object, this value.Value, args []value.Value) value.Value
 	Construct         func(c *Agent, o *Object, args []value.Value, newTarget *Object) value.Value
+
+	// OrdinaryAsPrototype marks a kind whose Get and Set act as the ordinary ones on an object that is not the
+	// receiver, so a walk up the prototype chain goes on through it in a loop.
+	OrdinaryAsPrototype bool
 }
 
-//nolint:gochecknoglobals // A kind is a fixed table that every agent shares.
+//nolint:gochecknoglobals // a kind is a fixed table that every agent shares
 var ordinaryKind = &ObjectKind{Name: "Object"}
 
 func (o *Object) GetPrototypeOf(c *Agent) *Object {

@@ -15,7 +15,8 @@ const (
 	AsyncEvaluationDone  = -1
 )
 
-// Status is the [[Status]] of a cyclic module record.
+// Status is the [[Status]] of a cyclic module record. A record starts unlinked, as the host loads the modules it
+// requests before making it, so StatusNew is never set.
 type Status uint8
 
 const (
@@ -76,7 +77,7 @@ func NewModule(code *ir.Module, r *es.Realm) *Module {
 // HasTLA is the [[HasTLA]] field.
 func (m *Module) HasTLA() bool { return m.Code.HasTopLevelAwait() }
 
-// Tier makes the function objects that module code needs. The running tier implements it.
+// Tier makes the function objects that module code needs.
 type Tier interface {
 	// Instantiate creates the function object of the declaration fn of the module m.
 	Instantiate(c *es.Agent, m *Module, fn *ir.Function) *es.Function
