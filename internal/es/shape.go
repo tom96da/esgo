@@ -24,8 +24,9 @@ const (
 	shapeUnique                       // Never shared, as the shape of a prototype must not be cached in another object.
 )
 
-// linearFindMax is the most properties a shape searches without its key index.
-const linearFindMax = 8
+// linearFindMax is the most properties a shape searches without its key index, up to which comparing the atom
+// pointers in turn is faster than the map.
+const linearFindMax = 12
 
 type property struct {
 	key   *value.Atom
