@@ -117,10 +117,12 @@ func executeAsyncModule(c *es.Agent, state *State, mod *Module, tier Tier) {
 	tier.ExecuteModule(c, mod, capability)
 }
 
-// gatherAvailableAncestors is GatherAvailableAncestors.
+// gatherAvailableAncestors is GatherAvailableAncestors, which skips an ancestor with an evaluation error of its own
+// first, since a module that failed before its strongly connected component was done has no cycle root to read.
 func gatherAvailableAncestors(mod *Module, execList *[]*Module) {
 	for _, ancestor := range mod.AsyncParentModules {
-		if slices.Contains(*execList, ancestor) || ancestor.CycleRoot.EvaluationError != nil {
+		if slices.Contains(*execList, ancestor) || ancestor.EvaluationError != nil ||
+			ancestor.CycleRoot.EvaluationError != nil {
 			continue
 		}
 		ancestor.PendingAsyncDependencies--
