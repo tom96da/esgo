@@ -1,0 +1,320 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package interp
+
+import (
+	"github.com/tom96da/esgo/internal/es"
+	"github.com/tom96da/esgo/internal/value"
+)
+
+// suspendKind is why a body suspended.
+type suspendKind uint8
+
+const (
+	suspendAwait    suspendKind = iota // At an await, with the value it awaits.
+	suspendYield                       // With a value, which the generator wraps in an iterator result.
+	suspendYieldRaw                    // With the iterator result of the inner iterator of a sync yield*.
+)
+
+// activation is the suspended state of a generator, an async function or a module with top-level await. Its frame
+// lives on the heap.
+type activation struct {
+	frm      *frame
+	body     stmt
+	realm    *es.Realm
+	weight   int // The weight of the function's calls, kept as the frame goes once the body ends.
+	started  bool
+	resuming bool
+	stack    []int // The positions of the statements around the suspension, outermost last.
+	saved    []any // The states of finally blocks and yield* delegations around the suspension.
+	mode     es.CompletionType
+	sent     value.Value
+	out      value.Value
+	kind     suspendKind
+	caught   value.Value // The value that a catch block that suspends binds when it starts.
+
+	gen        *es.Generator         // A generator object, sync or async.
+	async      bool                  // An async function, async generator or module.
+	capability *es.PromiseCapability // The promise of an async function or a module.
+	caller     *es.Realm             // The realm current when an async generator was resumed.
+}
+
+// Resume runs the body of a generator. A sync generator returns its iterator result or its return value, and an
+// async one settles its requests itself.
+func (a *activation) Resume(c *es.Agent, t es.CompletionType, v value.Value) (value.Value, bool) {
+	saved := c.Enter(a.realm, a.weight)
+	if a.async {
+		a.caller = saved
+		a.step(c, t, v)
+		c.Leave(saved, a.weight)
+		return value.Undefined(), false
+	}
+	a.mode, a.sent = t, v
+	a.resuming, a.started = a.started, true
+	result, done := value.Undefined(), true
+	switch a.body(a.frm) {
+	case ctlSuspend:
+		result, done = a.out, false
+		if a.kind == suspendYield {
+			result = es.CreateIteratorResultObject(c, a.out, false).Value()
+		}
+	case ctlReturn:
+		result = a.frm.ret
+	case ctlNormal, ctlBreak, ctlContinue:
+	}
+	c.Leave(saved, a.weight)
+	return result, done
+}
+
+func (a *activation) push(i int) { a.stack = append(a.stack, i) }
+
+func (a *activation) pop() int {
+	i := a.stack[len(a.stack)-1]
+	a.stack = a.stack[:len(a.stack)-1]
+	return i
+}
+
+func (a *activation) popSaved() any {
+	x := a.saved[len(a.saved)-1]
+	a.saved = a.saved[:len(a.saved)-1]
+	return x
+}
+
+func (a *activation) suspend(kind suspendKind, v value.Value) { a.kind, a.out = kind, v }
+
+// newActivation makes the heap frame of an activation of fn.
+func (fn *function) newActivation(c *es.Agent, f *es.Function, realm *es.Realm) *activation {
+	a := &activation{body: fn.body, realm: realm, weight: fn.weight, async: fn.src.Async}
+	frm := &frame{c: c, fn: fn, obj: f, slots: make([]value.Value, len(fn.boxed)), ret: value.Undefined(), act: a}
+	if f != nil {
+		frm.caps = f.Captures
+	}
+	a.frm = frm
+	return a
+}
+
+// start is the call of a generator or an async function, after OrdinaryCallBindThis.
+func (fn *function) start(c *es.Agent, f *es.Function, this value.Value, args []value.Value) value.Value {
+	act := fn.newActivation(c, f, f.Realm)
+	if fn.src.Generator {
+		fn.prologue(act.frm, this, args, value.Undefined())
+		fallback := es.GeneratorPrototype
+		if fn.src.Async {
+			fallback = es.AsyncGeneratorPrototype
+		}
+		proto := es.GetPrototypeFromConstructor(c, &f.Object, fallback)
+		act.gen = es.NewGenerator(c, proto, act, fn.src.Async)
+		return act.gen.Value()
+	}
+	act.capability = es.NewPromiseCapabilityIntrinsic(c)
+	if thrown := c.Catch(func() { fn.prologue(act.frm, this, args, value.Undefined()) }); thrown != nil {
+		es.Call(c, act.capability.Reject, value.Undefined(), thrown.Value)
+		return act.capability.Promise.Value()
+	}
+	act.step(c, es.CompletionNormal, value.Undefined())
+	return act.capability.Promise.Value()
+}
+
+// resumeFromJob continues an async activation from a promise job.
+func (a *activation) resumeFromJob(c *es.Agent, t es.CompletionType, v value.Value) {
+	saved := c.Enter(a.realm, a.weight)
+	a.caller = saved
+	a.step(c, t, v)
+	c.Leave(saved, a.weight)
+}
+
+// step runs an async body with a completion until it suspends at an await, at a yield that no request follows, or
+// ends.
+func (a *activation) step(c *es.Agent, t es.CompletionType, val value.Value) {
+	for {
+		a.mode, a.sent = t, val
+		a.resuming, a.started = a.started, true
+		var result ctl
+		if thrown := c.Catch(func() { result = a.body(a.frm) }); thrown != nil {
+			a.complete(c, es.CompletionThrow, thrown.Value)
+			return
+		}
+		switch result {
+		case ctlSuspend:
+		case ctlReturn:
+			a.complete(c, es.CompletionNormal, a.frm.ret)
+			return
+		case ctlNormal, ctlBreak, ctlContinue:
+			a.complete(c, es.CompletionNormal, value.Undefined())
+			return
+		}
+		if a.kind == suspendYield {
+			req, next := a.gen.AsyncGeneratorYield(c, a.out, a.caller)
+			if !next {
+				return
+			}
+			t, val = req.Type, req.Value
+			continue
+		}
+		var promise *es.Object
+		if thrown := c.Catch(func() { promise = es.PromiseResolveIntrinsic(c, a.out) }); thrown != nil {
+			t, val = es.CompletionThrow, thrown.Value
+			continue
+		}
+		es.PerformPromiseThenNative(c, promise,
+			func(c *es.Agent, val value.Value) { a.resumeFromJob(c, es.CompletionNormal, val) },
+			func(c *es.Agent, reason value.Value) { a.resumeFromJob(c, es.CompletionThrow, reason) })
+		return
+	}
+}
+
+// complete settles an async body that ended.
+func (a *activation) complete(c *es.Agent, t es.CompletionType, val value.Value) {
+	a.frm, a.body = nil, nil
+	if a.gen != nil {
+		a.gen.FinishAsyncBody(c, t, val)
+		return
+	}
+	if t == es.CompletionThrow {
+		es.Call(c, a.capability.Reject, value.Undefined(), val)
+		return
+	}
+	es.Call(c, a.capability.Resolve, value.Undefined(), val)
+}
+
+// The phases of a yield* delegation.
+const (
+	delegateAwaitInner = iota
+	delegateYielded
+	delegateAwaitReceived
+	delegateAwaitReturnValue
+	delegateAwaitClose
+)
+
+// delegation is the state of a yield*.
+type delegation struct {
+	rec      *es.IteratorRecord
+	async    bool
+	phase    int
+	mode     es.CompletionType
+	received value.Value
+}
+
+//nolint:gochecknoglobals // keys of the iterator protocol, interned once for the process
+var (
+	keyThrow  = value.KeyFromGo("throw")
+	keyReturn = value.KeyFromGo("return")
+)
+
+// yieldStar is yield*, sync or async.
+func yieldStar(arg expr, name string, async bool) rexpr {
+	return func(frm *frame) (value.Value, ctl) {
+		act := frm.act
+		if !act.resuming {
+			kind := es.IteratorSync
+			if async {
+				kind = es.IteratorAsync
+			}
+			d := &delegation{rec: es.GetIterator(frm.c, arg(frm), kind, name), async: async, received: value.Undefined()}
+			return d.call(frm)
+		}
+		act.resuming = false
+		d, _ := act.popSaved().(*delegation)
+		return d.resumed(frm)
+	}
+}
+
+func (d *delegation) resumed(frm *frame) (value.Value, ctl) {
+	act, c := frm.act, frm.c
+	if d.phase != delegateYielded && d.phase != delegateAwaitReceived && act.mode == es.CompletionThrow {
+		c.Throw(act.sent)
+	}
+	switch d.phase {
+	case delegateAwaitInner:
+		return d.check(frm, act.sent)
+	case delegateYielded:
+		if d.async && act.mode == es.CompletionReturn {
+			return d.suspend(frm, delegateAwaitReceived, suspendAwait, act.sent)
+		}
+		d.mode, d.received = act.mode, act.sent
+	case delegateAwaitReceived:
+		d.mode, d.received = es.CompletionReturn, act.sent
+		if act.mode == es.CompletionThrow {
+			d.mode = es.CompletionThrow
+		}
+	case delegateAwaitReturnValue:
+		frm.ret = act.sent
+		return value.Undefined(), ctlReturn
+	case delegateAwaitClose:
+		es.CheckReturnResult(c, act.sent)
+		es.ThrowNoThrowMethod(c)
+	}
+	return d.call(frm)
+}
+
+func (d *delegation) suspend(frm *frame, phase int, kind suspendKind, v value.Value) (value.Value, ctl) {
+	d.phase = phase
+	frm.act.suspend(kind, v)
+	frm.act.saved = append(frm.act.saved, d)
+	return value.Undefined(), ctlSuspend
+}
+
+// call sends the received completion to the inner iterator.
+func (d *delegation) call(frm *frame) (value.Value, ctl) {
+	c := frm.c
+	iterator := d.rec.Iterator.Value()
+	var inner value.Value
+	switch d.mode {
+	case es.CompletionNormal:
+		inner = es.Call(c, d.rec.NextMethod, iterator, d.received)
+	case es.CompletionThrow:
+		throw := es.GetMethod(c, iterator, keyThrow)
+		if throw.IsUndefined() {
+			return d.noThrow(frm)
+		}
+		inner = es.Call(c, throw, iterator, d.received)
+	case es.CompletionReturn:
+		ret := es.GetMethod(c, iterator, keyReturn)
+		if ret.IsUndefined() {
+			if d.async {
+				return d.suspend(frm, delegateAwaitReturnValue, suspendAwait, d.received)
+			}
+			frm.ret = d.received
+			return value.Undefined(), ctlReturn
+		}
+		inner = es.Call(c, ret, iterator, d.received)
+	}
+	if d.async {
+		return d.suspend(frm, delegateAwaitInner, suspendAwait, inner)
+	}
+	return d.check(frm, inner)
+}
+
+// noThrow closes an inner iterator that has no throw method, and throws TypeError.
+func (d *delegation) noThrow(frm *frame) (value.Value, ctl) {
+	c := frm.c
+	if d.async {
+		iterator := d.rec.Iterator.Value()
+		if ret := es.GetMethod(c, iterator, keyReturn); !ret.IsUndefined() {
+			return d.suspend(frm, delegateAwaitClose, suspendAwait, es.Call(c, ret, iterator))
+		}
+	} else {
+		es.IteratorClose(c, d.rec)
+	}
+	es.ThrowNoThrowMethod(c)
+	return value.Undefined(), ctlNormal
+}
+
+// check takes the result of the inner iterator.
+func (d *delegation) check(frm *frame, inner value.Value) (value.Value, ctl) {
+	c := frm.c
+	result := es.CheckIteratorResult(c, inner)
+	if es.IteratorComplete(c, result) {
+		v := es.IteratorValue(c, result)
+		if d.mode == es.CompletionReturn {
+			frm.ret = v
+			return value.Undefined(), ctlReturn
+		}
+		return v, ctlNormal
+	}
+	if d.async {
+		return d.suspend(frm, delegateYielded, suspendYield, es.IteratorValue(c, result))
+	}
+	return d.suspend(frm, delegateYielded, suspendYieldRaw, inner)
+}

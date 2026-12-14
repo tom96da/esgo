@@ -1,0 +1,159 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package interp
+
+import (
+	"github.com/tom96da/esgo/internal/es"
+	"github.com/tom96da/esgo/internal/exec"
+	"github.com/tom96da/esgo/internal/ir"
+	"github.com/tom96da/esgo/internal/value"
+)
+
+// propKey compiles a property key, which ToPropertyKey converts.
+func (cp *compiler) propKey(e ir.Expr) func(frm *frame) value.Key {
+	if k, ok := propertyKey(e); ok {
+		return func(*frame) value.Key { return k }
+	}
+	x := cp.expr(e)
+	return func(frm *frame) value.Key { return es.ToPropertyKey(frm.c, x(frm)) }
+}
+
+// propValue compiles the value of a property, which a method or an anonymous function takes its name from.
+func (cp *compiler) propValue(p *ir.Prop) func(frm *frame, obj *es.Object, k value.Key) value.Value {
+	prefix := ""
+	switch p.Kind {
+	case ir.PropGetter:
+		prefix = "get"
+	case ir.PropSetter:
+		prefix = "set"
+	case ir.PropInit, ir.PropProto, ir.PropSpread:
+	}
+	if clo, ok := p.Value.(*ir.Closure); ok && (p.SetName || clo.Fn.Kind != ir.FuncNormal && clo.Fn.Kind != ir.FuncArrow) {
+		src := clo.Fn
+		method := src.Kind == ir.FuncMethod || src.Kind == ir.FuncGetter || src.Kind == ir.FuncSetter
+		return func(frm *frame, obj *es.Object, k value.Key) value.Value {
+			var home *es.Object
+			if method {
+				home = obj
+			}
+			f := frm.closure(src, home)
+			exec.FinishFunction(frm.c, f, src, k.Value(), prefix)
+			return f.Value()
+		}
+	}
+	if class, ok := p.Value.(*ir.Class); ok && p.SetName {
+		def := cp.classDefinition(class)
+		return func(frm *frame, _ *es.Object, k value.Key) value.Value { return def(frm, k.Value()) }
+	}
+	x := cp.expr(p.Value)
+	return func(frm *frame, _ *es.Object, _ value.Key) value.Value { return x(frm) }
+}
+
+func (cp *compiler) objectLit(node *ir.ObjectLit) expr {
+	props := make([]func(frm *frame, obj *es.Object), len(node.Props))
+	for i := range node.Props {
+		props[i] = cp.prop(&node.Props[i])
+	}
+	return func(frm *frame) value.Value {
+		obj := es.NewObject(frm.c, frm.c.Realm().Intrinsic(es.ObjectPrototype))
+		for _, p := range props {
+			p(frm, obj)
+		}
+		return obj.Value()
+	}
+}
+
+func (cp *compiler) prop(p *ir.Prop) func(frm *frame, obj *es.Object) {
+	switch p.Kind {
+	case ir.PropSpread:
+		x := cp.expr(p.Value)
+		return func(frm *frame, obj *es.Object) { es.CopyDataProperties(frm.c, obj, x(frm), nil) }
+	case ir.PropProto:
+		x := cp.expr(p.Value)
+		return func(frm *frame, obj *es.Object) {
+			v := x(frm)
+			if v.IsObject() || v.IsNull() {
+				obj.SetPrototypeOf(frm.c, es.ObjectOf(v))
+			}
+		}
+	case ir.PropGetter, ir.PropSetter:
+		key, val, getter := cp.propKey(p.Key), cp.propValue(p), p.Kind == ir.PropGetter
+		return func(frm *frame, obj *es.Object) {
+			k := key(frm)
+			f := val(frm, obj, k)
+			desc := es.PropertyDescriptor{
+				Attrs: es.AttrEnumerable | es.AttrConfigurable, Has: es.HasEnumerable | es.HasConfigurable,
+			}
+			if getter {
+				desc.Get, desc.Has = f, desc.Has|es.HasGet
+			} else {
+				desc.Set, desc.Has = f, desc.Has|es.HasSet
+			}
+			es.DefinePropertyOrThrow(frm.c, obj, k, desc)
+		}
+	case ir.PropInit:
+	}
+	key, val := cp.propKey(p.Key), cp.propValue(p)
+	return func(frm *frame, obj *es.Object) {
+		k := key(frm)
+		es.CreateDataPropertyOrThrow(frm.c, obj, k, val(frm, obj, k))
+	}
+}
+
+func (cp *compiler) arrayLit(node *ir.ArrayLit) expr {
+	elems := cp.args(node.Elems)
+	holes := false
+	for _, e := range node.Elems {
+		holes = holes || e == nil
+	}
+	if !holes {
+		elems.plain = false // The array keeps the list, which the value stack must not hold.
+		return func(frm *frame) value.Value { return es.CreateArrayFromList(frm.c, elems.eval(frm)).Value() }
+	}
+	return func(frm *frame) value.Value { return elems.withHoles(frm).Value() }
+}
+
+// withHoles evaluates the elements of an array literal with elisions.
+func (a *argList) withHoles(frm *frame) *es.Object {
+	c := frm.c
+	array := es.ArrayCreate(c, 0, nil)
+	index := uint32(0)
+	add := func(v value.Value) {
+		es.CreateDataPropertyOrThrow(c, array, value.IndexKey(index), v)
+		index++
+	}
+	for i, elem := range a.exprs {
+		switch {
+		case elem == nil:
+			index++
+		case a.spread[i] == spreadIterate:
+			rec := es.GetIterator(c, elem(frm), es.IteratorSync, a.names[i])
+			for {
+				v, ok := es.IteratorStepValue(c, rec)
+				if !ok {
+					break
+				}
+				add(v)
+			}
+		case a.spread[i] == spreadList:
+			for _, v := range internalList(elem(frm)) {
+				add(v)
+			}
+		default:
+			add(elem(frm))
+		}
+	}
+	es.Set(c, array, value.KeyFromGo("length"), value.Number(float64(index)), true)
+	return array
+}
+
+func (*compiler) closure(node *ir.Closure) expr {
+	src := node.Fn
+	name := nameValue(src.Name)
+	return func(frm *frame) value.Value {
+		f := frm.closure(src, nil)
+		exec.FinishFunction(frm.c, f, src, name, "")
+		return f.Value()
+	}
+}

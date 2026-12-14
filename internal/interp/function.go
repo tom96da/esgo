@@ -1,0 +1,262 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package interp
+
+import (
+	"github.com/tom96da/esgo/internal/es"
+	"github.com/tom96da/esgo/internal/ir"
+	"github.com/tom96da/esgo/internal/value"
+)
+
+type (
+	expr func(frm *frame) value.Value
+	stmt func(frm *frame) ctl
+)
+
+// ctl is how a statement completes.
+type ctl uint8
+
+const (
+	ctlNormal   ctl = iota // To the next statement.
+	ctlBreak               // To the Loop or Label whose ID is in the frame's label.
+	ctlContinue            // To the Loop whose ID is in the frame's label.
+	ctlReturn              // With the value in the frame's ret.
+	ctlSuspend             // At a yield or an await, which the frame's activation describes.
+)
+
+// frame is the activation of a function, or of top-level code.
+type frame struct {
+	c     *es.Agent
+	fn    *function
+	obj   *es.Function // The running function object, nil for top-level code.
+	slots []value.Value
+	caps  []*es.Cell
+	label int
+	ret   value.Value
+	act   *activation // The suspended state of a generator or an async function.
+	// The names that functions in blocks declared as vars (B.3.2) in the declaration instantiation of script or eval
+	// code.
+	defs map[string]bool
+}
+
+// function is the compiled code of an IR function in one agent.
+type function struct {
+	in       *Interp
+	src      *ir.Function
+	unit     *unit
+	code     *es.Code
+	compiled bool
+
+	boxed      []bool
+	params     []int
+	rest       int
+	special    specials
+	mapped     []int // The slot that index i of a mapped arguments object aliases, and -1 for none.
+	paramScope scopeEntry
+	paramInit  stmt
+	body       stmt
+	resumable  bool // The body is a generator or async, compiled to resumable closures.
+	weight     int  // The weight of a call in the depth limit.
+}
+
+// specials holds the slots of the special bindings, and -1 for an absent one.
+type specials struct {
+	this, newTarget, home, arguments, self int
+}
+
+// function returns the record of src, a function of the unit, creating it on first need.
+func (u *unit) function(src *ir.Function) *function {
+	fn := u.funcs[src]
+	if fn == nil {
+		fn = &function{in: u.in, src: src, unit: u}
+		fn.code = u.codes.Of(src)
+		u.funcs[src] = fn
+	}
+	return fn
+}
+
+// stub fills the code slot of src with entries that compile it on the first call.
+func (u *unit) stub(src *ir.Function, code *es.Code) {
+	code.CallN = func(c *es.Agent, f *es.Function, this value.Value, args []value.Value) value.Value {
+		return u.compiled(src).callN(c, f, this, args)
+	}
+	if isConstructor(src) {
+		code.Construct = func(c *es.Agent, f *es.Function, args []value.Value, newTarget *es.Object) value.Value {
+			return u.compiled(src).construct(c, f, args, newTarget)
+		}
+	}
+}
+
+func isConstructor(src *ir.Function) bool {
+	switch src.Kind {
+	case ir.FuncNormal:
+		return !src.Generator && !src.Async
+	case ir.FuncClassCtor, ir.FuncDerivedCtor:
+		return true
+	case ir.FuncArrow, ir.FuncMethod, ir.FuncGetter, ir.FuncSetter, ir.FuncClassInit, ir.FuncScript, ir.FuncModule,
+		ir.FuncEval:
+	}
+	return false
+}
+
+// compiled returns the compiled record of src, and replaces the stub entries of its code slot.
+func (u *unit) compiled(src *ir.Function) *function {
+	fn := u.function(src)
+	if !fn.compiled {
+		fn.compile()
+		fn.code.CallN = fn.callN
+		if fn.code.Construct != nil {
+			fn.code.Construct = fn.construct
+		}
+	}
+	return fn
+}
+
+// push takes the frame of a call of f at the current depth with its slots on the value stack.
+func (fn *function) push(c *es.Agent, f *es.Function) (*frame, es.StackMark) {
+	frm := fn.in.frameAt(c.Depth()) // Avoids allocating a frame per call.
+	mark := c.Stack.Mark()
+	*frm = frame{c: c, fn: fn, obj: f, slots: c.Stack.Alloc(len(fn.boxed)), caps: f.Captures, ret: value.Undefined()}
+	return frm, mark
+}
+
+func (fn *function) callN(c *es.Agent, fobj *es.Function, this value.Value, args []value.Value) value.Value {
+	c.Safepoint()
+	saved := c.Enter(fobj.Realm, fn.weight)
+	if kind := fn.src.Kind; kind == ir.FuncClassCtor || kind == ir.FuncDerivedCtor {
+		es.ThrowClassConstructorCall(c, fn.src.Name)
+	}
+	if fn.resumable {
+		v := fn.start(c, fobj, fn.bindThis(c, this), args)
+		c.Leave(saved, fn.weight)
+		return v
+	}
+	frm, mark := fn.push(c, fobj)
+	fn.prologue(frm, fn.bindThis(c, this), args, value.Undefined())
+	v := value.Undefined()
+	if fn.body(frm) == ctlReturn {
+		v = frm.ret
+	}
+	c.Stack.Release(mark)
+	c.Leave(saved, fn.weight)
+	return v
+}
+
+// bindThis is OrdinaryCallBindThis for a call, run in the callee's realm.
+func (fn *function) bindThis(c *es.Agent, this value.Value) value.Value {
+	switch {
+	case fn.special.this < 0 || fn.src.Strict:
+		return this
+	case this.IsNullish():
+		return c.Realm().Global().Value()
+	}
+	return es.ToObject(c, this).Value()
+}
+
+func (fn *function) construct(c *es.Agent, fobj *es.Function, args []value.Value, newTarget *es.Object) value.Value {
+	c.Safepoint()
+	derived := fn.src.Kind == ir.FuncDerivedCtor
+	if derived && fn.src.DefaultCtor {
+		return es.DerivedDefaultConstructor(c, fobj, args, newTarget)
+	}
+	this := value.Uninitialized()
+	if !derived {
+		this = es.OrdinaryCreateFromConstructor(c, newTarget, es.ObjectPrototype).Value()
+	}
+	saved := c.Enter(fobj.Realm, fn.weight)
+	if !derived {
+		es.InitializeInstanceElements(c, es.ObjectOf(this), fobj)
+	}
+	frm, mark := fn.push(c, fobj)
+	fn.prologue(frm, this, args, newTarget.Value())
+	result := value.Undefined()
+	if fn.body(frm) == ctlReturn {
+		result = frm.ret
+	}
+	if derived {
+		this = frm.get(fn.special.this)
+	}
+	c.Stack.Release(mark)
+	c.Leave(saved, fn.weight)
+	if derived {
+		return es.DerivedConstructResult(c, result, this)
+	}
+	if result.IsObject() {
+		return result
+	}
+	return this
+}
+
+// prologue binds the parameters and the special bindings, as FunctionDeclarationInstantiation does.
+func (fn *function) prologue(frm *frame, this value.Value, args []value.Value, newTarget value.Value) {
+	fn.paramScope.enterLocals(frm)
+	special := &fn.special
+	if special.this >= 0 {
+		frm.init(special.this, this)
+	}
+	if special.newTarget >= 0 {
+		frm.init(special.newTarget, newTarget)
+	}
+	if special.home >= 0 {
+		home := value.Undefined()
+		if frm.obj.Home != nil {
+			home = frm.obj.Home.Value()
+		}
+		frm.init(special.home, home)
+	}
+	if special.self >= 0 {
+		frm.init(special.self, frm.obj.Value())
+	}
+	if special.arguments >= 0 {
+		frm.init(special.arguments, fn.arguments(frm, args).Value())
+	}
+	for i, slot := range fn.params {
+		v := value.Undefined()
+		if i < len(args) {
+			v = args[i]
+		}
+		frm.init(slot, v)
+	}
+	if fn.rest >= 0 {
+		var rest []value.Value
+		if len(args) > len(fn.params) {
+			rest = args[len(fn.params):]
+		}
+		frm.init(fn.rest, es.CreateArrayFromList(frm.c, rest).Value())
+	}
+	fn.paramScope.enterFuncs(frm)
+	if fn.paramInit != nil {
+		fn.paramInit(frm)
+	}
+}
+
+func (fn *function) arguments(frm *frame, args []value.Value) *es.Object {
+	if !fn.src.MappedArguments {
+		return es.CreateUnmappedArgumentsObject(frm.c, args)
+	}
+	cells := make([]*es.Cell, len(fn.mapped))
+	for i, slot := range fn.mapped {
+		if slot >= 0 {
+			cells[i] = es.CellOf(frm.slots[slot])
+		}
+	}
+	return es.CreateMappedArgumentsObject(frm.c, frm.obj, cells, args)
+}
+
+// get reads a local without a check.
+func (frm *frame) get(slot int) value.Value {
+	if frm.fn.boxed[slot] {
+		return es.CellOf(frm.slots[slot]).V
+	}
+	return frm.slots[slot]
+}
+
+// init writes a local without a check.
+func (frm *frame) init(slot int, v value.Value) {
+	if frm.fn.boxed[slot] {
+		es.CellOf(frm.slots[slot]).V = v
+		return
+	}
+	frm.slots[slot] = v
+}

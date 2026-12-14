@@ -1,0 +1,55 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+// Package interp runs the Core IR by compiling each function to Go closures on its first call.
+package interp
+
+import (
+	"github.com/tom96da/esgo/internal/es"
+	"github.com/tom96da/esgo/internal/exec"
+	"github.com/tom96da/esgo/internal/feature"
+	"github.com/tom96da/esgo/internal/ir"
+)
+
+// Interp is the interpreter of one agent. Only the agent's goroutine uses it.
+type Interp struct {
+	agent    *es.Agent
+	state    *exec.State
+	features feature.Set
+
+	units  map[*ir.Function]*unit // The unit of the body of each script and module, prepared once.
+	frames []*frame               // The frames of calls by their depth, reused from call to call.
+}
+
+// New returns the interpreter of the agent c, whose code slots in state it fills. Eval code is parsed with the
+// proposals of features.
+func New(c *es.Agent, state *exec.State, features feature.Set) *Interp {
+	return &Interp{agent: c, state: state, features: features, units: map[*ir.Function]*unit{}}
+}
+
+// frameAt returns the frame of a call at depth d.
+func (in *Interp) frameAt(d int) *frame {
+	for len(in.frames) <= d {
+		in.frames = append(in.frames, &frame{})
+	}
+	return in.frames[d]
+}
+
+// unit is what the code of one unit shares. The function objects of the unit reach it through their code slots,
+// so the code of an eval is freed with the last of its functions.
+type unit struct {
+	in        *Interp
+	file      string
+	templates []*ir.Template
+	module    *exec.Module  // The record of module code, nil for scripts and eval code.
+	referrer  exec.Referrer // The script or module of the code, which eval code takes from its caller.
+	codes     exec.Codes
+	funcs     map[*ir.Function]*function
+	// The part of each realm's [[TemplateMap]] that holds the sites of this unit.
+	templateObjects map[templateKey]*es.Object
+}
+
+type templateKey struct {
+	realm *es.Realm
+	site  *ir.Template
+}

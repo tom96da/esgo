@@ -1,0 +1,192 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package interp
+
+import (
+	"github.com/tom96da/esgo/internal/es"
+	"github.com/tom96da/esgo/internal/ir"
+	"github.com/tom96da/esgo/internal/value"
+)
+
+// spreadKind is how an element of a list is evaluated.
+type spreadKind uint8
+
+const (
+	spreadNone    spreadKind = iota // Not a spread.
+	spreadIterate                   // A spread of an iterable.
+	spreadList                      // A spread of the internal list that %IteratorToList made.
+)
+
+// argList evaluates an argument list. Without spreads it takes the values from the value stack, which the caller
+// releases after the call, so a callee that keeps the list copies it.
+type argList struct {
+	exprs  []expr
+	spread []spreadKind
+	names  []string // The source name of each spread, which a value that is not iterable is reported by.
+	plain  bool
+}
+
+func (cp *compiler) args(list []ir.Expr) *argList {
+	compiled := &argList{
+		exprs: make([]expr, len(list)), spread: make([]spreadKind, len(list)), names: make([]string, len(list)),
+		plain: true,
+	}
+	for i, arg := range list {
+		if arg == nil {
+			continue
+		}
+		if sp, ok := arg.(*ir.Spread); ok {
+			compiled.exprs[i], compiled.names[i] = cp.expr(sp.X), sp.SourceName
+			compiled.spread[i] = spreadIterate
+			if sp.List {
+				compiled.spread[i] = spreadList
+			}
+			compiled.plain = false
+			continue
+		}
+		compiled.exprs[i] = cp.expr(arg)
+	}
+	return compiled
+}
+
+func (a *argList) eval(frm *frame) []value.Value {
+	if a.plain {
+		args := frm.c.Stack.Alloc(len(a.exprs))
+		for i, x := range a.exprs {
+			args[i] = x(frm)
+		}
+		return args
+	}
+	var args []value.Value
+	for i, x := range a.exprs {
+		v := x(frm)
+		switch a.spread[i] {
+		case spreadNone:
+			args = append(args, v)
+		case spreadIterate:
+			args = append(args, es.IteratorToList(frm.c, es.GetIterator(frm.c, v, es.IteratorSync, a.names[i]))...)
+		case spreadList:
+			args = append(args, internalList(v)...)
+		}
+	}
+	return args
+}
+
+func internalList(v value.Value) []value.Value {
+	list, _ := es.InternalOf(v).V.([]value.Value)
+	return list
+}
+
+// callee compiles the callee of a call, which gives the function and the this value.
+func (cp *compiler) callee(target ir.Expr) func(frm *frame) (value.Value, value.Value) {
+	switch node := target.(type) {
+	case *ir.Member:
+		obj, name := cp.expr(node.Obj), node.SourceName // Avoids a read through the node at each evaluation.
+		if k, ok := propertyKey(node.Key); ok {
+			return func(frm *frame) (value.Value, value.Value) {
+				base := obj(frm)
+				if o := es.ObjectOf(base); o != nil { // Avoids ToObject for a base that is an object.
+					return o.Get(frm.c, k, base), base
+				}
+				return es.GetV(frm.c, base, k, name), base
+			}
+		}
+	case *ir.Ident:
+		if node.Ref.Kind != ir.RefDynamic {
+			get := cp.expr(node)
+			return func(frm *frame) (value.Value, value.Value) { return get(frm), value.Undefined() }
+		}
+	case *ir.SuperMember, *ir.PrivateMember:
+	default:
+		get := cp.expr(target)
+		return func(frm *frame) (value.Value, value.Value) { return get(frm), value.Undefined() }
+	}
+	ref := cp.reference(target)
+	return func(frm *frame) (value.Value, value.Value) {
+		r := ref(frm)
+		return r.getValue(frm), r.thisValue()
+	}
+}
+
+func (cp *compiler) call(node *ir.Call) expr {
+	args := cp.args(node.Args)
+	name := node.SourceName
+	if node.This != nil {
+		this, f := cp.expr(node.This), cp.expr(node.Callee)
+		return func(frm *frame) value.Value {
+			t := this(frm)
+			return callWith(frm, f(frm), t, args, name)
+		}
+	}
+	callee := cp.callee(node.Callee)
+	return func(frm *frame) value.Value {
+		f, this := callee(frm)
+		return callWith(frm, f, this, args, name)
+	}
+}
+
+func callWith(frm *frame, f, this value.Value, args *argList, name string) value.Value {
+	c := frm.c
+	mark := c.Stack.Mark()
+	list := args.eval(frm)
+	o := es.ObjectOf(f)
+	if o == nil || !o.IsCallable() {
+		es.ThrowNotCallable(c, name, f)
+	}
+	var v value.Value
+	if fn := es.FunctionOf(o); fn != nil {
+		v = fn.Code.CallN(c, fn, this, list)
+	} else {
+		v = o.Kind().Call(c, o, this, list)
+	}
+	c.Stack.Release(mark)
+	return v
+}
+
+func (cp *compiler) newExpr(node *ir.New) expr {
+	callee, args, name := cp.expr(node.Callee), cp.args(node.Args), node.SourceName
+	return func(frm *frame) value.Value {
+		c := frm.c
+		f := callee(frm)
+		mark := c.Stack.Mark()
+		list := args.eval(frm)
+		o := es.ObjectOf(f)
+		if o == nil || !o.IsConstructor() {
+			es.ThrowNotConstructor(c, name, f)
+		}
+		v := es.Construct(c, o, list, nil)
+		c.Stack.Release(mark)
+		return v
+	}
+}
+
+func (cp *compiler) superCall(node *ir.SuperCall) expr {
+	self, newTarget, this := cp.binding(node.Self), cp.binding(node.NewTarget), cp.binding(node.This)
+	args := cp.args(node.Args)
+	var early expr
+	if node.Func != nil {
+		early = cp.expr(node.Func)
+	}
+	return func(frm *frame) value.Value {
+		c := frm.c
+		newTargetValue := newTarget.read(frm)
+		var ctor value.Value
+		if early != nil {
+			ctor = early(frm)
+		} else {
+			ctor = es.GetSuperConstructor(c, self.read(frm))
+		}
+		mark := c.Stack.Mark()
+		list := args.eval(frm)
+		o := es.CheckSuperConstructor(c, ctor)
+		result := es.Construct(c, o, list, es.ObjectOf(newTargetValue))
+		c.Stack.Release(mark)
+		if !this.read(frm).IsUninitialized() {
+			es.ThrowSuperCalledTwice(c)
+		}
+		this.write(frm, result)
+		es.InitializeInstanceElements(c, es.ObjectOf(result), es.FunctionOf(es.ObjectOf(self.read(frm))))
+		return result
+	}
+}

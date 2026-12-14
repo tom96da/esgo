@@ -10,7 +10,7 @@ import (
 
 // State is what exec keeps for one agent.
 type State struct {
-	Codes                      Codes
+	Hooks                      Hooks
 	moduleAsyncEvaluationCount int // The agent's [[ModuleAsyncEvaluationCount]], initially 0.
 }
 
@@ -21,7 +21,7 @@ func (s *State) IncrementModuleAsyncEvaluationCount() int {
 	return s.moduleAsyncEvaluationCount
 }
 
-// Codes holds the code slots of one agent, one per IR function, which every closure of the function shares.
+// Codes holds the code slots of one unit, one per IR function, which every closure of the function shares.
 type Codes struct {
 	slots map[*ir.Function]*es.Code
 	// Stub fills a new code slot with its first entries, which compile the function on its first call and replace
