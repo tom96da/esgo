@@ -29,8 +29,7 @@ const (
 	flagHeader uint64 = 1 << 34 // An 8-byte header before p holds the hash and the atom id.
 	flagRope   uint64 = 1 << 35 // The pointer points at a rope node.
 	flagAppend uint64 = 1 << 36 // A 16-byte append-buffer header before p.
-	flagAtom   uint64 = 1 << 37 // The string is an atom, so its pointer identifies it.
-	flagWide   uint64 = 1 << 38 // The payload is UTF-16 and known to hold a unit of 0x100 or above.
+	flagWide   uint64 = 1 << 37 // The payload is UTF-16 and known to hold a unit of 0x100 or above.
 
 	headerSize       = 8
 	appendHeaderSize = 16

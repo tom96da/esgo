@@ -5,6 +5,7 @@ package es
 
 import (
 	"sync/atomic"
+	"weak"
 
 	"github.com/tom96da/esgo/internal/value"
 )
@@ -56,28 +57,31 @@ const (
 // Shape describes an object's prototype, kind, extensibility and named properties, whose values sit in the object's
 // slots in the order of props. Objects that gain the same properties in the same order share a shape. A tree of shapes
 // grows from a root on a prototype or on an agent, so only that agent touches it, and its transitions need no lock. A
-// shape never changes, apart from a dictionary shape, which belongs to one object and changes with it, so a cache keyed
-// by shapes must not keep one.
+// shape holds its parent, and its transitions hold their shapes weakly, so a shape that no object and no successor uses
+// is freed. A shape never changes, apart from a dictionary shape, which belongs to one object and changes with it, so a
+// cache keyed by shapes must not keep one.
 type Shape struct {
 	proto  *Object
 	kind   *ObjectKind
 	props  []property
 	parent *Shape
-	id     uint32
+	id     uint64
 	flags  uint8
 	holes  int // The deleted properties of a dictionary that props still holds.
 
-	transitions map[transitionKey]*Shape
+	transitions map[transitionKey]weak.Pointer[Shape]
+	sweepAt     int // The size of transitions at which the transitions to freed shapes are removed.
 	// The transition taken last, which avoids the map for a run of objects built alike.
 	lastKey  transitionKey
 	lastNext *Shape
 	index    map[*value.Atom]int // Built on the first search of a shape over linearFindMax.
 }
 
-// lastShapeID numbers the shapes of every agent, so that an ID names one shape in the process.
+// lastShapeID numbers the shapes of every agent, so that an ID names one shape in the process. It is 64 bits wide, as
+// shapes are freed and made again without end.
 //
 //nolint:gochecknoglobals // shape IDs are unique in the process, across agents
-var lastShapeID atomic.Uint32
+var lastShapeID atomic.Uint64
 
 func newShape(proto *Object, kind *ObjectKind, props []property, flags uint8) *Shape {
 	return &Shape{proto: proto, kind: kind, props: props, id: lastShapeID.Add(1), flags: flags}
@@ -117,7 +121,7 @@ func rootIn(roots map[*ObjectKind]*Shape, proto *Object, kind *ObjectKind) *Shap
 
 func (s *Shape) Proto() *Object    { return s.proto }
 func (s *Shape) Kind() *ObjectKind { return s.kind }
-func (s *Shape) ID() uint32        { return s.id }
+func (s *Shape) ID() uint64        { return s.id }
 
 func (s *Shape) extensible() bool { return s.flags&shapeExtensible != 0 }
 
@@ -172,16 +176,35 @@ func (s *Shape) derive(key transitionKey, build func() *Shape) *Shape {
 		next.flags |= shapeUnique
 		return next
 	}
-	next := s.transitions[key]
+	next := s.transitions[key].Value()
 	if next == nil {
 		next = build()
-		if s.transitions == nil {
-			s.transitions = map[transitionKey]*Shape{}
-		}
-		s.transitions[key] = next
+		s.addTransition(key, next)
 	}
 	s.lastKey, s.lastNext = key, next
 	return next
+}
+
+// minSweep is the size of a transition map below which it is never swept, as a sweep of a few entries costs more than
+// the entries.
+const minSweep = 8
+
+// addTransition records the transition to next, and removes the transitions to freed shapes each time the map has
+// doubled since the last sweep, which keeps a sweep's cost to about one step per added transition. A removed entry
+// also stops holding its key's atom.
+func (s *Shape) addTransition(key transitionKey, next *Shape) {
+	if s.transitions == nil {
+		s.transitions = map[transitionKey]weak.Pointer[Shape]{}
+	}
+	if len(s.transitions) >= max(s.sweepAt, minSweep) {
+		for k, w := range s.transitions {
+			if w.Value() == nil {
+				delete(s.transitions, k)
+			}
+		}
+		s.sweepAt = len(s.transitions) << 1
+	}
+	s.transitions[key] = weak.Make(next)
 }
 
 // withAdded leads to a shape whose new property takes the next slot.

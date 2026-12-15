@@ -152,7 +152,7 @@ func Equal(a, b String) bool {
 	if a.p == b.p && a.w == b.w {
 		return true
 	}
-	if a.Len() != b.Len() || a.w&b.w&flagAtom != 0 {
+	if a.Len() != b.Len() {
 		return false
 	}
 	return equalSlow(a, b)
