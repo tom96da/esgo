@@ -6,13 +6,15 @@ package syntax
 import (
 	"slices"
 	"strings"
+
+	"github.com/tom96da/esgo/internal/chars"
 )
 
 // parseModuleExportName parses a ModuleExportName, whose string must be well-formed Unicode.
 func (p *parser) parseModuleExportName() *ModuleExportName {
 	t := p.tok
 	if t.kind == tokenString {
-		if hasLoneSurrogate(t.value) {
+		if chars.HasSurrogate(t.value) {
 			p.fail(t.start, "a module export name must be well-formed Unicode")
 		}
 	} else if !t.kind.isIdentifierName() {
@@ -66,7 +68,7 @@ func (p *parser) parseWithClause() []ImportAttribute {
 		p.next()
 		for _, a := range attrs {
 			if a.Key == key {
-				p.fail(keyStart, "the import attribute "+Quote(key)+" is repeated")
+				p.fail(keyStart, "the import attribute "+chars.Quote(key)+" is repeated")
 			}
 		}
 		attrs = append(attrs, ImportAttribute{Key: key, Value: value, Pos: keyStart})

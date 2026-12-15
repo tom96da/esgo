@@ -4,6 +4,7 @@
 package scope
 
 import (
+	"github.com/tom96da/esgo/internal/chars"
 	"github.com/tom96da/esgo/internal/syntax"
 )
 
@@ -47,5 +48,5 @@ func (a *analyzer) resolvePrivate(name *syntax.PrivateIdentifier) {
 			return
 		}
 	}
-	a.fail(name.Start, "the private name "+syntax.Quote(name.Name)+" is not declared by an enclosing class")
+	a.fail(name.Start, "the private name "+chars.Quote(name.Name)+" is not declared by an enclosing class")
 }

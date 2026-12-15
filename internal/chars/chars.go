@@ -1,0 +1,144 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+// Package chars holds the forms of text that both the frontend and the runtime read or write.
+package chars
+
+import (
+	"unicode/utf16"
+	"unicode/utf8"
+)
+
+const (
+	leadMin       = 0xD800
+	trailMin      = 0xDC00
+	surrogateEnd  = 0xE000
+	supplementary = 0x10000
+	surrogateBits = 10
+	surrogateMask = 1<<surrogateBits - 1
+)
+
+func IsLead(c uint16) bool      { return c-leadMin < trailMin-leadMin }
+func IsTrail(c uint16) bool     { return c-trailMin < surrogateEnd-trailMin }
+func IsSurrogate(c uint16) bool { return c-leadMin < surrogateEnd-leadMin }
+
+// Combine returns the code point of a surrogate pair.
+func Combine(lead, trail uint16) rune {
+	return (rune(lead)-leadMin)<<surrogateBits + rune(trail) - trailMin + supplementary
+}
+
+// Pair returns the lead and the trail surrogate of a code point from U+10000 on.
+func Pair(r rune) (uint16, uint16) {
+	r -= supplementary
+	return uint16(r>>surrogateBits&surrogateMask) + leadMin, uint16(r&surrogateMask) + trailMin
+}
+
+// WTF-8 is UTF-8 in which a lone surrogate takes the three bytes that UTF-8 gives other code points of its size. The
+// frontend writes string literals in it, and the runtime reads them back without losing a lone surrogate.
+
+// SurrogateLen is the length of a surrogate in WTF-8.
+const SurrogateLen = 3
+
+const (
+	surrogateFirst    = 0xED // The first byte of every surrogate.
+	surrogateSecond   = 0xA0 // The least second byte of a surrogate.
+	leadSecondMax     = 0xAF // The greatest second byte of a lead surrogate.
+	threeByteFirst    = 0xE0 // The marker of a first byte that starts three bytes.
+	continuationMin   = 0x80 // The least continuation byte.
+	continuationMax   = 0xBF // The greatest continuation byte.
+	continuationBits  = 0x3F // The bits of a code point that a continuation byte holds.
+	continuationShift = 6    // The bits that each continuation byte takes.
+	firstShift        = 12   // The bits that the two continuation bytes of a three-byte form take.
+)
+
+// AppendRune appends a code point, which may be a surrogate, to WTF-8 text. A trail surrogate that follows a lead
+// surrogate joins it into one code point, as the two code units of a string would.
+func AppendRune(b []byte, r rune) []byte {
+	if r < leadMin || r >= surrogateEnd {
+		return utf8.AppendRune(b, r)
+	}
+	if r >= trailMin {
+		if lead, ok := trailingLead(b); ok {
+			return utf8.AppendRune(b[:len(b)-SurrogateLen], Combine(lead, uint16(r)))
+		}
+	}
+	return AppendSurrogate(b, uint16(r))
+}
+
+// AppendSurrogate appends the WTF-8 form of a lone surrogate.
+func AppendSurrogate(b []byte, c uint16) []byte {
+	//nolint:gosec // each byte takes only the bits of the surrogate that belong to it
+	return append(b, byte(threeByteFirst|c>>firstShift), byte(continuationMin|c>>continuationShift&continuationBits),
+		byte(continuationMin|c&continuationBits))
+}
+
+// trailingLead returns the lead surrogate that the WTF-8 text b ends with.
+func trailingLead(b []byte) (uint16, bool) {
+	n := len(b)
+	if n < SurrogateLen || b[n-3] != surrogateFirst || b[n-2] < surrogateSecond || b[n-2] > leadSecondMax {
+		return 0, false
+	}
+	return leadMin | uint16(b[n-2]&continuationBits)<<continuationShift | uint16(b[n-1]&continuationBits), true
+}
+
+// SurrogateAt returns the surrogate that the three bytes of s at i encode, and false if they encode none.
+func SurrogateAt(s string, i int) (uint16, bool) {
+	if i+SurrogateLen > len(s) || s[i] != surrogateFirst || s[i+1] < surrogateSecond || s[i+1] > continuationMax ||
+		s[i+2] < continuationMin || s[i+2] > continuationMax {
+		return 0, false
+	}
+	return leadMin | uint16(s[i+1]&continuationBits)<<continuationShift | uint16(s[i+2]&continuationBits), true
+}
+
+// HasSurrogate reports whether WTF-8 text encodes a surrogate, which a well-formed string does not.
+func HasSurrogate(s string) bool {
+	for i := range len(s) {
+		if _, ok := SurrogateAt(s, i); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// NotDigit is what DigitValue returns for a character that is no digit in any radix up to 36.
+const NotDigit = 36
+
+// DigitValue returns the value of a digit in any radix up to 36, in either case, and NotDigit for any other byte.
+func DigitValue(c byte) int {
+	const letters = 10
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0')
+	case c >= 'a' && c <= 'z':
+		return int(c-'a') + letters
+	case c >= 'A' && c <= 'Z':
+		return int(c-'A') + letters
+	}
+	return NotDigit
+}
+
+// MaxQuotedUnits is how many UTF-16 code units of a name or a string a message keeps, so that a quoted value fits in
+// one line of a traditional terminal of 80 columns.
+const MaxQuotedUnits = 75
+
+// Quote returns s in double quotes for a message, cut after MaxQuotedUnits UTF-16 code units, with "..." before the
+// closing quote.
+func Quote(s string) string {
+	if kept, cut := Cut(s); cut {
+		return `"` + kept + `..."`
+	}
+	return `"` + s + `"`
+}
+
+// Cut returns the first MaxQuotedUnits UTF-16 code units of s, one fewer where the cut would split a surrogate pair,
+// and whether it cut any.
+func Cut(s string) (string, bool) {
+	units := 0
+	for i, r := range s {
+		units += utf16.RuneLen(r)
+		if units > MaxQuotedUnits {
+			return s[:i], true
+		}
+	}
+	return s, false
+}

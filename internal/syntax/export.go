@@ -3,6 +3,8 @@
 
 package syntax
 
+import "github.com/tom96da/esgo/internal/chars"
+
 func (p *parser) parseExportDeclaration() Stmt {
 	start := p.tok.start
 	p.next()
@@ -95,7 +97,7 @@ func (p *parser) checkReferencedBindings(locals []token) {
 		}
 		_, reserved := reservedWordKinds[t.value]
 		if t.kind != tokenIdentifier || reserved || t.value == wordAwait || isStrictReservedWord(t.value) {
-			p.fail(t.start, Quote(t.value)+" is a reserved word")
+			p.fail(t.start, chars.Quote(t.value)+" is a reserved word")
 		}
 	}
 }

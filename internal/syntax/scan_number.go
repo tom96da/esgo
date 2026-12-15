@@ -5,6 +5,8 @@ package syntax
 
 import (
 	"unicode/utf8"
+
+	"github.com/tom96da/esgo/internal/chars"
 )
 
 // scanNumber scans a NumericLiteral, which may be a BigInt literal.
@@ -134,7 +136,7 @@ func (s *scanner) scanDigits(i, base int) int {
 			separators, digit = true, false
 			continue
 		}
-		if d := hexValue(c); d < 0 || int(d) >= base {
+		if chars.DigitValue(c) >= base {
 			break
 		}
 		digit = true

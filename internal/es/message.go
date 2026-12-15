@@ -6,19 +6,12 @@ package es
 import (
 	"strconv"
 
+	"github.com/tom96da/esgo/internal/chars"
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// maxQuotedUnits is how many code units of a string a message keeps, so that a huge string does not land in it.
-const maxQuotedUnits = 100
-
-// maxQuotedBits is the longest BigInt whose digits a message shows, which has at most maxQuotedUnits digits.
-const maxQuotedBits = maxQuotedUnits * 3
-
-const (
-	leadFirst = 0xD800
-	leadLast  = 0xDBFF
-)
+// maxQuotedBits is the longest BigInt whose digits a message shows, which has at most chars.MaxQuotedUnits digits.
+const maxQuotedBits = chars.MaxQuotedUnits * 3
 
 // DescribeValue returns how a message names val. It reads only what the engine holds, and never runs JavaScript code.
 func DescribeValue(val value.Value) string {
@@ -88,12 +81,9 @@ func QuoteKey(k value.Key) string {
 	return Quote(k.Value().Str())
 }
 
-// Quote returns s in double quotes, cut after maxQuotedUnits code units with "..." before the closing quote.
+// Quote returns s in double quotes for a message, cut when it is long, with a lone surrogate as U+FFFD.
 func Quote(s value.String) string {
-	if s.Len() <= maxQuotedUnits {
-		return `"` + s.ToGo() + `"`
-	}
-	return `"` + cut(s).ToGo() + `..."`
+	return chars.Quote(quotedPart(s))
 }
 
 // QuoteName returns a WTF-8 name in double quotes for a message.
@@ -102,23 +92,18 @@ func QuoteName(name string) string {
 	return Quote(s)
 }
 
+// quotedPart returns s as Go text, without the code units that a quote would cut anyway.
+func quotedPart(s value.String) string {
+	return s.Sub(0, min(s.Len(), chars.MaxQuotedUnits+1)).ToGo()
+}
+
 func describeSymbol(atom *value.Atom) string {
 	description := atom.Description()
 	if description.IsUndefined() {
 		return "Symbol()"
 	}
-	s := description.Str()
-	if s.Len() <= maxQuotedUnits {
-		return "Symbol(" + s.ToGo() + ")"
+	if kept, cut := chars.Cut(quotedPart(description.Str())); cut {
+		return "Symbol(" + kept + "...)"
 	}
-	return "Symbol(" + cut(s).ToGo() + "...)"
-}
-
-// cut keeps the first maxQuotedUnits code units of s, one fewer when the last would be the lead of a pair.
-func cut(s value.String) value.String {
-	n := maxQuotedUnits
-	if c := s.CharCodeAt(n - 1); c >= leadFirst && c <= leadLast {
-		n--
-	}
-	return s.Sub(0, n)
+	return "Symbol(" + description.Str().ToGo() + ")"
 }

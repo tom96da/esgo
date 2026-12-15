@@ -3,7 +3,11 @@
 
 package value
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/tom96da/esgo/internal/chars"
+)
 
 // builderSlack is the room a builder adds beyond the units it holds when it widens.
 const builderSlack = 16
@@ -62,13 +66,13 @@ func (bd *Builder) AddUnit(c uint16) {
 
 // AddRune adds the code point r as one unit or a surrogate pair.
 func (bd *Builder) AddRune(r rune) {
-	if r < firstAstral {
+	if r <= maxUnit {
 		bd.AddUnit(uint16(r & maxUnit))
 		return
 	}
-	r -= firstAstral
-	bd.AddUnit(uint16((r>>surrogateBits)&surrogateMask) + surrogateLow)
-	bd.AddUnit(uint16(r&surrogateMask) + surrogateHigh)
+	lead, trail := chars.Pair(r)
+	bd.AddUnit(lead)
+	bd.AddUnit(trail)
 }
 
 // Build reports false for more than MaxLength units.

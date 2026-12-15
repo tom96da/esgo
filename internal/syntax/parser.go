@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/tom96da/esgo/internal/chars"
 	"github.com/tom96da/esgo/internal/feature"
 )
 
@@ -240,7 +241,7 @@ func (p *parser) describeToken() string {
 	case p.tok.end == p.tok.start:
 		return p.tok.kind.describe()
 	}
-	return Quote(p.s.text[p.tok.start:p.tok.end])
+	return chars.Quote(p.s.text[p.tok.start:p.tok.end])
 }
 
 // semicolon ends a statement, inserting a semicolon where the rules of automatic semicolon insertion allow.

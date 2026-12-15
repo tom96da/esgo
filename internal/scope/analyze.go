@@ -6,6 +6,7 @@ package scope
 import (
 	"slices"
 
+	"github.com/tom96da/esgo/internal/chars"
 	"github.com/tom96da/esgo/internal/syntax"
 )
 
@@ -47,7 +48,7 @@ func (a *analyzer) fail(pos syntax.Pos, msg string) {
 }
 
 func (a *analyzer) failRedeclaration(pos syntax.Pos, name string) {
-	a.fail(pos, syntax.Quote(name)+" is already declared")
+	a.fail(pos, chars.Quote(name)+" is already declared")
 }
 
 func (a *analyzer) push(kind Kind, node syntax.Node) *Scope {

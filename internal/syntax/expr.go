@@ -3,6 +3,8 @@
 
 package syntax
 
+import "github.com/tom96da/esgo/internal/chars"
+
 // parseExpression parses an Expression, which is a comma sequence.
 func (p *parser) parseExpression() Expr {
 	start := p.tok.start
@@ -108,7 +110,7 @@ func (p *parser) checkTarget(expr Expr, webCompat bool) Expr {
 	switch target := Unparen(expr).(type) {
 	case *Identifier:
 		if p.g.strict && isEvalOrArguments(target.Name) {
-			p.fail(target.Start, Quote(target.Name)+" cannot be assigned in strict mode")
+			p.fail(target.Start, chars.Quote(target.Name)+" cannot be assigned in strict mode")
 		}
 		return expr
 	case *MemberExpr, *SuperProperty:

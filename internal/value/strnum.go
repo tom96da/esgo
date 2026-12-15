@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/tom96da/esgo/internal/bigint"
+	"github.com/tom96da/esgo/internal/chars"
 )
 
 // maxExactDigits is the most decimal digits whose integer a float64 holds exactly.
@@ -21,8 +22,6 @@ const (
 	radixOctal   = 8
 	radixDecimal = 10
 	radixHex     = 16
-	digitLetter  = 10
-	notDigit     = 99
 	prefixLength = 2
 
 	byteOrderMark      = 0xFEFF
@@ -170,7 +169,7 @@ func legacyOctal(literal string) bool {
 // parseRadix parses unsigned digits in radix 2, 8 or 16, rounding correctly beyond 2^53.
 func parseRadix(digits string, radix int) float64 {
 	for i := range len(digits) {
-		if digitValue(digits[i]) >= radix {
+		if chars.DigitValue(digits[i]) >= radix {
 			return math.NaN()
 		}
 	}
@@ -185,18 +184,6 @@ func parseRadix(digits string, radix int) float64 {
 	}
 	f, _ := new(big.Float).SetInt(b).Float64()
 	return f
-}
-
-func digitValue(c byte) int {
-	switch {
-	case c >= '0' && c <= '9':
-		return int(c - '0')
-	case c >= 'a' && c <= 'z':
-		return int(c-'a') + digitLetter
-	case c >= 'A' && c <= 'Z':
-		return int(c-'A') + digitLetter
-	}
-	return notDigit
 }
 
 // StringToBigInt returns StringToBigInt of s, and false where the specification returns undefined. It calls poll

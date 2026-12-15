@@ -3,6 +3,8 @@
 
 package syntax
 
+import "github.com/tom96da/esgo/internal/chars"
+
 // privateScope holds the private names that a class body declares and the references to private names in it, which
 // AllPrivateIdentifiersValid checks once the body ends.
 type privateScope struct {
@@ -36,7 +38,7 @@ func (p *parser) enterEvalPrivateNames(names []string) {
 // usePrivateName records a reference to a private name, which an enclosing class must declare.
 func (p *parser) usePrivateName(name string, pos Pos) {
 	if len(p.classes) == 0 {
-		p.fail(pos, "the private name "+Quote(name)+" is not declared by an enclosing class")
+		p.fail(pos, "the private name "+chars.Quote(name)+" is not declared by an enclosing class")
 	}
 	scope := p.classes[len(p.classes)-1]
 	scope.references = append(scope.references, privateReference{name: name, pos: pos})
@@ -50,7 +52,7 @@ func (p *parser) resolvePrivateNames(scope *privateScope, outermost bool) {
 			continue
 		}
 		if outermost {
-			p.fail(ref.pos, "the private name "+Quote(ref.name)+" is not declared by an enclosing class")
+			p.fail(ref.pos, "the private name "+chars.Quote(ref.name)+" is not declared by an enclosing class")
 		}
 		enclosing := p.classes[len(p.classes)-1]
 		enclosing.references = append(enclosing.references, ref)
@@ -79,7 +81,7 @@ func (p *parser) declarePrivateName(scope *privateScope, name *PrivateIdentifier
 	case old.static == static && accessor && kind == ElementSetter && old.getter && !old.setter:
 		old.setter = true
 	default:
-		p.fail(name.Start, "the private name "+Quote(name.Name)+" is already declared")
+		p.fail(name.Start, "the private name "+chars.Quote(name.Name)+" is already declared")
 	}
 	scope.declared[name.Name] = old
 }

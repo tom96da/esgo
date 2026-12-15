@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strconv"
 	"sync"
-	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -96,20 +95,3 @@ func (e *Error) Error() string {
 }
 
 func (e *Error) Unwrap() error { return e.Err }
-
-// maxQuotedUnits is how many UTF-16 code units of a name a message keeps, so that a quoted name fits in one line of a
-// traditional terminal of 80 columns.
-const maxQuotedUnits = 75
-
-// Quote returns s in double quotes for a message, cut after maxQuotedUnits UTF-16 code units with "..." before the
-// closing quote.
-func Quote(s string) string {
-	units := 0
-	for i, r := range s {
-		units += utf16.RuneLen(r)
-		if units > maxQuotedUnits {
-			return `"` + s[:i] + `..."`
-		}
-	}
-	return `"` + s + `"`
-}

@@ -3,6 +3,8 @@
 
 package syntax
 
+import "github.com/tom96da/esgo/internal/chars"
+
 // savedFunction is what entering a function body saves and leaving it restores.
 type savedFunction struct {
 	g grammar
@@ -120,7 +122,7 @@ func (p *parser) checkDuplicateParameters(names []*Identifier) {
 	seen := make(map[string]struct{}, len(names))
 	for _, id := range names {
 		if _, dup := seen[id.Name]; dup {
-			p.fail(id.Start, "the parameter "+Quote(id.Name)+" is already declared")
+			p.fail(id.Start, "the parameter "+chars.Quote(id.Name)+" is already declared")
 		}
 		seen[id.Name] = struct{}{}
 	}

@@ -8,6 +8,8 @@ import (
 	"math/big"
 	"math/bits"
 	"strings"
+
+	"github.com/tom96da/esgo/internal/chars"
 )
 
 // textThreshold and parseThreshold are the sizes in bits of a number that math/big converts to and from digits in
@@ -122,7 +124,7 @@ func Parse(digits string, radix int, poll func()) (*big.Int, bool) {
 		return nil, false
 	}
 	for i := range len(digits) {
-		if digitValue(digits[i]) >= radix {
+		if chars.DigitValue(digits[i]) >= radix {
 			return nil, false // Also rejects a sign, which math/big would take at the start of any piece.
 		}
 	}
@@ -153,18 +155,4 @@ func (p *powers) parse(digits string) (*big.Int, bool) {
 		return nil, false
 	}
 	return hi.Add(Mul(hi, p.at(i), p.poll), lo), true
-}
-
-// digitValue returns the value of a digit in any radix up to 36, and 36 for any other character.
-func digitValue(c byte) int {
-	const letters, notDigit = 10, 36
-	switch {
-	case c >= '0' && c <= '9':
-		return int(c - '0')
-	case c >= 'a' && c <= 'z':
-		return int(c-'a') + letters
-	case c >= 'A' && c <= 'Z':
-		return int(c-'A') + letters
-	}
-	return notDigit
 }

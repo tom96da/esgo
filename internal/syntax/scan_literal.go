@@ -6,6 +6,8 @@ package syntax
 import (
 	"strings"
 	"unicode/utf8"
+
+	"github.com/tom96da/esgo/internal/chars"
 )
 
 const (
@@ -67,7 +69,7 @@ func (s *scanner) stringEscape(buf []byte, i int) ([]byte, int) {
 		s.fail(i, "unterminated string literal")
 	}
 	if value, size, ok := s.commonEscape(i + 1); ok {
-		return appendCodeUnit(buf, value), i + 1 + size
+		return chars.AppendRune(buf, value), i + 1 + size
 	}
 	c := s.text[i+1]
 	switch {
@@ -105,8 +107,10 @@ func (s *scanner) commonEscape(i int) (rune, int, bool) {
 	case 'r':
 		return '\r', 1, true
 	case 'x':
-		if i+hex2Digits < len(s.text) && hexValue(s.text[i+1]) >= 0 && hexValue(s.text[i+2]) >= 0 {
-			return hexValue(s.text[i+1])*hexBase + hexValue(s.text[i+2]), 1 + hex2Digits, true
+		if i+hex2Digits < len(s.text) {
+			if hi, lo := chars.DigitValue(s.text[i+1]), chars.DigitValue(s.text[i+2]); hi < hexBase && lo < hexBase {
+				return rune(hi*hexBase + lo), 1 + hex2Digits, true //nolint:gosec // two digits below 16 make a byte
+			}
 		}
 	case 'u':
 		if r, end, ok := s.unicodeEscape(i + 1); ok {
@@ -127,7 +131,7 @@ func (s *scanner) legacyOctalEscape(buf []byte, i int) ([]byte, int) {
 	for ; j < i+digits && j < len(s.text) && '0' <= s.text[j] && s.text[j] <= lastOctalDigit; j++ {
 		value = value*octalBase + rune(s.text[j]-'0')
 	}
-	return appendCodeUnit(buf, value), j
+	return chars.AppendRune(buf, value), j
 }
 
 // characterEscape decodes a NonEscapeCharacter or a line continuation at i.
@@ -208,7 +212,7 @@ func (s *scanner) templateEscape(buf []byte, i int) ([]byte, int) {
 		s.fail(i, "unterminated template literal")
 	}
 	if value, size, ok := s.commonEscape(i + 1); ok {
-		return appendCodeUnit(buf, value), i + 1 + size
+		return chars.AppendRune(buf, value), i + 1 + size
 	}
 	c := s.text[i+1]
 	switch {

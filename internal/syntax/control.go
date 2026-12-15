@@ -5,6 +5,8 @@ package syntax
 
 import (
 	"slices"
+
+	"github.com/tom96da/esgo/internal/chars"
 )
 
 // markIterationLabels marks the count labels that directly precede an iteration statement as targets of continue.
@@ -20,7 +22,7 @@ func (p *parser) parseLabelled(labels int) Stmt {
 	p.checkIdentifier(name, start, p.tok.escaped())
 	for _, l := range p.f.labels {
 		if l.name == name {
-			p.fail(start, "the label "+Quote(name)+" is already declared")
+			p.fail(start, "the label "+chars.Quote(name)+" is already declared")
 		}
 	}
 	p.next()
@@ -136,11 +138,11 @@ func (p *parser) checkLabel(name string, isBreak bool) {
 			continue
 		}
 		if !isBreak && !l.iteration {
-			p.fail(p.tok.start, "the label "+Quote(name)+" of \"continue\" is not an iteration")
+			p.fail(p.tok.start, "the label "+chars.Quote(name)+" of \"continue\" is not an iteration")
 		}
 		return
 	}
-	p.fail(p.tok.start, "the label "+Quote(name)+" is not declared")
+	p.fail(p.tok.start, "the label "+chars.Quote(name)+" is not declared")
 }
 
 // parseIteration parses a for, while or do statement.

@@ -6,6 +6,8 @@ package syntax
 import (
 	"strings"
 	"unicode/utf8"
+
+	"github.com/tom96da/esgo/internal/chars"
 )
 
 // scanner reads the input elements of a source text. It is a value, so that the parser can look ahead by copying it.
@@ -318,11 +320,11 @@ func (s *scanner) unicodeEscape(i int) (rune, int, bool) {
 	}
 	var r rune
 	for _, c := range []byte(s.text[i : i+hex4Digits]) {
-		d := hexValue(c)
-		if d < 0 {
+		d := chars.DigitValue(c)
+		if d >= hexBase {
 			return 0, i, false
 		}
-		r = r*hexBase + d
+		r = r*hexBase + rune(d) //nolint:gosec // a digit value is below 16
 	}
 	return r, i + hex4Digits, true
 }
@@ -332,11 +334,11 @@ func (s *scanner) codePointEscape(i int) (rune, int, bool) {
 	var r rune
 	j := i
 	for ; j < len(s.text) && s.text[j] != '}'; j++ {
-		d := hexValue(s.text[j])
-		if d < 0 {
+		d := chars.DigitValue(s.text[j])
+		if d >= hexBase {
 			return 0, j, false
 		}
-		r = r*hexBase + d
+		r = r*hexBase + rune(d) //nolint:gosec // a digit value is below 16
 		if r > maxCodePoint {
 			return 0, j, false
 		}

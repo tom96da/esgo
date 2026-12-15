@@ -3,6 +3,8 @@
 
 package syntax
 
+import "github.com/tom96da/esgo/internal/chars"
+
 // parseClass parses a class declaration or expression from class. The name of a declaration may be absent in export
 // default.
 func (p *parser) parseClass(declaration, nameOptional bool) *Class {
@@ -141,7 +143,7 @@ func (p *parser) parseField(scope *privateScope, element *ClassElement, prefix m
 	}
 	element.Kind = ElementField
 	if named && (name == "constructor" || element.Static && name == "prototype") {
-		p.fail(keyStart, "a class field cannot be named "+Quote(name))
+		p.fail(keyStart, "a class field cannot be named "+chars.Quote(name))
 	}
 	if private, ok := element.Key.(*PrivateIdentifier); ok {
 		p.declarePrivateName(scope, private, ElementField, element.Static)

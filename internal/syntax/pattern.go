@@ -3,6 +3,8 @@
 
 package syntax
 
+import "github.com/tom96da/esgo/internal/chars"
+
 // toBindingPattern reinterprets an expression that a cover parsed as a binding element of arrow parameters. A part
 // that an earlier conversion made an assignment pattern is checked again as a binding.
 func (p *parser) toBindingPattern(n Node) Node {
@@ -62,7 +64,7 @@ func (p *parser) toAssignmentPattern(n Node) Node {
 	switch node := n.(type) {
 	case *Identifier:
 		if p.g.strict && isEvalOrArguments(node.Name) {
-			p.fail(node.Start, Quote(node.Name)+" cannot be assigned in strict mode")
+			p.fail(node.Start, chars.Quote(node.Name)+" cannot be assigned in strict mode")
 		}
 		return node
 	case *MemberExpr, *SuperProperty, *AssignPattern, *ArrayPattern, *ObjectPattern:
@@ -163,7 +165,7 @@ func (p *parser) shorthandToPattern(value Expr, binding bool) Node {
 	if binding {
 		p.checkBinding(id.Name, id.Start, false)
 	} else if p.g.strict && isEvalOrArguments(id.Name) {
-		p.fail(id.Start, Quote(id.Name)+" cannot be assigned in strict mode")
+		p.fail(id.Start, chars.Quote(id.Name)+" cannot be assigned in strict mode")
 	}
 	if initialized {
 		return &AssignPattern{Span: assign.Span, Target: id, Default: assign.Value}

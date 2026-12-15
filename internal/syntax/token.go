@@ -3,6 +3,8 @@
 
 package syntax
 
+import "github.com/tom96da/esgo/internal/chars"
+
 // tokenKind is the kind of an input element that the parser sees. Punctuators and reserved words follow the order of
 // the specification's lexical grammar. The words await and yield and the contextual keywords scan as identifiers, as
 // the grammar decides their meaning from the context.
@@ -281,9 +283,9 @@ var punctuatorTexts = [tokenKindCount]string{
 func (k tokenKind) describe() string {
 	switch {
 	case k.isReservedWord():
-		return Quote(reservedWords[k-firstReservedWord])
+		return chars.Quote(reservedWords[k-firstReservedWord])
 	case punctuatorTexts[k] != "":
-		return Quote(punctuatorTexts[k])
+		return chars.Quote(punctuatorTexts[k])
 	case k == tokenIdentifier:
 		return "an identifier"
 	case k == tokenString:

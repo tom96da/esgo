@@ -3,6 +3,8 @@
 
 package syntax
 
+import "github.com/tom96da/esgo/internal/chars"
+
 // checkIdentifier applies the early errors that IdentifierReference, BindingIdentifier and LabelIdentifier share,
 // which concern reserved words, words that strict mode code reserves, and yield and await where they are operators
 // or reserved.
@@ -22,7 +24,7 @@ func (p *parser) checkIdentifier(name string, pos Pos, escaped bool) {
 		p.f.lastAwaitIdent = pos + 1
 	default:
 		if p.g.strict && isStrictReservedWord(name) {
-			p.fail(pos, Quote(name)+" is a reserved word in strict mode")
+			p.fail(pos, chars.Quote(name)+" is a reserved word in strict mode")
 		}
 	}
 }
@@ -31,7 +33,7 @@ func (p *parser) checkIdentifier(name string, pos Pos, escaped bool) {
 func (p *parser) checkBinding(name string, pos Pos, escaped bool) {
 	p.checkIdentifier(name, pos, escaped)
 	if p.g.strict && isEvalOrArguments(name) {
-		p.fail(pos, Quote(name)+" cannot be bound in strict mode")
+		p.fail(pos, chars.Quote(name)+" cannot be bound in strict mode")
 	}
 }
 
@@ -39,10 +41,10 @@ func (p *parser) checkBinding(name string, pos Pos, escaped bool) {
 // made strict.
 func (p *parser) checkStrictBinding(id *Identifier) {
 	if isStrictReservedWord(id.Name) {
-		p.fail(id.Start, Quote(id.Name)+" is a reserved word in strict mode")
+		p.fail(id.Start, chars.Quote(id.Name)+" is a reserved word in strict mode")
 	}
 	if isEvalOrArguments(id.Name) {
-		p.fail(id.Start, Quote(id.Name)+" cannot be bound in strict mode")
+		p.fail(id.Start, chars.Quote(id.Name)+" cannot be bound in strict mode")
 	}
 }
 

@@ -73,7 +73,7 @@ func innerLink(c *es.Agent, mod *Module, stack *[]*Module, index int, tier Tier)
 func initializeEnvironment(c *es.Agent, mod *Module, tier Tier) {
 	for _, entry := range mod.Code.IndirectExports {
 		if r := resolveExport(mod, entry.ExportName); r.binding == nil {
-			c.ThrowSyntaxError("the export " + quoteName(entry.ExportName) + " cannot be resolved")
+			c.ThrowSyntaxError("the export " + es.QuoteName(entry.ExportName) + " cannot be resolved")
 		}
 	}
 	for _, binding := range mod.Code.Bindings {
@@ -88,8 +88,8 @@ func initializeEnvironment(c *es.Agent, mod *Module, tier Tier) {
 		r := resolveExport(imported, binding.Import.ImportName)
 		switch {
 		case r.binding == nil:
-			c.ThrowSyntaxError("the module " + quoteName(mod.Code.Requests[binding.Import.Request].Specifier) +
-				" does not provide an export named " + quoteName(binding.Import.ImportName))
+			c.ThrowSyntaxError("the module " + es.QuoteName(mod.Code.Requests[binding.Import.Request].Specifier) +
+				" does not provide an export named " + es.QuoteName(binding.Import.ImportName))
 		case r.binding.Namespace:
 			mod.Environment[binding.Key] = &es.Cell{V: GetModuleNamespace(c, r.binding.Module).Value()}
 		default:
@@ -199,10 +199,4 @@ func GetModuleNamespace(c *es.Agent, mod *Module) *es.Object {
 func keyOf(name string) (value.Key, value.String) {
 	s, _ := value.FromWTF8(name)
 	return value.KeyFromString(s), s
-}
-
-// quoteName quotes a name of the IR, which is WTF-8, as a message does.
-func quoteName(name string) string {
-	s, _ := value.FromWTF8(name)
-	return es.Quote(s)
 }

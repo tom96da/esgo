@@ -8,6 +8,8 @@ import (
 	"hash/maphash"
 	"sync/atomic"
 	"unsafe"
+
+	"github.com/tom96da/esgo/internal/chars"
 )
 
 const (
@@ -72,8 +74,8 @@ func (s String) CodePointAt(i int) int {
 		return -1
 	}
 	c := str.unit(i)
-	if isLead(c) && i+1 < n && isTrail(str.unit(i+1)) {
-		return int(combine(c, str.unit(i+1)))
+	if chars.IsLead(c) && i+1 < n && chars.IsTrail(str.unit(i+1)) {
+		return int(chars.Combine(c, str.unit(i+1)))
 	}
 	return int(c)
 }

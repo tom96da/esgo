@@ -4,6 +4,7 @@
 package scope
 
 import (
+	"github.com/tom96da/esgo/internal/chars"
 	"github.com/tom96da/esgo/internal/syntax"
 )
 
@@ -25,12 +26,12 @@ func (a *analyzer) checkExports(prog *syntax.Program, top *Scope) {
 	for _, e := range prog.ExportEntries {
 		if !e.Star {
 			if seen[e.ExportName] {
-				a.fail(e.Pos, "the export name "+syntax.Quote(e.ExportName)+" is repeated")
+				a.fail(e.Pos, "the export name "+chars.Quote(e.ExportName)+" is repeated")
 			}
 			seen[e.ExportName] = true
 		}
 		if e.Request < 0 && top.Names[e.LocalName] == nil {
-			a.fail(e.Pos, "the exported binding "+syntax.Quote(e.LocalName)+" is not declared in the module")
+			a.fail(e.Pos, "the exported binding "+chars.Quote(e.LocalName)+" is not declared in the module")
 		}
 	}
 }
