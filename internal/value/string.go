@@ -35,7 +35,8 @@ const (
 	headerSize       = 8
 	appendHeaderSize = 16
 
-	// MaxLength is the longest string in code units. It is V8's limit, which programs written for Node may meet.
+	// MaxLength is the longest string in code units, so that a program written for Node meets the RangeError of a
+	// long string at the length it expects.
 	MaxLength = 1<<29 - 24
 
 	latin1Units = 0x100

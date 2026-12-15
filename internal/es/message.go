@@ -4,11 +4,16 @@
 package es
 
 import (
+	"strconv"
+
 	"github.com/tom96da/esgo/internal/value"
 )
 
 // maxQuotedUnits is how many code units of a string a message keeps, so that a huge string does not land in it.
 const maxQuotedUnits = 100
+
+// maxQuotedBits is the longest BigInt whose digits a message shows, which has at most maxQuotedUnits digits.
+const maxQuotedBits = maxQuotedUnits * 3
 
 const (
 	leadFirst = 0xD800
@@ -34,7 +39,12 @@ func DescribeValue(val value.Value) string {
 	case value.KindNumber:
 		return value.NumberToString(val.Float()).ToGo()
 	case value.KindBigInt:
-		return val.BigInt().String() + "n"
+		b := val.BigInt()
+		if b.BitLen() > maxQuotedBits {
+			// Keeps a message, which cannot stop for interrupts, from converting every digit of a long BigInt.
+			return "a BigInt of " + strconv.Itoa(b.BitLen()) + " bits"
+		}
+		return b.String() + "n"
 	case value.KindObject:
 		if ObjectOf(val).IsCallable() {
 			return "a function"

@@ -6,8 +6,12 @@ package es
 import (
 	"math"
 
+	"github.com/tom96da/esgo/internal/bigint"
 	"github.com/tom96da/esgo/internal/value"
 )
+
+// decimalRadix is the radix in which ToString writes a BigInt.
+const decimalRadix = 10
 
 // Hint is the preferred type of ToPrimitive.
 type Hint uint8
@@ -159,7 +163,7 @@ func ToString(c *Agent, val value.Value) value.String {
 	case value.KindNumber:
 		return c.NumberToString(val.Float())
 	case value.KindBigInt:
-		return goString(val.BigInt().String())
+		return goString(bigint.Text(val.BigInt(), decimalRadix, c.Safepoint))
 	case value.KindObject:
 		return ToString(c, ToPrimitive(c, val, HintString))
 	case value.KindHole, value.KindUninitialized, value.KindInternal:

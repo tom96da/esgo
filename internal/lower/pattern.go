@@ -129,7 +129,7 @@ func (l *lowerer) objectPattern(t *syntax.ObjectPattern, value ir.Expr, name str
 		propPos := pos(prop)
 		var key func() ir.Expr
 		propName := ""
-		if prop.Computed {
+		if keyComputed(prop.Key, prop.Computed) {
 			k := l.temp("%k", propPos)
 			converted := op(ir.OpToPropertyKey, propPos, l.expr(asExpr(prop.Key)))
 			*out = append(*out, exprStmt(set(l.use(k, propPos), converted, propPos)))

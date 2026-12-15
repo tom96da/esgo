@@ -9,6 +9,8 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+
+	"github.com/tom96da/esgo/internal/bigint"
 )
 
 // maxExactDigits is the most decimal digits whose integer a float64 holds exactly.
@@ -197,8 +199,9 @@ func digitValue(c byte) int {
 	return notDigit
 }
 
-// StringToBigInt returns StringToBigInt of s, and false where the specification returns undefined.
-func StringToBigInt(s String) (*big.Int, bool) {
+// StringToBigInt returns StringToBigInt of s, and false where the specification returns undefined. It calls poll
+// between the steps of a long conversion, and poll may panic to stop it.
+func StringToBigInt(s String, poll func()) (*big.Int, bool) {
 	s = s.Trim(true, true)
 	if s.Len() == 0 {
 		return new(big.Int), true
@@ -208,17 +211,13 @@ func StringToBigInt(s String) (*big.Int, bool) {
 		return nil, false
 	}
 	radix, digits := radixPrefix(g)
-	sign := ""
+	negative := false
 	if radix == radixDecimal && (digits[0] == '+' || digits[0] == '-') {
-		sign, digits = digits[:1], digits[1:]
+		negative, digits = digits[0] == '-', digits[1:]
 	}
-	if digits == "" {
-		return nil, false
+	b, ok := bigint.Parse(digits, radix, poll)
+	if ok && negative {
+		b.Neg(b)
 	}
-	for i := range len(digits) {
-		if digitValue(digits[i]) >= radix {
-			return nil, false
-		}
-	}
-	return new(big.Int).SetString(sign+digits, radix)
+	return b, ok
 }

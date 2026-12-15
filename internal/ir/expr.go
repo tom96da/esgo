@@ -21,7 +21,9 @@ type Lit struct {
 	Kind LitKind
 	Bool bool
 	Num  float64
-	Str  string // The text of a LitString, and the decimal digits of a LitBigInt with a minus sign when negative.
+	// The text of a LitString, and the text of a LitBigInt without numeric separators and the n suffix, decimal or
+	// with a base prefix, with a minus sign when negative.
+	Str string
 }
 
 // Ident reads a binding, or is the reference where one is expected, such as the target of Assign.

@@ -4,7 +4,6 @@
 package lower
 
 import (
-	"math/big"
 	"strings"
 
 	"github.com/tom96da/esgo/internal/ir"
@@ -48,7 +47,7 @@ func (l *lowerer) expr(node syntax.Expr) ir.Expr {
 	case *syntax.NumericLit:
 		return num(value.NumericValue(node.Raw), p)
 	case *syntax.BigIntLit:
-		return &ir.Lit{Meta: ir.Meta{P: p}, Kind: ir.LitBigInt, Str: bigIntDigits(node.Raw)}
+		return &ir.Lit{Meta: ir.Meta{P: p}, Kind: ir.LitBigInt, Str: bigIntText(node.Raw)}
 	case *syntax.StringLit:
 		return str(node.Value, p)
 	case *syntax.RegExpLit:
@@ -138,12 +137,10 @@ func (l *lowerer) expr(node syntax.Expr) ir.Expr {
 	panic("lower: an expression of an unknown kind")
 }
 
-// bigIntDigits returns the decimal digits of the value of a BigInt literal, whose text the parser checked.
-func bigIntDigits(raw string) string {
-	text := strings.ReplaceAll(strings.TrimSuffix(raw, "n"), "_", "")
-	var b big.Int
-	b.SetString(text, 0) // A BigInt literal has no legacy octal form, so a leading 0 starts a base prefix.
-	return b.String()
+// bigIntText returns the text of a BigInt literal without numeric separators and suffix, which is converted when
+// the literal is first evaluated, where a long conversion can stop for interrupts.
+func bigIntText(raw string) string {
+	return strings.ReplaceAll(strings.TrimSuffix(raw, "n"), "_", "")
 }
 
 // template lowers a template literal to the concatenation of its strings and the ToString of its substitutions.
@@ -199,7 +196,7 @@ func (l *lowerer) args(list []syntax.Expr) []ir.Expr {
 
 // propKey lowers the key of a property or a class element, and returns its name when it is static.
 func (l *lowerer) propKey(key syntax.Node, computed bool) (ir.Expr, string) {
-	if computed {
+	if keyComputed(key, computed) {
 		return l.expr(asExpr(key)), ""
 	}
 	name := staticKey(key)
@@ -207,13 +204,13 @@ func (l *lowerer) propKey(key syntax.Node, computed bool) (ir.Expr, string) {
 }
 
 // staticKey returns the property key of a key that is not computed as a string, which is its PropName with numeric
-// literals converted by ToString.
+// literals converted by ToString. A BigInt literal with a base prefix has no static key.
 func staticKey(key syntax.Node) string {
 	switch k := key.(type) {
 	case *syntax.NumericLit:
 		return string(value.AppendNumber(nil, value.NumericValue(k.Raw)))
 	case *syntax.BigIntLit:
-		return bigIntDigits(k.Raw)
+		return bigIntText(k.Raw) // Decimal digits are already the name, as a decimal BigInt literal has no leading 0.
 	case *syntax.PrivateIdentifier:
 		return k.Name
 	}
@@ -233,6 +230,20 @@ func propertyName(key syntax.Node, computed bool) string {
 	}
 	return staticKey(key)
 }
+
+// keyComputed reports whether a key lowers as a computed one. A BigInt literal with a base prefix does, so that the
+// running agent converts it to its decimal name, which a long one takes long for and only the agent can stop. The
+// name and the order of evaluation stay those of a static key, as the conversion has no effect.
+func keyComputed(key syntax.Node, computed bool) bool {
+	if b, ok := key.(*syntax.BigIntLit); ok {
+		return computed || bigIntRadixPrefixed(b.Raw)
+	}
+	return computed
+}
+
+// bigIntRadixPrefixed reports whether a BigInt literal has a base prefix, 0x, 0o or 0b, as only a decimal literal
+// starts with 0 and ends there.
+func bigIntRadixPrefixed(raw string) bool { return len(raw) > len("0n") && raw[0] == '0' }
 
 func methodPrefix(k syntax.FuncKind) string {
 	switch k {
@@ -254,7 +265,7 @@ func (l *lowerer) objectLit(o *syntax.ObjectLit) ir.Expr {
 		case syntax.PropertyInit:
 			key, name := l.propKey(prop.Key, prop.Computed)
 			p := ir.Prop{Kind: ir.PropInit, Key: key, P: propPos}
-			if prop.Computed && syntax.IsAnonymousFunctionDefinition(prop.Value) {
+			if keyComputed(prop.Key, prop.Computed) && syntax.IsAnonymousFunctionDefinition(prop.Value) {
 				p.Value, p.SetName = l.expr(prop.Value), true
 			} else {
 				p.Value = l.namedValue(prop.Value, name)

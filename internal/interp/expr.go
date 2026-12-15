@@ -17,6 +17,9 @@ func (cp *compiler) expr(node ir.Expr) expr {
 	defer cp.unnest()
 	switch node := node.(type) {
 	case *ir.Lit:
+		if node.Kind == ir.LitBigInt {
+			return bigIntLiteral(node)
+		}
 		v := literal(node)
 		return func(*frame) value.Value { return v }
 	case *ir.Ident:
@@ -80,9 +83,6 @@ func (cp *compiler) expr(node ir.Expr) expr {
 	}
 }
 
-// decimal is the base of the digits of a BigInt literal in the IR.
-const decimal = 10
-
 // literal returns the value of a literal.
 func literal(lit *ir.Lit) value.Value {
 	switch lit.Kind {
@@ -95,12 +95,27 @@ func literal(lit *ir.Lit) value.Value {
 		return s.Value()
 	case ir.LitNumber:
 		return value.Number(lit.Num)
-	case ir.LitBigInt:
-		b, _ := new(big.Int).SetString(lit.Str, decimal)
-		return value.FromBigInt(b)
-	case ir.LitUndefined:
+	case ir.LitUndefined, ir.LitBigInt: // A BigInt literal converts on its first evaluation, which may poll.
 	}
 	return value.Undefined()
+}
+
+// bigIntLiteral evaluates a BigInt literal. Its digits convert on the first evaluation, where a long conversion can
+// stop for interrupts, and a value longer than a BigInt may be throws RangeError at every evaluation.
+func bigIntLiteral(lit *ir.Lit) expr {
+	digits, _ := value.FromGo(lit.Str)
+	var n *big.Int
+	var result value.Value
+	return func(frm *frame) value.Value {
+		if n == nil {
+			n, _ = value.StringToBigInt(digits, frm.c.Safepoint)
+			result = value.FromBigInt(n)
+		}
+		if es.BigIntTooLarge(n) { // Avoids a call for a BigInt within the bound.
+			es.CheckBigInt(frm.c, n)
+		}
+		return result
+	}
 }
 
 func (cp *compiler) ident(node *ir.Ident) expr {

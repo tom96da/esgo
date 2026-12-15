@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/big"
 
+	"github.com/tom96da/esgo/internal/bigint"
 	"github.com/tom96da/esgo/internal/value"
 )
 
@@ -95,57 +96,98 @@ func NumberOp(op NumericOp, x, y float64) float64 {
 }
 
 func bigIntOp(c *Agent, operator NumericOp, x, y *big.Int) value.Value {
-	result := new(big.Int)
+	var result *big.Int
 	switch operator {
 	case OpExponentiate:
-		if y.Sign() < 0 {
-			c.ThrowRangeError("a BigInt exponent must not be negative")
-		}
-		if exponentTooLarge(x, y) {
-			c.ThrowRangeError("maximum BigInt size exceeded")
-		}
-		result.Exp(x, y, nil)
+		return bigIntExponentiate(c, x, y)
 	case OpMultiply:
-		result.Mul(x, y)
+		return bigIntMultiply(c, x, y)
 	case OpDivide, OpRemainder:
 		if y.Sign() == 0 {
 			c.ThrowRangeError("division by zero")
 		}
+		q, r := bigint.QuoRem(x, y, c.Safepoint)
 		if operator == OpDivide {
-			result.Quo(x, y)
-		} else {
-			result.Rem(x, y)
+			return value.FromBigInt(q)
 		}
+		return value.FromBigInt(r)
 	case OpAdd:
-		result.Add(x, y)
+		result = new(big.Int).Add(x, y)
 	case OpSubtract:
-		result.Sub(x, y)
+		result = new(big.Int).Sub(x, y)
 	case OpLeftShift, OpSignedRightShift:
 		return bigIntShift(c, operator, x, y)
 	case OpUnsignedRightShift:
 		c.ThrowTypeError("BigInts have no unsigned right shift, use >> instead")
 	case OpBitwiseAnd:
-		result.And(x, y)
+		result = new(big.Int).And(x, y)
 	case OpBitwiseXor:
-		result.Xor(x, y)
+		result = new(big.Int).Xor(x, y)
 	case OpBitwiseOr:
-		result.Or(x, y)
+		result = new(big.Int).Or(x, y)
 	}
-	return value.FromBigInt(result)
+	return bigIntValue(c, result)
 }
 
-// maxBigIntBits bounds the bits of a BigInt, so that its decimal digits fit in the longest string, and a result too
-// large for memory throws RangeError instead of ending the process.
-const maxBigIntBits = 1 << 30
+// maxBigIntDigits is the most decimal digits of a BigInt, which leave room for a minus sign in the longest string.
+const maxBigIntDigits = value.MaxLength - 1
 
-// exponentTooLarge reports whether x ** y has more bits than a BigInt may have. A base of 0, 1 or -1 keeps its
-// size, and the power of any other base has at least y times as many bits as the base has, less one.
-func exponentTooLarge(x, y *big.Int) bool {
-	bits := x.BitLen()
-	if bits <= 1 {
-		return false
+// maxBigIntBits bounds the bits of a BigInt, so that every BigInt converts to a string. A number below 2^bits has at
+// most bits log10(2) + 1 digits, and 30103/100000 lies above log10(2), which keeps the bound on the safe side.
+const maxBigIntBits = (maxBigIntDigits - 1) * 100_000 / 30_103
+
+func throwBigIntTooLarge(c *Agent) { c.ThrowRangeError("maximum BigInt size exceeded") }
+
+// BigIntTooLarge reports whether b is longer than a BigInt may be.
+func BigIntTooLarge(b *big.Int) bool { return b.BitLen() > maxBigIntBits }
+
+// CheckBigInt throws RangeError if b is longer than a BigInt may be.
+func CheckBigInt(c *Agent, b *big.Int) {
+	if BigIntTooLarge(b) {
+		throwBigIntTooLarge(c)
 	}
-	return y.Cmp(big.NewInt(maxBigIntBits/int64(bits-1))) > 0
+}
+
+// bigIntValue returns b as a value, and throws RangeError if it is longer than a BigInt may be.
+func bigIntValue(c *Agent, b *big.Int) value.Value {
+	CheckBigInt(c, b)
+	return value.FromBigInt(b)
+}
+
+func bigIntMultiply(c *Agent, x, y *big.Int) value.Value {
+	// The product of numbers of m and n bits has at least m + n - 1 bits.
+	if x.Sign() != 0 && y.Sign() != 0 && x.BitLen()+y.BitLen()-1 > maxBigIntBits {
+		throwBigIntTooLarge(c)
+	}
+	return bigIntValue(c, bigint.Mul(x, y, c.Safepoint))
+}
+
+func bigIntExponentiate(c *Agent, x, y *big.Int) value.Value {
+	if y.Sign() < 0 {
+		c.ThrowRangeError("a BigInt exponent must not be negative")
+	}
+	switch {
+	case x.BitLen() <= 1 || y.Sign() == 0:
+		// 0, 1 and -1 keep their size for any exponent, which may be longer than a word.
+		r := int64(1)
+		switch {
+		case y.Sign() == 0:
+		case x.Sign() == 0:
+			r = 0
+		case x.Sign() < 0 && y.Bit(0) == 1:
+			r = -1
+		}
+		return value.FromBigInt(big.NewInt(r))
+	case exponentTooLarge(x, y):
+		throwBigIntTooLarge(c)
+	}
+	return bigIntValue(c, bigint.Exp(x, int(y.Int64()), c.Safepoint))
+}
+
+// exponentTooLarge reports whether x ** y has more bits than a BigInt may have, for |x| above 1, as x ** y has at
+// least y (m - 1) + 1 bits for an x of m bits.
+func exponentTooLarge(x, y *big.Int) bool {
+	return y.Cmp(big.NewInt((maxBigIntBits-1)/int64(x.BitLen()-1))) > 0
 }
 
 func bigIntShift(c *Agent, op NumericOp, x, y *big.Int) value.Value {
@@ -158,10 +200,10 @@ func bigIntShift(c *Agent, op NumericOp, x, y *big.Int) value.Value {
 	switch {
 	case huge && !left:
 		return value.FromBigInt(big.NewInt(int64(min(x.Sign(), 0))))
-	case huge && x.Sign() == 0:
+	case x.Sign() == 0:
 		return value.FromBigInt(new(big.Int))
-	case huge:
-		c.ThrowRangeError("maximum BigInt size exceeded")
+	case huge || left && x.BitLen()+int(n.Int64()) > maxBigIntBits:
+		throwBigIntTooLarge(c)
 	case left:
 		return value.FromBigInt(new(big.Int).Lsh(x, uint(n.Uint64())))
 	}
@@ -220,15 +262,15 @@ func Negate(c *Agent, v value.Value) value.Value {
 func BitwiseNot(c *Agent, v value.Value) value.Value {
 	n := ToNumeric(c, v)
 	if n.IsBigInt() {
-		return value.FromBigInt(new(big.Int).Not(n.BigInt()))
+		return bigIntValue(c, new(big.Int).Not(n.BigInt()))
 	}
 	return value.Number(float64(^value.ToInt32(n.Float())))
 }
 
 // Increment adds delta, 1 or -1, to a numeric value, as ++ and -- do.
-func Increment(n value.Value, delta int64) value.Value {
+func Increment(c *Agent, n value.Value, delta int64) value.Value {
 	if n.IsBigInt() {
-		return value.FromBigInt(new(big.Int).Add(n.BigInt(), big.NewInt(delta)))
+		return bigIntValue(c, new(big.Int).Add(n.BigInt(), big.NewInt(delta)))
 	}
 	return value.Number(n.Float() + float64(delta))
 }
@@ -252,14 +294,14 @@ func IsLessThan(c *Agent, x, y value.Value, leftFirst bool) (bool, bool) {
 		return value.Compare(px.Str(), py.Str()) < 0, false
 	}
 	if px.IsBigInt() && py.IsString() {
-		ny, ok := value.StringToBigInt(py.Str())
+		ny, ok := value.StringToBigInt(py.Str(), c.Safepoint)
 		if !ok {
 			return false, true
 		}
 		return px.BigInt().Cmp(ny) < 0, false
 	}
 	if px.IsString() && py.IsBigInt() {
-		nx, ok := value.StringToBigInt(px.Str())
+		nx, ok := value.StringToBigInt(px.Str(), c.Safepoint)
 		if !ok {
 			return false, true
 		}
@@ -317,7 +359,7 @@ func IsLooselyEqual(c *Agent, x, y value.Value) bool {
 		case x.IsString() && y.IsNumber():
 			return value.StringToNumber(x.Str()) == y.Float()
 		case x.IsBigInt() && y.IsString():
-			n, ok := value.StringToBigInt(y.Str())
+			n, ok := value.StringToBigInt(y.Str(), c.Safepoint)
 			return ok && x.BigInt().Cmp(n) == 0
 		case x.IsString() && y.IsBigInt():
 			x, y = y, x

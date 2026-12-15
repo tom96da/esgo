@@ -108,7 +108,7 @@ func (l *lowerer) classField(elem *syntax.ClassElement, classScope *scope.Scope,
 	info := &field{el: elem}
 	ep := pos(elem)
 	switch {
-	case elem.Computed:
+	case keyComputed(elem.Key, elem.Computed):
 		info.keyTemp = l.fn.f.NewLocal(class.Scope, "%key", ir.LocalTemp, ep)
 		r := ir.RefTo(l.fn.f, info.keyTemp)
 		class.Elems = append(class.Elems, ir.ClassElem{

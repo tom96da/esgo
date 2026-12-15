@@ -103,7 +103,7 @@ func (cp *compiler) update(node *ir.Update) expr {
 	return func(frm *frame) value.Value {
 		r := ref(frm)
 		old := es.ToNumeric(frm.c, r.getValue(frm))
-		v := es.Increment(old, delta)
+		v := es.Increment(frm.c, old, delta)
 		r.putValue(frm, v)
 		if prefix {
 			return v
