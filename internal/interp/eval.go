@@ -6,11 +6,9 @@ package interp
 import (
 	"errors"
 
-	"github.com/tom96da/esgo/internal/irnorm"
-	"github.com/tom96da/esgo/internal/scope"
-
 	"github.com/tom96da/esgo/internal/es"
 	"github.com/tom96da/esgo/internal/exec"
+	"github.com/tom96da/esgo/internal/frontend"
 	"github.com/tom96da/esgo/internal/ir"
 	"github.com/tom96da/esgo/internal/lower"
 	"github.com/tom96da/esgo/internal/syntax"
@@ -141,7 +139,7 @@ func (in *Interp) performEval(x value.Value, call *evalCall) value.Value {
 	}
 	c := in.agent
 	r := c.Realm()
-	code, err := in.parseEval(x.Str().ToWTF8(), call.ctx)
+	code, err := frontend.Eval("eval", x.Str().ToWTF8(), call.ctx, in.features)
 	if errors.Is(err, syntax.ErrNesting) {
 		c.ThrowRangeError(syntaxMessage(err))
 	}
@@ -162,24 +160,6 @@ func (in *Interp) performEval(x value.Value, call *evalCall) value.Value {
 	return in.runTop(r, body, this, caps, func(frm *frame) {
 		frm.defs = evalDeclarationInstantiation(frm, code, call)
 	})
-}
-
-// parseEval parses, analyzes, lowers and normalizes eval code, which is WTF-8, in the context of its eval, and returns
-// the first early error it finds.
-func (in *Interp) parseEval(text string, ctx *lower.EvalContext) (*ir.Eval, error) {
-	syntaxOptions, scopeOptions := ctx.Options()
-	syntaxOptions.Features = in.features
-	prog, err := syntax.Parse(syntax.NewFile("eval", text), syntaxOptions)
-	if err != nil {
-		return nil, err
-	}
-	info, err := scope.Analyze(prog, scopeOptions)
-	if err != nil {
-		return nil, err
-	}
-	code := lower.Eval(info, ctx)
-	irnorm.Unit(code)
-	return code, nil
 }
 
 // syntaxMessage returns the message of an early error without its position.
