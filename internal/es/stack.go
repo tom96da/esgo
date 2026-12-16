@@ -5,8 +5,11 @@ package es
 
 import "github.com/tom96da/esgo/internal/value"
 
-// stackChunk is the number of values in a chunk of the value stack.
-const stackChunk = 4096
+// The numbers of values in the chunks of the value stack.
+const (
+	firstStackChunk = 256 // Keeps an agent small that runs little.
+	stackChunk      = 4096
+)
 
 // Stack holds call frames in chunks that never move, so a frame stays valid while the stack
 // grows. The zero Stack is empty.
@@ -63,7 +66,11 @@ func (s *Stack) grow(n int) []value.Value {
 		s.chunks = append(s.chunks, nil)
 	}
 	if len(s.chunks[next]) < n {
-		s.chunks[next] = make([]value.Value, max(n, stackChunk))
+		size := stackChunk
+		if next == 0 {
+			size = firstStackChunk
+		}
+		s.chunks[next] = make([]value.Value, max(n, size))
 	}
 	s.top, s.chunk, s.used = s.chunks[next], next, n
 	return s.top[:n:n]

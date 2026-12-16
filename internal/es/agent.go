@@ -16,7 +16,9 @@ const (
 	// DefaultDepthLimit is the weighted call depth at which a call throws RangeError.
 	DefaultDepthLimit = 10_000
 	numberCacheBits   = 12
-	numberCacheSize   = 1 << numberCacheBits
+	numberCacheSize   = 1 << numberCacheBits // The most entries of the cache.
+	numberCacheFirst  = 64                   // The entries of a new cache.
+	numberCacheGrowth = 4
 	fibonacciHash     = 0x9E37_79B9_7F4A_7C15
 	float64Bits       = 64
 	// The loop back edges between two yields of the processor, which keep CPU-bound agents from starving other
@@ -27,10 +29,10 @@ const (
 // Job is work that an agent runs, from its microtask queue or at a safepoint.
 type Job func(c *Agent)
 
+// numberEntry is a number with its string, which is empty in an entry without a number.
 type numberEntry struct {
 	bits uint64
 	s    value.String
-	set  bool
 }
 
 // Agent is the running state of one agent. Only the agent's goroutine touches it, apart from the safepoint queue.
@@ -69,7 +71,10 @@ type Agent struct {
 	// RejectionTracker is HostPromiseRejectionTracker, which the host installs, and nil tracks nothing.
 	RejectionTracker func(c *Agent, promise *Object, operation RejectionOperation)
 
-	numbers   [numberCacheSize]numberEntry
+	// The cache of NumberToString, made by the first number. It grows once as many entries were replaced as it has.
+	numbers         []numberEntry
+	numbersReplaced int
+
 	nullRoots map[*ObjectKind]*Shape // The root shapes of objects without a prototype.
 }
 
@@ -151,13 +156,35 @@ func (c *Agent) RunMicrotasks() *Throw {
 // NumberToString returns Number::toString(f) through the agent's cache of recent results.
 func (c *Agent) NumberToString(f float64) value.String {
 	bits := math.Float64bits(f)
-	e := &c.numbers[numberSlot(f, bits)]
-	if e.set && e.bits == bits {
-		return e.s
+	if len(c.numbers) > 0 {
+		if e := &c.numbers[numberSlot(f, bits, len(c.numbers))]; e.bits == bits && e.s.Len() > 0 {
+			return e.s
+		}
 	}
 	s := value.NumberToString(f)
-	*e = numberEntry{bits: bits, s: s, set: true}
+	c.rememberNumber(f, s)
 	return s
+}
+
+func (c *Agent) rememberNumber(num float64, s value.String) {
+	switch n := len(c.numbers); {
+	case n == 0:
+		c.numbers = make([]numberEntry, numberCacheFirst)
+	case c.numbersReplaced >= n && n < numberCacheSize:
+		old := c.numbers
+		c.numbers, c.numbersReplaced = make([]numberEntry, n*numberCacheGrowth), 0
+		for _, e := range old {
+			if e.s.Len() > 0 {
+				c.numbers[numberSlot(math.Float64frombits(e.bits), e.bits, len(c.numbers))] = e
+			}
+		}
+	}
+	bits := math.Float64bits(num)
+	e := &c.numbers[numberSlot(num, bits, len(c.numbers))]
+	if e.s.Len() > 0 {
+		c.numbersReplaced++
+	}
+	*e = numberEntry{bits: bits, s: s}
 }
 
 func (c *Agent) backEdgeSlow() {
@@ -187,10 +214,10 @@ func (c *Agent) runSafepoint() {
 }
 
 // numberSlot maps an int32 by its value, so that consecutive integers never collide, and other numbers by a hash of
-// their bits.
-func numberSlot(f float64, bits uint64) int {
+// their bits. The size is a power of two up to numberCacheSize.
+func numberSlot(f float64, bits uint64, size int) int {
 	if i := int32(f); float64(i) == f {
-		return int(i) & (numberCacheSize - 1)
+		return int(i) & (size - 1)
 	}
-	return int((bits * fibonacciHash) >> (float64Bits - numberCacheBits))
+	return int((bits*fibonacciHash)>>(float64Bits-numberCacheBits)) & (size - 1)
 }
