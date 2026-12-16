@@ -204,8 +204,8 @@ func builtinTag(obj *es.Object) string {
 		return "Number"
 	case wrapped && p.IsString():
 		return "String"
-	case obj.Kind() == dateKind:
-		return dateKind.Name
+	case obj.Kind() == dateKind, obj.Kind() == regExpKind:
+		return obj.Kind().Name
 	}
 	return "Object"
 }

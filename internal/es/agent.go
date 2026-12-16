@@ -63,6 +63,9 @@ type Agent struct {
 	// and creates it with the prototype that newTarget gives. It is nil in an agent that cannot evaluate
 	// source text.
 	CreateDynamicFunction func(c *Agent, params, body value.String, newTarget *Object) *Object
+	// RegExpCreate is RegExpCreate for the literal at a site, which keeps what the first evaluation compiled. It
+	// is nil in an agent without regular expressions.
+	RegExpCreate func(c *Agent, pattern, flags value.String, site *any) *Object
 	// RejectionTracker is HostPromiseRejectionTracker, which the host installs, and nil tracks nothing.
 	RejectionTracker func(c *Agent, promise *Object, operation RejectionOperation)
 

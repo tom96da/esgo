@@ -54,6 +54,8 @@ const (
 	ReferenceErrorPrototype
 	Reflect
 	RegExpConstructor
+	RegExpPrototype
+	RegExpStringIteratorPrototype
 	StringConstructor
 	StringIteratorPrototype
 	StringPrototype

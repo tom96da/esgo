@@ -73,6 +73,18 @@ var stringBuiltin = es.BuiltinClass{
 				{Name: "toString", Method: stringValue.valueOf},
 				{Name: "valueOf", Method: stringValue.valueOf},
 			},
+			Also: &es.Methods[stringCoercible]{
+				This: asStringCoercible,
+				What: "a value that converts to an object",
+				Properties: []es.Property[stringCoercible]{
+					{Name: "match", Length: 1, Method: stringCoercible.match},
+					{Name: "matchAll", Length: 1, Method: stringCoercible.matchAll},
+					{Name: "replace", Length: 2, Method: stringCoercible.replace},
+					{Name: "replaceAll", Length: 2, Method: stringCoercible.replaceAll},
+					{Name: "search", Length: 1, Method: stringCoercible.search},
+					{Name: "split", Length: 2, Method: stringCoercible.split},
+				},
+			},
 		},
 	},
 }

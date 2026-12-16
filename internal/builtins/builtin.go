@@ -12,6 +12,7 @@ var (
 	keyLength      = value.KeyFromGo("length")
 	keyName        = value.KeyFromGo("name")
 	keyMessage     = value.KeyFromGo("message")
+	keyConstructor = value.KeyFromGo("constructor")
 	keyIterator    = value.AtomKey(value.SymbolIterator.Symbol())
 	keyToStringTag = value.AtomKey(value.SymbolToStringTag.Symbol())
 )

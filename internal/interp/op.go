@@ -357,12 +357,12 @@ func compileAnnexBDefinable(_ *compiler, call *ir.OpCall) expr {
 
 func compileRegExpCreate(_ *compiler, call *ir.OpCall) expr {
 	pattern, flags := literal(litOf(call.Args[0])), literal(litOf(call.Args[1]))
+	var site any
 	return func(frm *frame) value.Value {
-		ctor := frm.c.Realm().Intrinsic(es.RegExpConstructor)
-		if ctor == nil {
-			frm.c.ThrowSyntaxError("regular expressions are not available")
+		if frm.c.RegExpCreate == nil {
+			frm.c.ThrowTypeError("regular expressions are not available in this agent")
 		}
-		return es.Construct(frm.c, ctor, []value.Value{pattern, flags}, nil)
+		return frm.c.RegExpCreate(frm.c, pattern.Str(), flags.Str(), &site).Value()
 	}
 }
 

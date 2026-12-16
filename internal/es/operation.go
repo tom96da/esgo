@@ -147,6 +147,27 @@ func OrdinaryHasInstance(c *Agent, ctor, val value.Value, name string) bool {
 	}
 }
 
+// SpeciesConstructor returns defaultConstructor when the constructor of o names no other.
+func SpeciesConstructor(c *Agent, o, defaultConstructor *Object) *Object {
+	ctorValue := o.Get(c, keyConstructor, o.Value())
+	if ctorValue.IsUndefined() {
+		return defaultConstructor
+	}
+	ctor := ObjectOf(ctorValue)
+	if ctor == nil {
+		c.ThrowTypeError(NotA("the constructor property", ctorValue, "an object"))
+	}
+	speciesValue := ctor.Get(c, keySpecies, ctorValue)
+	if speciesValue.IsNullish() {
+		return defaultConstructor
+	}
+	species := ObjectOf(speciesValue)
+	if species == nil || !species.IsConstructor() {
+		c.ThrowTypeError(NotA("the species of the constructor", speciesValue, "a constructor"))
+	}
+	return species
+}
+
 // EnumerableOwnProperties returns the enumerable own properties of obj that have string keys, in the order of
 // [[OwnPropertyKeys]], with their values when values is set.
 func EnumerableOwnProperties(c *Agent, obj *Object, values bool) ([]value.Key, []value.Value) {

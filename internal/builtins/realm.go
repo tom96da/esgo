@@ -8,6 +8,7 @@ import "github.com/tom96da/esgo/internal/es"
 // CreateIntrinsics adds the library's intrinsics to the realm r and gives the intrinsics that es made their
 // properties. Each object gets its properties on its first touch.
 func CreateIntrinsics(c *es.Agent, r *es.Realm) {
+	c.RegExpCreate = regExpLiteral
 	for _, builtin := range []interface {
 		Create(c *es.Agent, r *es.Realm)
 	}{
@@ -35,6 +36,8 @@ func CreateIntrinsics(c *es.Agent, r *es.Realm) {
 		&dateBuiltin,
 		&stringBuiltin,
 		&stringIteratorPrototypeBuiltin,
+		&regExpBuiltin,
+		&regExpStringIteratorPrototypeBuiltin,
 		&arrayPrototypeValuesBuiltin,
 		&arrayBuiltin,
 		&arrayIteratorPrototypeBuiltin,
