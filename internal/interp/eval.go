@@ -24,8 +24,8 @@ type evalCall struct {
 	referrer exec.Referrer // The script or module of the caller of a direct eval, and none for an indirect eval.
 }
 
-// NewEval returns %eval% of the realm r and records it as the realm's intrinsic. The host defines the global
-// property.
+// NewEval returns %eval% of the realm r and records it as the realm's intrinsic, from which the default global
+// bindings take the global property.
 func (in *Interp) NewEval(r *es.Realm) *es.Function {
 	name, _ := value.FromGo("eval")
 	f := es.NewNative(in.agent, r, name.Value(), 1, func(_ *es.Agent, _ value.Value, args []value.Value) value.Value {
@@ -140,11 +140,8 @@ func (in *Interp) performEval(x value.Value, call *evalCall) value.Value {
 	c := in.agent
 	r := c.Realm()
 	code, err := frontend.Eval("eval", x.Str().ToWTF8(), call.ctx, in.features)
-	if errors.Is(err, syntax.ErrNesting) {
-		c.ThrowRangeError(syntaxMessage(err))
-	}
 	if err != nil {
-		c.ThrowSyntaxError(syntaxMessage(err))
+		c.Throw(EarlyError(c, err).Value())
 	}
 	rec := in.prepare(code.File, code.Templates, code.Body, false)
 	rec.referrer = call.referrer
@@ -160,6 +157,15 @@ func (in *Interp) performEval(x value.Value, call *evalCall) value.Value {
 	return in.runTop(r, body, this, caps, func(frm *frame) {
 		frm.defs = evalDeclarationInstantiation(frm, code, call)
 	})
+}
+
+// EarlyError returns the error object of the current realm that an error of the frontend becomes, which is a
+// SyntaxError, or a RangeError for code that nests deeper than the parser allows.
+func EarlyError(c *es.Agent, err error) *es.Object {
+	if errors.Is(err, syntax.ErrNesting) {
+		return es.NewError(c, es.RangeError, syntaxMessage(err))
+	}
+	return es.NewError(c, es.SyntaxError, syntaxMessage(err))
 }
 
 // syntaxMessage returns the message of an early error without its position.
