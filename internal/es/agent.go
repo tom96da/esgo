@@ -124,10 +124,10 @@ func (c *Agent) RequestSafepoint(job Job) {
 // Interrupt terminates the agent at its next safepoint. Any goroutine may call it.
 func (c *Agent) Interrupt() { c.RequestSafepoint(func(c *Agent) { c.Terminate() }) }
 
-// Safepoint runs the work that other goroutines asked for, and is called at every function entry.
+// Safepoint runs the work that other goroutines asked for. What runs for long calls it from time to time.
 func (c *Agent) Safepoint() {
 	if c.safepointPending.Load() {
-		c.runSafepoint() // Avoids a call at every function entry when nothing waits.
+		c.runSafepoint() // Avoids a call when nothing waits.
 	}
 }
 

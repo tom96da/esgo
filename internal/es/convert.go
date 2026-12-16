@@ -62,8 +62,7 @@ func ToPrimitive(c *Agent, val value.Value, hint Hint) value.Value {
 		}
 		return ordinaryToPrimitive(c, obj, hint)
 	}
-	s, _ := value.FromGo(hint.name())
-	result := Call(c, exotic, val, s.Value())
+	result := Call(c, exotic, val, GoString(hint.name()).Value())
 	if result.IsObject() {
 		c.ThrowTypeError("cannot convert an object to a primitive value")
 	}
@@ -276,29 +275,4 @@ func RequireObjectCoercible(c *Agent, val value.Value, name string) value.Value 
 		c.ThrowTypeError(NotA(NameOr(name, ""), val, "an object"))
 	}
 	return val
-}
-
-// GetV reads the property k of val, which may be a primitive. The source names val name unless it is empty.
-func GetV(c *Agent, val value.Value, k value.Key, name string) value.Value {
-	if val.IsNullish() {
-		throwReadNullish(c, k, val, name)
-	}
-	return ToObject(c, val).Get(c, k, val)
-}
-
-func throwReadNullish(c *Agent, k value.Key, val value.Value, name string) {
-	c.ThrowTypeError("cannot read the property " + QuoteKey(k) + " of " + Described(name, val))
-}
-
-// GetMethod returns the method k of val, undefined when it is undefined or null, and throws TypeError if it is not
-// callable.
-func GetMethod(c *Agent, val value.Value, k value.Key) value.Value {
-	f := GetV(c, val, k, "")
-	if f.IsNullish() {
-		return value.Undefined()
-	}
-	if !IsCallable(f) {
-		ThrowNotCallable(c, "", f)
-	}
-	return f
 }

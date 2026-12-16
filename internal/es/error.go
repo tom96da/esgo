@@ -53,15 +53,13 @@ func NewError(c *Agent, t ErrorType, message string) *Object {
 	return NewErrorWithPrototype(c, c.realm.Intrinsic(t.prototype()), message)
 }
 
-// NewErrorWithPrototype returns an error object with the prototype proto, which the Error constructors use for a
-// subclass.
+// NewErrorWithPrototype is NewError with the prototype proto.
 func NewErrorWithPrototype(c *Agent, proto *Object, message string) *Object {
 	errObj := &ordinary{}
 	InitHeader(c, &errObj.Object, proto, errorKind)
 	errObj.slots = errObj.inline[:0:inlineSlots]
 	if message != "" {
-		s, _ := value.FromGo(message)
-		errObj.DefineOwnProperty(c, keyMessage, DataDescriptor(s.Value(), AttrWritable|AttrConfigurable))
+		errObj.DefineOwnProperty(c, keyMessage, DataDescriptor(GoString(message).Value(), AttrWritable|AttrConfigurable))
 	}
 	if c.CaptureStack != nil {
 		c.CaptureStack(c, &errObj.Object)

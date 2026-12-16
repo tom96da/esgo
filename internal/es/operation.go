@@ -11,6 +11,18 @@ import (
 
 // The operations on objects, in the order of their section (7.3).
 
+// GetV reads the property k of val, which may be a primitive. The source names val name unless it is empty.
+func GetV(c *Agent, val value.Value, k value.Key, name string) value.Value {
+	if val.IsNullish() {
+		throwReadNullish(c, k, val, name)
+	}
+	return ToObject(c, val).Get(c, k, val)
+}
+
+func throwReadNullish(c *Agent, k value.Key, val value.Value, name string) {
+	c.ThrowTypeError("cannot read the property " + QuoteKey(k) + " of " + Described(name, val))
+}
+
 // Set throws TypeError when [[Set]] fails and throw is set.
 func Set(c *Agent, o *Object, k value.Key, v value.Value, throw bool) {
 	if !o.Set(c, k, v, o.Value()) && throw {
@@ -48,6 +60,19 @@ func DeletePropertyOrThrow(c *Agent, o *Object, k value.Key) {
 	if !o.Delete(c, k) {
 		ThrowNotDeletable(c, k)
 	}
+}
+
+// GetMethod returns the method k of val, undefined when it is undefined or null, and throws TypeError if it is not
+// callable.
+func GetMethod(c *Agent, val value.Value, k value.Key) value.Value {
+	f := GetV(c, val, k, "")
+	if f.IsNullish() {
+		return value.Undefined()
+	}
+	if !IsCallable(f) {
+		ThrowNotCallable(c, "", f)
+	}
+	return f
 }
 
 // HasOwnProperty reports whether o has the own property k, which [[GetOwnProperty]] of o decides.
