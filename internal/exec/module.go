@@ -15,8 +15,7 @@ const (
 	AsyncEvaluationDone  = -1
 )
 
-// Status is the [[Status]] of a cyclic module record. A record starts unlinked, as the host loads the modules it
-// requests before making it, so StatusNew is never set.
+// Status is the [[Status]] of a cyclic module record.
 type Status uint8
 
 const (
@@ -41,7 +40,7 @@ type Module struct {
 	Status           Status
 	EvaluationError  *es.Throw
 	DFSAncestorIndex int
-	LoadedModules    []*Module // By the index of the request in Code.Requests, filled by the loader.
+	LoadedModules    []*Module // By the index of the request in Code.Requests, filled as the loads finish.
 	CycleRoot        *Module
 	// AsyncEvaluationOrder is AsyncEvaluationUnset, AsyncEvaluationDone or a count that orders the modules whose
 	// evaluation is asynchronous.
@@ -58,7 +57,7 @@ type Module struct {
 // Link.
 func NewModule(code *ir.Module, r *es.Realm) *Module {
 	mod := &Module{
-		Realm: r, Environment: map[string]*es.Cell{}, Status: StatusUnlinked, Code: code,
+		Realm: r, Environment: map[string]*es.Cell{}, Status: StatusNew, Code: code,
 		LoadedModules: make([]*Module, len(code.Requests)),
 	}
 	for _, binding := range code.Bindings {

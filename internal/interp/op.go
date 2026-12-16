@@ -315,20 +315,10 @@ func compileImportCall(cp *compiler, call *ir.OpCall) expr {
 			es.Call(c, capability.Reject, value.Undefined(), thrown.Value)
 			return capability.Promise.Value()
 		}
-		importCall(frm.fn.in, c, referrer, request, capability)
+		in := frm.fn.in
+		exec.HostLoadImportedModule(c, in.state, referrer, request, exec.ImportPayload(capability, in.state, in))
 		return capability.Promise.Value()
 	}
-}
-
-func importCall(in *Interp, c *es.Agent, referrer exec.Referrer, request ir.ModuleRequest,
-	capability *es.PromiseCapability,
-) {
-	if in.state.Hooks.ImportCall == nil {
-		es.Call(c, capability.Reject, value.Undefined(),
-			es.NewError(c, es.TypeError, "the host does not load modules").Value())
-		return
-	}
-	in.state.Hooks.ImportCall(c, referrer, request, capability)
 }
 
 func compileImportMeta(cp *compiler, _ *ir.OpCall) expr {

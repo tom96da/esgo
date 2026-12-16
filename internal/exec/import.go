@@ -53,3 +53,26 @@ func ImportAttributes(c *es.Agent, opts value.Value, supported []string) [][2]st
 	}
 	return list
 }
+
+// ContinueDynamicImport is ContinueDynamicImport, with the completion as the module or what was thrown.
+func ContinueDynamicImport(c *es.Agent, payload *Payload, module *Module, thrown *es.Throw) {
+	capability := payload.capability
+	if thrown != nil {
+		es.Call(c, capability.Reject, value.Undefined(), thrown.Value)
+		return
+	}
+	loadPromise := LoadRequestedModules(c, payload.state, module)
+	onRejected := func(c *es.Agent, reason value.Value) { es.Call(c, capability.Reject, value.Undefined(), reason) }
+	linkAndEvaluate := func(c *es.Agent, _ value.Value) {
+		if thrown := c.Catch(func() { Link(c, module, payload.tier) }); thrown != nil {
+			es.Call(c, capability.Reject, value.Undefined(), thrown.Value)
+			return
+		}
+		evaluatePromise := Evaluate(c, payload.state, module, payload.tier)
+		onFulfilled := func(c *es.Agent, _ value.Value) {
+			es.Call(c, capability.Resolve, value.Undefined(), GetModuleNamespace(c, module).Value())
+		}
+		es.PerformPromiseThenNative(c, evaluatePromise, onFulfilled, onRejected)
+	}
+	es.PerformPromiseThenNative(c, loadPromise, linkAndEvaluate, onRejected)
+}

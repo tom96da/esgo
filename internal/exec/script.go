@@ -85,8 +85,9 @@ type Referrer struct {
 
 // Hooks are the host-defined operations that running code calls.
 type Hooks struct {
-	// ImportCall is HostLoadImportedModule for import(), and nil makes import() reject.
-	ImportCall func(c *es.Agent, referrer Referrer, request ir.ModuleRequest, capability *es.PromiseCapability)
+	// LoadImportedModule is HostLoadImportedModule. The host finishes the load with payload, at once or later. Nil
+	// fails every load with a TypeError.
+	LoadImportedModule func(c *es.Agent, referrer Referrer, request ir.ModuleRequest, payload *Payload)
 	// ImportAttributes is HostGetSupportedImportAttributes, the keys of import attributes that the host supports.
 	ImportAttributes []string
 	// ImportMeta fills a new import.meta object of a module, as HostGetImportMetaProperties and
