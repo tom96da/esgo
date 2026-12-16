@@ -25,64 +25,74 @@ func CreateAsyncFromSyncIterator(c *Agent, rec *IteratorRecord) *IteratorRecord 
 	return &IteratorRecord{Iterator: &it.Object, NextMethod: it.Get(c, keyNext, it.Value())}
 }
 
-// newAsyncFromSyncIteratorPrototype makes %AsyncFromSyncIteratorPrototype% with its methods.
-func newAsyncFromSyncIteratorPrototype(c *Agent, r *Realm) *Object {
-	proto := NewObject(c, r.Intrinsic(AsyncIteratorPrototype))
-	for _, method := range []struct {
-		key  value.Key
-		step func(c *Agent, it *asyncFromSyncIterator, capability *PromiseCapability, args []value.Value)
-	}{{keyNext, asyncFromSyncNext}, {keyReturn, asyncFromSyncReturn}, {keyThrow, asyncFromSyncThrow}} {
-		step := method.step
-		f := NewNative(c, r, method.key.Value(), 1, func(c *Agent, this value.Value, args []value.Value) value.Value {
-			it := As[asyncFromSyncIterator](ObjectOf(this))
-			capability := NewPromiseCapabilityIntrinsic(c)
-			if thrown := c.Catch(func() { step(c, it, capability, args) }); thrown != nil {
-				Call(c, capability.Reject, value.Undefined(), thrown.Value)
-			}
-			return capability.Promise.Value()
-		})
-		proto.DefineOwnProperty(c, method.key, DataDescriptor(f.Value(), AttrWritable|AttrConfigurable))
-	}
-	return proto
+//nolint:gochecknoglobals // a definition, which every realm makes its object of
+var asyncFromSyncIteratorPrototypeBuiltin = BuiltinObject[*asyncFromSyncIterator]{
+	Name:      "%AsyncFromSyncIteratorPrototype%",
+	Intrinsic: AsyncFromSyncIteratorPrototype,
+	Proto:     AsyncIteratorPrototype,
+	This:      asAsyncFromSyncIterator,
+	What:      "an Async-from-Sync Iterator",
+	Properties: []Property[*asyncFromSyncIterator]{
+		{Name: "next", Length: 1, Method: (*asyncFromSyncIterator).next},
+		{Name: "return", Length: 1, Method: (*asyncFromSyncIterator).returnValue},
+		{Name: "throw", Length: 1, Method: (*asyncFromSyncIterator).throw},
+	},
 }
 
-// asyncFromSyncNext is the next method of %AsyncFromSyncIteratorPrototype%.
-func asyncFromSyncNext(c *Agent, it *asyncFromSyncIterator, capability *PromiseCapability, args []value.Value) {
-	var result *Object
-	if len(args) > 0 {
-		result = IteratorNext(c, it.sync, &args[0])
-	} else {
-		result = IteratorNext(c, it.sync, nil)
-	}
-	asyncFromSyncContinuation(c, result, capability, it.sync, true)
+// asAsyncFromSyncIterator returns the Async-from-Sync Iterator in v, and false when v is none.
+func asAsyncFromSyncIterator(_ *Agent, v value.Value) (*asyncFromSyncIterator, bool) {
+	return OfKind[asyncFromSyncIterator](v, asyncFromSyncKind)
 }
 
-// asyncFromSyncReturn is the return method of %AsyncFromSyncIteratorPrototype%.
-func asyncFromSyncReturn(c *Agent, iter *asyncFromSyncIterator, capability *PromiseCapability, args []value.Value) {
-	iterator := iter.sync.Iterator.Value()
-	ret := GetMethod(c, iterator, keyReturn)
-	if ret.IsUndefined() {
-		Call(c, capability.Resolve, value.Undefined(), CreateIteratorResultObject(c, Argument(args, 0), true).Value())
-		return
+// settle returns the promise of a method whose steps are step, and rejects it with what they throw.
+func settle(c *Agent, step func(capability *PromiseCapability)) value.Value {
+	capability := NewPromiseCapabilityIntrinsic(c)
+	if thrown := c.Catch(func() { step(capability) }); thrown != nil {
+		Call(c, capability.Reject, value.Undefined(), thrown.Value)
 	}
-	result := callWithOptional(c, ret, iterator, args)
-	CheckReturnResult(c, result)
-	asyncFromSyncContinuation(c, ObjectOf(result), capability, iter.sync, false)
+	return capability.Promise.Value()
 }
 
-// asyncFromSyncThrow is the throw method of %AsyncFromSyncIteratorPrototype%.
-func asyncFromSyncThrow(c *Agent, iter *asyncFromSyncIterator, capability *PromiseCapability, args []value.Value) {
-	iterator := iter.sync.Iterator.Value()
-	throw := GetMethod(c, iterator, keyThrow)
-	if throw.IsUndefined() {
-		IteratorClose(c, iter.sync)
-		ThrowNoThrowMethod(c)
-	}
-	result := callWithOptional(c, throw, iterator, args)
-	if !result.IsObject() {
-		c.ThrowTypeError(NotA("the result of the throw method of an iterator", result, "an object"))
-	}
-	asyncFromSyncContinuation(c, ObjectOf(result), capability, iter.sync, true)
+func (iter *asyncFromSyncIterator) next(c *Agent, args []value.Value) value.Value {
+	return settle(c, func(capability *PromiseCapability) {
+		var sent *value.Value
+		if len(args) > 0 {
+			sent = &args[0]
+		}
+		asyncFromSyncContinuation(c, IteratorNext(c, iter.sync, sent), capability, iter.sync, true)
+	})
+}
+
+// returnValue is the return method.
+func (iter *asyncFromSyncIterator) returnValue(c *Agent, args []value.Value) value.Value {
+	return settle(c, func(capability *PromiseCapability) {
+		iterator := iter.sync.Iterator.Value()
+		ret := GetMethod(c, iterator, keyReturn)
+		if ret.IsUndefined() {
+			result := CreateIteratorResultObject(c, Argument(args, 0), true)
+			Call(c, capability.Resolve, value.Undefined(), result.Value())
+			return
+		}
+		result := callWithOptional(c, ret, iterator, args)
+		CheckReturnResult(c, result)
+		asyncFromSyncContinuation(c, ObjectOf(result), capability, iter.sync, false)
+	})
+}
+
+func (iter *asyncFromSyncIterator) throw(c *Agent, args []value.Value) value.Value {
+	return settle(c, func(capability *PromiseCapability) {
+		iterator := iter.sync.Iterator.Value()
+		throw := GetMethod(c, iterator, keyThrow)
+		if throw.IsUndefined() {
+			IteratorClose(c, iter.sync)
+			ThrowNoThrowMethod(c)
+		}
+		result := callWithOptional(c, throw, iterator, args)
+		if !result.IsObject() {
+			c.ThrowTypeError(NotA("the result of the throw method of an iterator", result, "an object"))
+		}
+		asyncFromSyncContinuation(c, ObjectOf(result), capability, iter.sync, true)
+	})
 }
 
 // callWithOptional passes the first argument only when it is present.

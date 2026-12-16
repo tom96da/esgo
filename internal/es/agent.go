@@ -56,6 +56,9 @@ type Agent struct {
 	Stack Stack
 	// CaptureStack records the call stack on a new error object, and nil records none.
 	CaptureStack func(c *Agent, e *Object)
+	// PerformEval is PerformEval for an indirect eval of x. It is nil in an agent that cannot evaluate source
+	// text.
+	PerformEval func(c *Agent, x value.Value) value.Value
 	// RejectionTracker is HostPromiseRejectionTracker, which the host installs, and nil tracks nothing.
 	RejectionTracker func(c *Agent, promise *Object, operation RejectionOperation)
 

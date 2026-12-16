@@ -107,21 +107,20 @@ func NewRealm(c *Agent) *Realm {
 	r.setPrototype(BigIntPrototype, NewObject(c, &objectProto.Object))
 	newIterationPrototypes(c, r)
 
-	r.intrinsics[ThrowTypeError] = newThrowTypeError(c, r)
+	throwTypeErrorBuiltin.Create(c, r)
 	r.global = NewObject(c, &objectProto.Object)
 	return r
 }
 
-// newThrowTypeError returns %ThrowTypeError%, whose length and name are fixed and which is not extensible.
-func newThrowTypeError(c *Agent, r *Realm) *Object {
-	f := &NewNative(c, r, value.Empty().Value(), 0, throwTypeError).Object
-	f.DefineOwnProperty(c, keyLength, PropertyDescriptor{Has: HasWritable | HasEnumerable | HasConfigurable})
-	f.DefineOwnProperty(c, keyName, PropertyDescriptor{Has: HasWritable | HasEnumerable | HasConfigurable})
-	f.PreventExtensions(c)
-	return f
+// throwTypeErrorFunction is the receiver of %ThrowTypeError%, which has no state.
+type throwTypeErrorFunction struct{}
+
+//nolint:gochecknoglobals // a definition, which every realm makes its function of
+var throwTypeErrorBuiltin = BuiltinFunction[throwTypeErrorFunction]{
+	Intrinsic: ThrowTypeError, Method: throwTypeErrorFunction.call, Fixed: true,
 }
 
-func throwTypeError(c *Agent, _ value.Value, _ []value.Value) value.Value {
+func (throwTypeErrorFunction) call(c *Agent, _ []value.Value) value.Value {
 	c.ThrowTypeError(`"caller", "callee" and "arguments" cannot be accessed` +
 		" on strict functions and their arguments objects")
 	return value.Undefined()
@@ -143,7 +142,7 @@ func newIterationPrototypes(c *Agent, r *Realm) {
 	r.setPrototype(GeneratorFunctionPrototype, NewObject(c, functionProto))
 	r.setPrototype(AsyncGeneratorFunctionPrototype, NewObject(c, functionProto))
 	r.setPrototype(AsyncFunctionPrototype, NewObject(c, functionProto))
-	r.setPrototype(AsyncFromSyncIteratorPrototype, newAsyncFromSyncIteratorPrototype(c, r))
+	asyncFromSyncIteratorPrototypeBuiltin.Create(c, r)
 }
 
 func (r *Realm) setPrototype(i Intrinsic, o *Object) {

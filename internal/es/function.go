@@ -160,11 +160,7 @@ func SetFunctionLength(c *Agent, f *Object, length float64) {
 // value stack, so a native that keeps them copies them.
 type Native func(c *Agent, this value.Value, args []value.Value) value.Value
 
-// NativeConstructor is the Go code of a builtin constructor, which newTarget is nil for when it is called. Its args
-// stay valid only during the call, as they may lie on the value stack, so a constructor that keeps them copies them.
-type NativeConstructor func(c *Agent, this value.Value, args []value.Value, newTarget *Object) value.Value
-
-// NewNative returns a builtin function of the realm r with its length and name properties.
+// NewNative returns a built-in function of the realm r with its length and name properties.
 func NewNative(c *Agent, r *Realm, name value.Value, length int, native Native) *Function {
 	code := &Code{CallN: func(c *Agent, f *Function, this value.Value, args []value.Value) value.Value {
 		saved := c.Enter(f.Realm, 1)
@@ -173,29 +169,6 @@ func NewNative(c *Agent, r *Realm, name value.Value, length int, native Native) 
 		c.Leave(saved, 1) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
 		return v
 	}}
-	f := NewFunction(c, r.Intrinsic(FunctionPrototype), code, r)
-	defineLengthAndName(c, &f.Object, name, length)
-	return f
-}
-
-// NewNativeConstructor returns a builtin constructor of the realm r with its length and name properties.
-func NewNativeConstructor(c *Agent, r *Realm, name value.Value, length int, native NativeConstructor) *Function {
-	code := &Code{
-		CallN: func(c *Agent, f *Function, this value.Value, args []value.Value) value.Value {
-			saved := c.Enter(f.Realm, 1)
-			c.Safepoint() // Lets a loop that calls only builtins be interrupted.
-			v := native(c, this, args, nil)
-			c.Leave(saved, 1) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
-			return v
-		},
-		Construct: func(c *Agent, f *Function, args []value.Value, newTarget *Object) value.Value {
-			saved := c.Enter(f.Realm, 1)
-			c.Safepoint() // Lets a loop that calls only builtins be interrupted.
-			v := native(c, value.Undefined(), args, newTarget)
-			c.Leave(saved, 1) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
-			return v
-		},
-	}
 	f := NewFunction(c, r.Intrinsic(FunctionPrototype), code, r)
 	defineLengthAndName(c, &f.Object, name, length)
 	return f

@@ -24,20 +24,6 @@ type evalCall struct {
 	referrer exec.Referrer // The script or module of the caller of a direct eval, and none for an indirect eval.
 }
 
-// NewEval returns %eval% of the realm r and records it as the realm's intrinsic, from which the default global
-// bindings take the global property.
-func (in *Interp) NewEval(r *es.Realm) *es.Function {
-	name, _ := value.FromGo("eval")
-	f := es.NewNative(in.agent, r, name.Value(), 1, func(_ *es.Agent, _ value.Value, args []value.Value) value.Value {
-		if len(args) == 0 {
-			return value.Undefined()
-		}
-		return in.performEval(args[0], &evalCall{ctx: lower.IndirectEvalContext()})
-	})
-	r.SetIntrinsic(es.Eval, &f.Object)
-	return f
-}
-
 // directEvalSite is a compiled DirectEval.
 type directEvalSite struct {
 	ctx         *lower.EvalContext

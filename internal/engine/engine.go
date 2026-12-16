@@ -6,6 +6,7 @@
 package engine
 
 import (
+	"github.com/tom96da/esgo/internal/builtins"
 	"github.com/tom96da/esgo/internal/es"
 	"github.com/tom96da/esgo/internal/exec"
 	"github.com/tom96da/esgo/internal/feature"
@@ -28,11 +29,12 @@ func New(c *es.Agent, state *exec.State, features feature.Set) *Engine {
 	return &Engine{agent: c, state: state, tier: interp.New(c, state, features), features: features}
 }
 
-// InitializeHostDefinedRealm makes a realm with its intrinsics and %eval%. It leaves the current realm as it is, so
-// that a host can make a realm without entering it.
+// InitializeHostDefinedRealm does the steps of InitializeHostDefinedRealm that come before the host's own global
+// properties. It leaves the current realm as it is, so that a host can make a realm without entering it.
 func (e *Engine) InitializeHostDefinedRealm() *es.Realm {
 	r := es.NewRealm(e.agent)
-	e.tier.NewEval(r)
+	builtins.CreateIntrinsics(e.agent, r)
+	builtins.SetDefaultGlobalBindings(r)
 	return r
 }
 

@@ -9,6 +9,8 @@ import (
 	"github.com/tom96da/esgo/internal/exec"
 	"github.com/tom96da/esgo/internal/feature"
 	"github.com/tom96da/esgo/internal/ir"
+	"github.com/tom96da/esgo/internal/lower"
+	"github.com/tom96da/esgo/internal/value"
 )
 
 // Interp is the interpreter of one agent. Only the agent's goroutine uses it.
@@ -21,10 +23,14 @@ type Interp struct {
 	frames []*frame               // The frames of calls by their depth, reused from call to call.
 }
 
-// New returns the interpreter of the agent c, whose code slots in state it fills. Eval code is parsed with the
-// proposals of features.
+// New returns the interpreter of the agent c, whose hooks and code slots in state it fills. Eval code is parsed with
+// the proposals of features.
 func New(c *es.Agent, state *exec.State, features feature.Set) *Interp {
-	return &Interp{agent: c, state: state, features: features, units: map[*ir.Function]*unit{}}
+	in := &Interp{agent: c, state: state, features: features, units: map[*ir.Function]*unit{}}
+	c.PerformEval = func(_ *es.Agent, x value.Value) value.Value {
+		return in.performEval(x, &evalCall{ctx: lower.IndirectEvalContext()})
+	}
+	return in
 }
 
 // frameAt returns the frame of a call at depth d.
