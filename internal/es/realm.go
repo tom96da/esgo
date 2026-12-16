@@ -9,7 +9,8 @@ import "github.com/tom96da/esgo/internal/value"
 type Intrinsic int
 
 const (
-	AggregateErrorPrototype Intrinsic = iota
+	NoIntrinsic Intrinsic = iota
+	AggregateErrorPrototype
 	ArrayPrototype
 	ArrayPrototypeValues
 	AsyncFromSyncIteratorPrototype
@@ -43,12 +44,29 @@ const (
 	intrinsicCount
 )
 
+// NullProto stands for the [[Prototype]] null in a definition.
+const NullProto Intrinsic = -1
+
 // Realm is a realm with its intrinsics and its global object. It also stands in for the Global Environment Record of
 // the realm, whose methods it has.
 type Realm struct {
 	intrinsics [intrinsicCount]*Object
 	global     *Object
 	lexical    map[*value.Atom]*GlobalLexical // The declarative record of the global environment.
+	// The shape of the built-in functions, with their length and name.
+	builtinShape *Shape
+	hostDefined  any
+}
+
+// HostDefined is the [[HostDefined]] field of the realms of a host, which keeps a T with each.
+type HostDefined[T any] struct{}
+
+func (HostDefined[T]) Set(r *Realm, data *T) { r.hostDefined = data }
+
+// Of returns what the host keeps with r, and nil when it keeps nothing.
+func (HostDefined[T]) Of(r *Realm) *T {
+	data, _ := r.hostDefined.(*T)
+	return data
 }
 
 //nolint:gochecknoglobals // a kind is a fixed table that every agent shares

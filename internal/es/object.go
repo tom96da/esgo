@@ -93,6 +93,15 @@ func (o *Object) Kind() *ObjectKind { return o.shape.kind }
 // created as a T.
 func As[T any](o *Object) *T { return (*T)(unsafe.Pointer(o)) }
 
+// OfKind returns v as the struct of its kind, and false when it is no object of kind.
+func OfKind[T any](v value.Value, kind *ObjectKind) (*T, bool) {
+	obj := ObjectOf(v)
+	if obj == nil || obj.shape.kind != kind {
+		return nil, false
+	}
+	return As[T](obj), true
+}
+
 // SetLazy makes init install the own properties of o on the first operation that observes them.
 func (o *Object) SetLazy(init func(c *Agent, o *Object)) {
 	o.extension().lazy = init

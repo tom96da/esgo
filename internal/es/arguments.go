@@ -50,8 +50,7 @@ func newArguments(c *Agent, list []value.Value, kind *ObjectKind) *arguments {
 	if values != nil {
 		iterator = values.Value()
 	}
-	iteratorKey := value.AtomKey(value.SymbolIterator.Symbol())
-	args.store(iteratorKey, DataDescriptor(iterator, AttrWritable|AttrConfigurable), false)
+	args.store(keyIterator, DataDescriptor(iterator, AttrWritable|AttrConfigurable), false)
 	return args
 }
 

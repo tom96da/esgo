@@ -4,6 +4,7 @@
 package value
 
 import (
+	"slices"
 	"sync/atomic"
 	"unsafe"
 )
@@ -87,8 +88,15 @@ func concatCopy(a, b String, capUnits int) String {
 	return s
 }
 
-// ConcatN allocates once, and reports false if the result would be longer than MaxLength.
+// ConcatN reports false if the result would be longer than MaxLength. It allocates once for short parts.
 func ConcatN(parts ...String) (String, bool) {
+	if slices.ContainsFunc(parts, func(p String) bool { return p.Len() >= ropeMin }) {
+		var builder Builder // Avoids a copy of a long part, which a chain of calls would repeat.
+		for _, p := range parts {
+			builder.AddString(p, 0, p.Len())
+		}
+		return builder.Build()
+	}
 	return joinParts(parts, emptyString)
 }
 

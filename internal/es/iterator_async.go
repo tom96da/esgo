@@ -62,7 +62,7 @@ func asyncFromSyncReturn(c *Agent, iter *asyncFromSyncIterator, capability *Prom
 	iterator := iter.sync.Iterator.Value()
 	ret := GetMethod(c, iterator, keyReturn)
 	if ret.IsUndefined() {
-		Call(c, capability.Resolve, value.Undefined(), CreateIteratorResultObject(c, argument(args, 0), true).Value())
+		Call(c, capability.Resolve, value.Undefined(), CreateIteratorResultObject(c, Argument(args, 0), true).Value())
 		return
 	}
 	result := callWithOptional(c, ret, iterator, args)

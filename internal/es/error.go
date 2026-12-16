@@ -71,3 +71,42 @@ func NewErrorWithPrototype(c *Agent, proto *Object, message string) *Object {
 
 // IsError reports whether o has the [[ErrorData]] internal slot.
 func IsError(o *Object) bool { return o.shape.kind == errorKind }
+
+// ConstructorName returns the name of the constructor of v, which is the own string name property of the first
+// constructor property on the prototype chain of v. It reads only objects whose prototype and own properties are
+// ordinary, so that no JavaScript runs, and reports false when it finds no name that way.
+func ConstructorName(c *Agent, v value.Value) (string, bool) {
+	for obj := ObjectOf(v); obj != nil; obj = obj.shape.proto {
+		if obj.shape.kind.GetOwnProperty != nil {
+			return "", false
+		}
+		if d, ok := obj.OrdinaryGetOwnProperty(c, keyConstructor); ok {
+			ctor := ObjectOf(d.Value)
+			if !d.IsData() || ctor == nil || ctor.shape.kind.GetOwnProperty != nil {
+				return "", false
+			}
+			name, ok := ctor.OrdinaryGetOwnProperty(c, keyName)
+			if !ok || !name.IsData() || !name.Value.IsString() {
+				return "", false
+			}
+			return name.Value.Str().ToGo(), true
+		}
+		if obj.shape.kind.GetPrototypeOf != nil {
+			return "", false
+		}
+	}
+	return "", false
+}
+
+// OwnMessage returns the string of the own message property of v, and "" when v has none. It reads only an object
+// whose own properties are ordinary, so that no JavaScript runs.
+func OwnMessage(c *Agent, v value.Value) string {
+	o := ObjectOf(v)
+	if o == nil || o.shape.kind.GetOwnProperty != nil {
+		return ""
+	}
+	if d, ok := o.OrdinaryGetOwnProperty(c, keyMessage); ok && d.Value.IsString() {
+		return d.Value.Str().ToGo()
+	}
+	return ""
+}

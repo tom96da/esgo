@@ -41,7 +41,7 @@ func Add(c *Agent, l, r value.Value) value.Value {
 		// of appends quadratic.
 		s, ok := value.Concat(ToString(c, left), ToString(c, right))
 		if !ok {
-			c.ThrowRangeError("invalid string length")
+			ThrowInvalidStringLength(c)
 		}
 		return s.Value()
 	}
@@ -212,14 +212,14 @@ func bigIntShift(c *Agent, op NumericOp, x, y *big.Int) value.Value {
 
 //nolint:gochecknoglobals // the results of typeof, made once for the process
 var (
-	typeofUndefined = goString("undefined").Value()
-	typeofObject    = goString("object").Value()
-	typeofBoolean   = goString("boolean").Value()
-	typeofNumber    = goString("number").Value()
-	typeofString    = goString("string").Value()
-	typeofSymbol    = goString("symbol").Value()
-	typeofBigInt    = goString("bigint").Value()
-	typeofFunction  = goString("function").Value()
+	typeofUndefined = GoString("undefined").Value()
+	typeofObject    = GoString("object").Value()
+	typeofBoolean   = GoString("boolean").Value()
+	typeofNumber    = GoString("number").Value()
+	typeofString    = GoString("string").Value()
+	typeofSymbol    = GoString("symbol").Value()
+	typeofBigInt    = GoString("bigint").Value()
+	typeofFunction  = GoString("function").Value()
 )
 
 // Typeof is the typeof operator applied to a value.

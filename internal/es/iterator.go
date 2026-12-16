@@ -53,7 +53,7 @@ func GetIterator(c *Agent, obj value.Value, kind IteratorKind, name string) *Ite
 			return GetIteratorFromMethod(c, obj, method)
 		}
 	}
-	method := GetMethod(c, obj, value.AtomKey(value.SymbolIterator.Symbol()))
+	method := GetMethod(c, obj, keyIterator)
 	switch {
 	case method.IsUndefined():
 		throwNotIterable(c, obj, kind, name)

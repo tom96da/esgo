@@ -35,7 +35,7 @@ func InternalOf(v value.Value) *Internal { return (*Internal)(v.Pointer()) }
 
 // Code is the code slot of a source function in one agent, which all its closures share. Replacing code stores new
 // entries here. An arity entry is nil when the code has none, and then callers take CallN. Every entry that runs
-// JavaScript or a builtin counts the call depth and switches the realm on the callee side. The args of CallN and
+// JavaScript or a built-in counts the call depth and switches the realm on the callee side. The args of CallN and
 // Construct may lie on the value stack and stay valid only during the call, so an entry that keeps them copies them.
 type Code struct {
 	Call0     func(c *Agent, f *Function, this value.Value) value.Value
@@ -114,14 +114,19 @@ func MakeConstructor(c *Agent, function *Object, writable bool, proto *Object) {
 	function.DefineOwnProperty(c, keyPrototype, DataDescriptor(proto.Value(), attrs))
 }
 
-// SetFunctionName defines the name property of f from a property key value, a symbol becoming its description in
-// brackets, with prefix and a space before it when prefix is not empty.
+// SetFunctionName defines the name property of function from a property key value and a prefix.
 func SetFunctionName(c *Agent, function *Object, name value.Value, prefix string) {
+	function.DefineOwnProperty(c, keyName, DataDescriptor(functionName(c, name, prefix).Value(), AttrConfigurable))
+}
+
+// functionName returns the name of a function from a property key value, a symbol becoming its description in
+// brackets, with prefix and a space before it when prefix is not empty.
+func functionName(c *Agent, name value.Value, prefix string) value.String {
 	s := value.Empty()
 	switch {
 	case name.IsSymbol():
 		if desc := name.Symbol().Description(); !desc.IsUndefined() {
-			s = concat(c, goString("["), desc.Str(), goString("]"))
+			s = concat(c, GoString("["), desc.Str(), GoString("]"))
 		}
 	case name.IsString():
 		s = name.Str()
@@ -129,26 +134,29 @@ func SetFunctionName(c *Agent, function *Object, name value.Value, prefix string
 		s = ToString(c, name)
 	}
 	if prefix != "" {
-		s = concat(c, goString(prefix+" "), s)
+		s = concat(c, GoString(prefix+" "), s)
 	}
-	function.DefineOwnProperty(c, keyName, DataDescriptor(s.Value(), AttrConfigurable))
+	return s
 }
 
 // concat joins strings and throws RangeError past the maximum length.
 func concat(c *Agent, parts ...value.String) value.String {
 	s, ok := value.ConcatN(parts...)
 	if !ok {
-		c.ThrowRangeError("invalid string length")
+		ThrowInvalidStringLength(c)
 	}
 	return s
 }
+
+// ThrowInvalidStringLength throws RangeError for a string past the maximum length.
+func ThrowInvalidStringLength(c *Agent) { c.ThrowRangeError("invalid string length") }
 
 // SetFunctionLength defines the length property of f, which is only configurable.
 func SetFunctionLength(c *Agent, f *Object, length float64) {
 	f.DefineOwnProperty(c, keyLength, DataDescriptor(value.Number(length), AttrConfigurable))
 }
 
-// Native is the Go code of a builtin function. Its args stay valid only during the call, as they may lie on the
+// Native is the Go code of a built-in function. Its args stay valid only during the call, as they may lie on the
 // value stack, so a native that keeps them copies them.
 type Native func(c *Agent, this value.Value, args []value.Value) value.Value
 
@@ -160,7 +168,7 @@ type NativeConstructor func(c *Agent, this value.Value, args []value.Value, newT
 func NewNative(c *Agent, r *Realm, name value.Value, length int, native Native) *Function {
 	code := &Code{CallN: func(c *Agent, f *Function, this value.Value, args []value.Value) value.Value {
 		saved := c.Enter(f.Realm, 1)
-		c.Safepoint() // Lets a loop that calls only builtins be interrupted.
+		c.Safepoint() // Lets a loop that calls only built-ins be interrupted.
 		v := native(c, this, args)
 		c.Leave(saved, 1) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
 		return v
@@ -205,6 +213,19 @@ func GetFunctionRealm(c *Agent, o *Object) *Realm {
 		return f.Realm
 	}
 	return c.realm
+}
+
+// Argument returns the argument at i, and undefined when the call passed fewer.
+func Argument(args []value.Value, i int) value.Value {
+	if i < len(args) {
+		return args[i]
+	}
+	return value.Undefined()
+}
+
+func IsCallable(v value.Value) bool {
+	o := ObjectOf(v)
+	return o != nil && o.IsCallable()
 }
 
 // Call calls f, and throws TypeError if f is not callable.

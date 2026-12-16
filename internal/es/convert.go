@@ -32,6 +32,7 @@ var (
 	keyThen        = value.KeyFromGo("then")
 	keyConstructor = value.KeyFromGo("constructor")
 	keyPrototype   = value.KeyFromGo("prototype")
+	keyIterator    = value.AtomKey(value.SymbolIterator.Symbol())
 )
 
 func (h Hint) name() string {
@@ -73,7 +74,7 @@ func ordinaryToPrimitive(c *Agent, o *Object, hint Hint) value.Value {
 	}
 	for _, k := range order {
 		method := o.Get(c, k, o.Value())
-		if ObjectOf(method) != nil && ObjectOf(method).IsCallable() {
+		if IsCallable(method) {
 			if result := Call(c, method, o.Value()); !result.IsObject() {
 				return result
 			}
@@ -152,18 +153,18 @@ func ToString(c *Agent, val value.Value) value.String {
 	case value.KindSymbol:
 		c.ThrowTypeError("cannot convert a Symbol value to a string")
 	case value.KindUndefined:
-		return goString("undefined")
+		return GoString("undefined")
 	case value.KindNull:
-		return goString("null")
+		return GoString("null")
 	case value.KindBoolean:
 		if val.IsTrue() {
-			return goString("true")
+			return GoString("true")
 		}
-		return goString("false")
+		return GoString("false")
 	case value.KindNumber:
 		return c.NumberToString(val.Float())
 	case value.KindBigInt:
-		return goString(bigint.Text(val.BigInt(), decimalRadix, c.Safepoint))
+		return GoString(bigint.Text(val.BigInt(), decimalRadix, c.Safepoint))
 	case value.KindObject:
 		return ToString(c, ToPrimitive(c, val, HintString))
 	case value.KindHole, value.KindUninitialized, value.KindInternal:
@@ -171,8 +172,8 @@ func ToString(c *Agent, val value.Value) value.String {
 	return value.Empty()
 }
 
-// goString returns the string of a short Go text of the engine.
-func goString(g string) value.String {
+// GoString returns the string of a short Go text of the engine.
+func GoString(g string) value.String {
 	s, _ := value.FromGo(g)
 	return s
 }
@@ -246,7 +247,7 @@ func GetMethod(c *Agent, val value.Value, k value.Key) value.Value {
 	if f.IsNullish() {
 		return value.Undefined()
 	}
-	if obj := ObjectOf(f); obj == nil || !obj.IsCallable() {
+	if !IsCallable(f) {
 		ThrowNotCallable(c, "", f)
 	}
 	return f

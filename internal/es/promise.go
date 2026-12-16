@@ -46,7 +46,7 @@ func resolvingSteps(pending **Object, step func(c *Agent, promise *Object, v val
 	return func(c *Agent, _ value.Value, args []value.Value) value.Value {
 		if promise := *pending; promise != nil {
 			*pending = nil
-			step(c, promise, argument(args, 0))
+			step(c, promise, Argument(args, 0))
 		}
 		return value.Undefined()
 	}
@@ -68,7 +68,7 @@ func resolvePromise(c *Agent, promise *Object, resolution value.Value) {
 		RejectPromise(c, promise, thrown.Value)
 		return
 	}
-	if o := ObjectOf(then); o == nil || !o.IsCallable() {
+	if !IsCallable(then) {
 		FulfillPromise(c, promise, resolution)
 		return
 	}
@@ -95,7 +95,7 @@ func NewPromiseCapability(c *Agent, ctor value.Value) *PromiseCapability {
 	resolve, reject := value.Undefined(), value.Undefined()
 	executor := NewNative(c, c.realm, value.Empty().Value(), executorLength, executorSteps(&resolve, &reject))
 	promise := Construct(c, ctorObject, []value.Value{executor.Value()}, nil)
-	if !isCallable(resolve) || !isCallable(reject) {
+	if !IsCallable(resolve) || !IsCallable(reject) {
 		c.ThrowTypeError("the promise executor did not receive functions")
 	}
 	return &PromiseCapability{Promise: ObjectOf(promise), Resolve: resolve, Reject: reject}
@@ -107,7 +107,7 @@ func executorSteps(resolve, reject *value.Value) Native {
 		if !resolve.IsUndefined() || !reject.IsUndefined() {
 			c.ThrowTypeError("the promise executor was called twice")
 		}
-		*resolve, *reject = argument(args, 0), argument(args, 1)
+		*resolve, *reject = Argument(args, 0), Argument(args, 1)
 		return value.Undefined()
 	}
 }
@@ -247,10 +247,10 @@ func PromiseResolveIntrinsic(c *Agent, resolution value.Value) *Object {
 func PerformPromiseThen(c *Agent, promise *Object, onFulfilled, onRejected value.Value,
 	resultCapability *PromiseCapability,
 ) value.Value {
-	if !isCallable(onFulfilled) {
+	if !IsCallable(onFulfilled) {
 		onFulfilled = value.Undefined()
 	}
-	if !isCallable(onRejected) {
+	if !IsCallable(onRejected) {
 		onRejected = value.Undefined()
 	}
 	addReactions(c, promise,
@@ -326,17 +326,4 @@ func promiseOf(o *Object) *promise { return As[promise](o) }
 func PromiseStateOf(o *Object) (PromiseState, value.Value) {
 	p := promiseOf(o)
 	return p.state, p.result
-}
-
-func isCallable(v value.Value) bool {
-	o := ObjectOf(v)
-	return o != nil && o.IsCallable()
-}
-
-// argument returns the argument at i, and undefined when there is none.
-func argument(args []value.Value, i int) value.Value {
-	if i < len(args) {
-		return args[i]
-	}
-	return value.Undefined()
 }
