@@ -1,0 +1,290 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/tom96da/esgo/internal/feature"
+	"github.com/tom96da/esgo/internal/test262"
+)
+
+var (
+	errMissingValue = errors.New("missing value")
+	errNoEffect     = errors.New("no effect")
+	errNotCount     = errors.New("not a whole number above 0")
+	errNotDuration  = errors.New("not milliseconds or a duration")
+	errNotChoice    = errors.New("not one of the choices")
+)
+
+const defaultRoot = "testdata/test262"
+
+// defaultTimeout is long enough that a case which reaches it is taken for stuck rather than slow.
+const defaultTimeout = 5 * time.Second
+
+// The reporters.
+const (
+	reporterDefault = "default"
+	reporterJSON    = "json"
+)
+
+// The pools.
+const (
+	poolProcess   = "process"
+	poolGoroutine = "goroutine"
+)
+
+// options are the options of the command line. A memory limit of 0 is none.
+type options struct {
+	root              string
+	features          []string
+	pool              string
+	maxWorkers        int
+	timeout           time.Duration
+	workerMemoryLimit uint64
+	memoryLimit       uint64
+	bail              int
+	baseline          string
+	updateBaseline    bool
+	outputFile        string
+	compare           string
+	reporter          string
+	help              bool
+	patterns          []string
+	// Options that have no effect, to be told to the user.
+	warnings []error
+}
+
+func parseOptions(args []string) (*options, error) {
+	opts := &options{
+		maxWorkers: runtime.GOMAXPROCS(0), timeout: defaultTimeout, pool: poolProcess, reporter: reporterDefault,
+	}
+	flags := flag.NewFlagSet(programName(), flag.ContinueOnError)
+	// The caller prints the error and the usage.
+	flags.SetOutput(io.Discard)
+	flags.StringVar(&opts.root, "test262", defaultRoot, "the Test262 checkout in `dir`")
+	flags.Var((*listValue)(&opts.features), "features",
+		"the proposals to enable as `names` separated by commas, and the option may be repeated")
+	flags.Var(&choiceValue{&opts.pool, []string{poolProcess, poolGoroutine}}, "pool",
+		"where the tests run, as a `kind` that is process or goroutine")
+	flags.Var((*countValue)(&opts.maxWorkers), "max-workers", "the number `n` of workers")
+	flags.Var((*durationValue)(&opts.timeout), "test-timeout",
+		"the `time` a test may take, in milliseconds or as a duration such as 30s")
+	flags.Var((*sizeValue)(&opts.workerMemoryLimit), "worker-memory-limit",
+		"the memory `size`, such as 512MiB or 50%, over which a worker is replaced after its test, by default "+
+			"the available memory divided by the workers")
+	flags.Var((*sizeValue)(&opts.memoryLimit), "memory-limit",
+		"the memory `size`, such as 1GiB or 50%, at which a running test is stopped")
+	flags.Var((*bailValue)(&opts.bail), "bail", "stop after one unexpected test, or after n given as -bail=n")
+	flags.StringVar(&opts.baseline, "baseline", "", "the `file` of the tests not expected to pass")
+	flags.BoolVar(&opts.updateBaseline, "update-baseline", false, "rewrite the baseline from this run")
+	flags.StringVar(&opts.outputFile, "output-file", "", "the `file` that the record of results goes to")
+	flags.StringVar(&opts.compare, "compare", "", "an earlier record in `file` to compare with")
+	flags.Var(&choiceValue{&opts.reporter, []string{reporterDefault, reporterJSON}}, "reporter",
+		"the `form` of the report, which is default or json")
+	err := flags.Parse(optionsFirst(flags, args))
+	if errors.Is(err, flag.ErrHelp) {
+		flags.SetOutput(os.Stdout)
+		fmt.Fprintf(os.Stdout, "Usage: %s [options] [patterns...]\n", programName())
+		flags.PrintDefaults()
+		opts.help = true
+		return opts, nil
+	}
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of the flag package names the option
+	}
+	opts.patterns = flags.Args()
+	workerMemoryLimitSet := false
+	flags.Visit(func(f *flag.Flag) { workerMemoryLimitSet = workerMemoryLimitSet || f.Name == "worker-memory-limit" })
+	if err := opts.check(workerMemoryLimitSet); err != nil {
+		return nil, err
+	}
+	return opts, nil
+}
+
+// optionsFirst moves the patterns after the options, behind "--", as the flag package stops at the first argument
+// that is not an option. An option that takes a value and has no "=" keeps the next argument as its value.
+func optionsFirst(flags *flag.FlagSet, args []string) []string {
+	var options, patterns []string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			patterns = append(patterns, args[i+1:]...)
+			break
+		}
+		if len(arg) < 2 || arg[0] != '-' {
+			patterns = append(patterns, arg)
+			continue
+		}
+		options = append(options, arg)
+		name, _, inline := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+		if f := flags.Lookup(name); f != nil && !inline && !isBoolFlag(f) {
+			if i+1 == len(args) {
+				// Leaves the missing value for the flag package to report.
+				return options
+			}
+			i++
+			options = append(options, args[i])
+		}
+	}
+	return append(append(options, "--"), patterns...)
+}
+
+// isBoolFlag reports whether an option takes no value of its own, which the flag package tells by this method.
+func isBoolFlag(f *flag.Flag) bool {
+	b, ok := f.Value.(interface{ IsBoolFlag() bool })
+	return ok && b.IsBoolFlag()
+}
+
+func (o *options) check(workerMemoryLimitSet bool) error {
+	switch {
+	case o.pool == poolGoroutine:
+		// The goroutine pool cannot tell apart the memory of its tests.
+		if workerMemoryLimitSet || o.memoryLimit > 0 {
+			o.warnings = append(o.warnings,
+				fmt.Errorf("%w of --worker-memory-limit and --memory-limit with --pool goroutine", errNoEffect))
+		}
+		o.workerMemoryLimit, o.memoryLimit = 0, 0
+	case !workerMemoryLimitSet:
+		o.workerMemoryLimit = totalMemory() / uint64(o.maxWorkers) //nolint:gosec // --max-workers is at least 1
+	}
+	if o.updateBaseline && o.baseline == "" {
+		return fmt.Errorf("%w: --update-baseline needs --baseline", errMissingValue)
+	}
+	if _, err := feature.Parse(strings.Join(o.features, ",")); err != nil {
+		return fmt.Errorf("--features: %w", err)
+	}
+	return nil
+}
+
+// choiceValue is an option with one of the choices as its value.
+type choiceValue struct {
+	value   *string
+	choices []string
+}
+
+func (v *choiceValue) String() string {
+	if v.value == nil { // The flag package asks an empty value for its default.
+		return ""
+	}
+	return *v.value
+}
+
+func (v *choiceValue) Set(s string) error {
+	if !slices.Contains(v.choices, s) {
+		return errNotChoice
+	}
+	*v.value = s
+	return nil
+}
+
+// listValue is an option that may be repeated, and keeps every value.
+type listValue []string
+
+func (v *listValue) String() string { return strings.Join(*v, ",") }
+
+func (v *listValue) Set(s string) error {
+	*v = append(*v, s)
+	return nil
+}
+
+// countValue is a whole number above 0.
+type countValue int
+
+func (v *countValue) String() string { return strconv.Itoa(int(*v)) }
+
+func (v *countValue) Set(s string) error {
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 {
+		return errNotCount
+	}
+	*v = countValue(n)
+	return nil
+}
+
+// bailValue is a count that may be left out, which means 1. Its count follows "=", as the next argument may be a
+// pattern.
+type bailValue int
+
+func (v *bailValue) String() string { return strconv.Itoa(int(*v)) }
+
+func (*bailValue) IsBoolFlag() bool { return true }
+
+func (v *bailValue) Set(s string) error {
+	if s == "true" {
+		*v = 1
+		return nil
+	}
+	return (*countValue)(v).Set(s)
+}
+
+// durationValue is a time in milliseconds, or a Go duration with its unit.
+type durationValue time.Duration
+
+func (v *durationValue) String() string { return time.Duration(*v).String() }
+
+func (v *durationValue) Set(s string) error {
+	if ms, err := strconv.Atoi(s); err == nil && ms > 0 {
+		*v = durationValue(time.Duration(ms) * time.Millisecond)
+		return nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d <= 0 {
+		return errNotDuration
+	}
+	*v = durationValue(d)
+	return nil
+}
+
+// sizeValue is a size, a number of bytes that may have a unit or be a share of the memory.
+type sizeValue uint64
+
+func (v *sizeValue) String() string { return strconv.FormatUint(uint64(*v), 10) }
+
+func (v *sizeValue) Set(s string) error {
+	n, err := parseSize(s)
+	*v = sizeValue(n)
+	return err
+}
+
+// runnerOptions are the options of the runner that the command line gives.
+func (o *options) runnerOptions() *test262.Options {
+	pool := test262.PoolProcess
+	if o.pool == poolGoroutine {
+		pool = test262.PoolGoroutine
+	}
+	reporter := test262.ReporterDefault
+	if o.reporter == reporterJSON {
+		reporter = test262.ReporterJSON
+	}
+	return &test262.Options{
+		Root: o.root, Patterns: o.patterns, Features: o.features, Pool: pool, MaxWorkers: o.maxWorkers,
+		Timeout: o.timeout, WorkerMemoryLimit: o.workerMemoryLimit, MemoryLimit: o.memoryLimit, Bail: o.bail,
+		Baseline: o.baseline, UpdateBaseline: o.updateBaseline, OutputFile: o.outputFile, Compare: o.compare,
+		Reporter: reporter, Color: colorFromEnvironment(), NoProgress: os.Getenv("TERM") == "dumb",
+	}
+}
+
+// colorFromEnvironment turns colors off for NO_COLOR and for a dumb terminal, and on for FORCE_COLOR.
+func colorFromEnvironment() test262.Color {
+	if _, ok := os.LookupEnv("NO_COLOR"); ok {
+		return test262.ColorOff
+	}
+	if _, ok := os.LookupEnv("FORCE_COLOR"); ok {
+		return test262.ColorOn
+	}
+	if os.Getenv("TERM") == "dumb" {
+		return test262.ColorOff
+	}
+	return test262.ColorAuto
+}

@@ -4,6 +4,12 @@
 // Package feature holds the flags of the proposals that esgo implements.
 package feature
 
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
 // Flag names a proposal that esgo implements. A flag is added with the first implementation of its proposal.
 type Flag int
 
@@ -18,6 +24,27 @@ var names = map[string]Flag{}
 func Lookup(name string) (Flag, bool) {
 	f, ok := names[name]
 	return f, ok
+}
+
+// ErrUnknown reports a name that is not the Test262 name of a flag.
+var ErrUnknown = errors.New("not a proposal flag")
+
+// Parse reads a list of Test262 names separated by commas into a Set. Spaces around a name and empty items are
+// ignored.
+func Parse(list string) (Set, error) {
+	var s Set
+	for name := range strings.SplitSeq(list, ",") {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		f, ok := Lookup(name)
+		if !ok {
+			return Set{}, fmt.Errorf("%w: %q", ErrUnknown, name)
+		}
+		s.Add(f)
+	}
+	return s, nil
 }
 
 // Set is a set of flags. The zero Set enables none.
