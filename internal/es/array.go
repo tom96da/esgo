@@ -143,12 +143,11 @@ func arrayLengthWritable(o *Object) bool {
 	return o.shape.props[arrayLengthSlot].attrs&AttrWritable != 0
 }
 
-// CreateArrayFromList returns an Array of the current realm with the elements of list.
+// CreateArrayFromList returns an Array of the current realm with the elements of list, which becomes the memory of the
+// array. The caller leaves list alone afterwards.
 func CreateArrayFromList(c *Agent, list []value.Value) *Object {
 	a := ArrayCreate(c, 0, nil)
-	dense := make([]value.Value, len(list))
-	copy(dense, list)
-	a.elems.set(dense)
+	a.elems.set(list)
 	a.slots[arrayLengthSlot] = value.Number(float64(len(list)))
 	return a
 }

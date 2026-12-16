@@ -4,63 +4,78 @@
 package value
 
 import (
-	"slices"
+	"unsafe"
 
 	"github.com/tom96da/esgo/internal/chars"
 )
 
-// builderSlack is the room a builder adds beyond the units it holds when it widens.
-const builderSlack = 16
+const (
+	// A chunk of a builder grows by doubling up to chunkCopied units. After that a new one follows it, as long as what
+	// the builder holds and at most chunkMax, which keeps what is there from being copied again.
+	chunkFirst  = 32
+	chunkCopied = 4096
+	chunkMax    = 1 << 20
+	// A chunk of which more than 1/wasteFraction is empty is copied to its size when it is done.
+	wasteFraction = 4
 
-// Builder collects code units into a string. It stays Latin-1 until a wide unit arrives. The zero Builder is empty.
+	headerUnits = headerSize / bytesPerUnit
+)
+
+// Builder collects code units into a string. A long piece joins it as it is, and the units between gather in chunks
+// that become parts of the string, so that building takes little more memory than the string. The zero Builder is
+// empty.
 type Builder struct {
-	b    []byte
-	u    []uint16
-	wide bool
+	parts String   // What is done.
+	b     []byte   // The current chunk while it is Latin-1, after room for a header.
+	u     []uint16 // The current chunk once it is not.
+	n     int      // The units in all, which go on counting past MaxLength while nothing is kept any more.
 }
 
-func (bd *Builder) Grow(n int) {
-	if bd.wide {
-		bd.u = slices.Grow(bd.u, n)
-		return
-	}
-	bd.b = slices.Grow(bd.b, n)
-}
-
-func (bd *Builder) Len() int {
-	if bd.wide {
-		return len(bd.u)
-	}
-	return len(bd.b)
-}
+func (bd *Builder) Len() int { return bd.n }
 
 // AddString adds the units of s from i up to but not including j.
 func (bd *Builder) AddString(s String, i, j int) {
-	if i >= j {
+	if i >= j || !bd.count(j-i) {
+		return
+	}
+	if j-i >= ropeMin {
+		bd.flush()
+		if j-i < s.Len() { // Avoids flattening a string that joins as a whole.
+			s = s.Sub(i, j)
+		}
+		bd.join(s)
 		return
 	}
 	s = s.flat()
-	if !bd.wide && s.isLatin1() {
+	if s.isLatin1() {
+		if bd.u != nil {
+			bd.roomWide(j - i)
+			for _, c := range s.bytes()[i:j] {
+				bd.u = append(bd.u, uint16(c))
+			}
+			return
+		}
+		bd.room(j - i)
 		bd.b = append(bd.b, s.bytes()[i:j]...)
 		return
 	}
 	bd.widen()
-	if s.isLatin1() {
-		for _, c := range s.bytes()[i:j] {
-			bd.u = append(bd.u, uint16(c))
-		}
-		return
-	}
+	bd.roomWide(j - i)
 	bd.u = append(bd.u, s.units()[i:j]...)
 }
 
 // AddUnit takes any unit, a lone surrogate included.
 func (bd *Builder) AddUnit(c uint16) {
-	if !bd.wide && c < latin1Units {
+	if !bd.count(1) {
+		return
+	}
+	if bd.u == nil && c < latin1Units {
+		bd.room(1)
 		bd.b = append(bd.b, byte(c))
 		return
 	}
 	bd.widen()
+	bd.roomWide(1)
 	bd.u = append(bd.u, c)
 }
 
@@ -75,22 +90,130 @@ func (bd *Builder) AddRune(r rune) {
 	bd.AddUnit(trail)
 }
 
-// Build reports false for more than MaxLength units.
+// Build reports false for more than MaxLength units. The builder is empty afterwards.
 func (bd *Builder) Build() (String, bool) {
-	if bd.wide {
-		return FromUTF16(bd.u)
+	if bd.n > MaxLength {
+		return String{}, false
 	}
-	return FromLatin1(bd.b)
+	bd.flush()
+	s := bd.parts
+	*bd = Builder{}
+	if s.Len() == 0 {
+		return emptyString, true
+	}
+	return s, true
 }
 
-func (bd *Builder) widen() {
-	if bd.wide {
+// count counts k more units, and reports false when the string is too long to be kept.
+func (bd *Builder) count(k int) bool {
+	if bd.n += k; bd.n > MaxLength {
+		bd.parts, bd.b, bd.u = String{}, nil, nil
+		return false
+	}
+	return true
+}
+
+// join adds s to what is done.
+func (bd *Builder) join(s String) {
+	if bd.parts.Len() == 0 {
+		bd.parts = s
 		return
 	}
-	bd.u = make([]uint16, len(bd.b), growthFactor*len(bd.b)+builderSlack)
-	for i, c := range bd.b {
-		bd.u[i] = uint16(c)
+	bd.parts = newRope(bd.parts, s) // Concat would copy into an append buffer with room to grow.
+}
+
+// nextChunk is how many units a chunk after a full one of size units takes when k units come.
+func (bd *Builder) nextChunk(size, k int) int {
+	if size < chunkCopied {
+		return max(growthFactor*size, chunkFirst, size+k)
 	}
-	bd.b = nil
-	bd.wide = true
+	return max(min(bd.n, chunkMax), k)
+}
+
+// room makes room for k more units in a Latin-1 chunk.
+func (bd *Builder) room(k int) {
+	if len(bd.b)+k <= cap(bd.b) {
+		return
+	}
+	size := max(len(bd.b)-headerSize, 0)
+	next := bd.nextChunk(size, k)
+	if size >= chunkCopied {
+		bd.flush()
+	}
+	b := make([]byte, headerSize, headerSize+next)
+	if len(bd.b) > headerSize {
+		b = append(b, bd.b[headerSize:]...)
+	}
+	bd.b = b
+}
+
+// roomWide makes room for k more units in a UTF-16 chunk.
+func (bd *Builder) roomWide(k int) {
+	if bd.u != nil && len(bd.u)+k <= cap(bd.u) {
+		return
+	}
+	size := max(len(bd.u)-headerUnits, 0)
+	next := bd.nextChunk(size, k)
+	if size >= chunkCopied {
+		bd.flush()
+	}
+	u := make([]uint16, headerUnits, headerUnits+next)
+	if len(bd.u) > headerUnits {
+		u = append(u, bd.u[headerUnits:]...)
+	}
+	bd.u = u
+}
+
+// widen goes on in UTF-16. A short chunk is copied, and a long one stays Latin-1 as a part of its own.
+func (bd *Builder) widen() {
+	if bd.u != nil {
+		return
+	}
+	if len(bd.b)-headerSize >= ropeMin {
+		bd.flush()
+	}
+	u := make([]uint16, headerUnits, headerUnits+max(growthFactor*len(bd.b), chunkFirst))
+	if len(bd.b) > headerSize {
+		for _, c := range bd.b[headerSize:] {
+			u = append(u, uint16(c))
+		}
+	}
+	bd.b, bd.u = nil, u
+}
+
+// flush makes the current chunk a part of the string, which uses the memory of the chunk unless it wastes too much.
+func (bd *Builder) flush() {
+	b, u := bd.b, bd.u
+	bd.b, bd.u = nil, nil
+	var s String
+	switch {
+	case len(u) > headerUnits:
+		units := u[headerUnits:]
+		if len(u) < cap(u)-cap(u)/wasteFraction || !anyWide(units) {
+			s, _ = FromUTF16(units)
+			break
+		}
+		s = String{p: unsafe.Pointer(&units[0]), w: lengthWord(len(units)) | flagHeader | flagWide}
+	case len(b) > headerSize:
+		units := b[headerSize:]
+		if len(units) < 2 || len(b) < cap(b)-cap(b)/wasteFraction {
+			s, _ = FromLatin1(units)
+			break
+		}
+		s = String{p: unsafe.Pointer(&units[0]), w: lengthWord(len(units)) | flagLatin1 | flagHeader}
+		if isASCII(units) {
+			s.w |= flagASCII
+		}
+	default:
+		return
+	}
+	bd.join(s)
+}
+
+func anyWide(units []uint16) bool {
+	var or uint16
+	for _, c := range units {
+		or |= c
+	}
+	return or >= latin1Units
 }

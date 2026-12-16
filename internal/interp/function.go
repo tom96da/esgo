@@ -4,6 +4,8 @@
 package interp
 
 import (
+	"slices"
+
 	"github.com/tom96da/esgo/internal/es"
 	"github.com/tom96da/esgo/internal/ir"
 	"github.com/tom96da/esgo/internal/value"
@@ -221,7 +223,7 @@ func (fn *function) prologue(frm *frame, this value.Value, args []value.Value, n
 	if fn.rest >= 0 {
 		var rest []value.Value
 		if len(args) > len(fn.params) {
-			rest = args[len(fn.params):]
+			rest = slices.Clone(args[len(fn.params):]) // The array keeps the list, and args may be on the value stack.
 		}
 		frm.init(fn.rest, es.CreateArrayFromList(frm.c, rest).Value())
 	}
