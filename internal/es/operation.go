@@ -91,14 +91,43 @@ func SetIntegrityLevel(c *Agent, obj *Object, level IntegrityLevel) bool {
 	return true
 }
 
+// LengthOfArrayLike returns the length property of obj as a length.
+func LengthOfArrayLike(c *Agent, obj *Object) float64 {
+	return ToLength(c, obj.Get(c, keyLength, obj.Value()))
+}
+
+// CreateListFromArrayLike returns the elements of an array-like object, and throws TypeError if obj is not an
+// object.
+func CreateListFromArrayLike(c *Agent, obj value.Value) []value.Value {
+	o := ObjectOf(obj)
+	if o == nil {
+		c.ThrowTypeError(NotA("the list of arguments", obj, "an object"))
+	}
+	n := LengthOfArrayLike(c, o)
+	list := make([]value.Value, 0, int(min(n, float64(o.elems.n)))) // Avoids the copies of a list that grows.
+	for i := float64(0); i < n; i++ {
+		c.Safepoint()
+		list = append(list, o.Get(c, value.KeyFromNumber(i), obj))
+	}
+	return list
+}
+
 // OrdinaryHasInstance throws TypeError when the prototype property of ctor is not an object. The source names ctor
 // name unless it is empty.
-func OrdinaryHasInstance(c *Agent, ctor, o value.Value, name string) bool {
+func OrdinaryHasInstance(c *Agent, ctor, val value.Value, name string) bool {
 	cobj := ObjectOf(ctor)
 	if cobj == nil || !cobj.IsCallable() {
 		return false
 	}
-	obj := ObjectOf(o)
+	// InstanceofOperator for each target of a chain of bound functions, in a loop that keeps a long chain from taking
+	// Go stack.
+	for bound := boundOf(cobj); bound != nil; bound = boundOf(cobj) {
+		cobj, ctor = bound.target, bound.target.Value()
+		if handler := GetMethod(c, ctor, keyHasInstance); !handler.IsUndefined() {
+			return ToBoolean(Call(c, handler, ctor, val))
+		}
+	}
+	obj := ObjectOf(val)
 	if obj == nil {
 		return false
 	}

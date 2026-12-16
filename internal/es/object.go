@@ -76,6 +76,13 @@ func InitHeader(c *Agent, o, proto *Object, kind *ObjectKind) {
 	o.shape = rootShape(c, proto, kind)
 }
 
+// Create gives o, a new object of kind, its header with the prototype proto, and returns it. It requires that T embeds
+// Object as its first field.
+func Create[T any](c *Agent, proto *Object, kind *ObjectKind, o *T) *T {
+	InitHeader(c, (*Object)(unsafe.Pointer(o)), proto, kind)
+	return o
+}
+
 func (o *Object) Value() value.Value { return value.FromObject(unsafe.Pointer(o)) }
 
 // ObjectOf returns the object in v, and nil if v is not an object.

@@ -5,12 +5,15 @@ package es
 
 import "github.com/tom96da/esgo/internal/value"
 
-// Intrinsic names an intrinsic object by its %name% in the specification. The library adds the rest as it grows.
+// Intrinsic names an intrinsic object by its %name% in the specification, and a constructor by its name and
+// Constructor, as a type of the package may have its name.
 type Intrinsic int
 
 const (
 	NoIntrinsic Intrinsic = iota
 	AggregateErrorPrototype
+	ArrayConstructor
+	ArrayIteratorPrototype
 	ArrayPrototype
 	ArrayPrototypeValues
 	AsyncFromSyncIteratorPrototype
@@ -19,27 +22,49 @@ const (
 	AsyncGeneratorPrototype
 	AsyncIteratorPrototype
 	BigIntPrototype
+	BooleanConstructor
 	BooleanPrototype
+	DateConstructor
+	DatePrototype
+	ErrorConstructor
 	ErrorPrototype
 	Eval
+	EvalErrorConstructor
 	EvalErrorPrototype
+	FunctionConstructor
 	FunctionPrototype
 	GeneratorFunctionPrototype
 	GeneratorPrototype
+	IsNaN
 	IteratorPrototype
+	MapConstructor
+	MapIteratorPrototype
+	MapPrototype
+	Math
+	NumberConstructor
 	NumberPrototype
+	ObjectConstructor
 	ObjectPrototype
-	Promise
+	PromiseConstructor
 	PromisePrototype
+	RangeErrorConstructor
 	RangeErrorPrototype
+	ReferenceErrorConstructor
 	ReferenceErrorPrototype
-	RegExp
+	Reflect
+	RegExpConstructor
+	StringConstructor
+	StringIteratorPrototype
 	StringPrototype
 	SuppressedErrorPrototype
+	SymbolConstructor
 	SymbolPrototype
+	SyntaxErrorConstructor
 	SyntaxErrorPrototype
 	ThrowTypeError
+	TypeErrorConstructor
 	TypeErrorPrototype
+	URIErrorConstructor
 	URIErrorPrototype
 	intrinsicCount
 )
@@ -91,19 +116,7 @@ func NewRealm(c *Agent) *Realm {
 	}}
 	r.setPrototype(FunctionPrototype, &NewFunction(c, &objectProto.Object, returnUndefined, r).Object)
 
-	errorProto := NewObject(c, &objectProto.Object)
-	r.setPrototype(ErrorPrototype, errorProto)
-	for _, i := range []Intrinsic{
-		EvalErrorPrototype, RangeErrorPrototype, ReferenceErrorPrototype, SyntaxErrorPrototype,
-		TypeErrorPrototype, URIErrorPrototype, AggregateErrorPrototype, SuppressedErrorPrototype,
-	} {
-		r.setPrototype(i, NewObject(c, errorProto))
-	}
-	r.setPrototype(BooleanPrototype, newWrapper(c, &objectProto.Object, booleanKind, value.False()))
-	r.setPrototype(NumberPrototype, newWrapper(c, &objectProto.Object, numberKind, value.Number(0)))
-	r.setPrototype(StringPrototype, newStringObject(c, &objectProto.Object, value.Empty()))
 	r.setPrototype(PromisePrototype, NewObject(c, &objectProto.Object))
-	r.setPrototype(SymbolPrototype, NewObject(c, &objectProto.Object))
 	r.setPrototype(BigIntPrototype, NewObject(c, &objectProto.Object))
 	newIterationPrototypes(c, r)
 
@@ -134,7 +147,6 @@ func (r *Realm) Global() *Object                     { return r.global }
 // library adds their methods.
 func newIterationPrototypes(c *Agent, r *Realm) {
 	objectProto, functionProto := r.Intrinsic(ObjectPrototype), r.Intrinsic(FunctionPrototype)
-	r.setPrototype(ArrayPrototype, newArray(c, objectProto, 0))
 	r.setPrototype(IteratorPrototype, NewObject(c, objectProto))
 	r.setPrototype(AsyncIteratorPrototype, NewObject(c, objectProto))
 	r.setPrototype(GeneratorPrototype, NewObject(c, r.Intrinsic(IteratorPrototype)))

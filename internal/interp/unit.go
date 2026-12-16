@@ -6,6 +6,7 @@ package interp
 import (
 	"github.com/tom96da/esgo/internal/es"
 	"github.com/tom96da/esgo/internal/exec"
+	"github.com/tom96da/esgo/internal/frontend"
 	"github.com/tom96da/esgo/internal/ir"
 	"github.com/tom96da/esgo/internal/value"
 )
@@ -76,6 +77,24 @@ func (in *Interp) ScriptEvaluation(s *exec.Script) value.Value {
 			}
 		}
 	})
+}
+
+// createDynamicFunction is the part of CreateDynamicFunction that parses the source text of a function and creates it,
+// in the global environment of the current realm and with the prototype that newTarget gives.
+// An import() in its body takes the realm as its referrer, not the script or module that called the constructor.
+func (in *Interp) createDynamicFunction(c *es.Agent, params, body value.String, newTarget *es.Object) *es.Object {
+	code, err := frontend.DynamicFunction(params.ToWTF8(), body.ToWTF8(), in.features)
+	if err != nil {
+		c.Throw(EarlyError(c, err).Value())
+	}
+	proto := es.GetPrototypeFromConstructor(c, newTarget, es.FunctionPrototype)
+	r := c.Realm()
+	rec := in.prepare(code.File, code.Templates, code.Body, false)
+	rec.referrer = exec.Referrer{Realm: r}
+	f := es.ObjectOf(in.runTop(r, rec.compiled(code.Body), r.Global().Value(), nil, nil))
+	f.SetPrototypeOf(c, proto)
+	f.DefineOwnProperty(c, value.KeyFromGo("name"), es.DataDescriptor(nameValue("anonymous"), es.AttrConfigurable))
+	return f
 }
 
 // prepareModule prepares the unit of a module record.

@@ -126,7 +126,7 @@ func functionName(c *Agent, name value.Value, prefix string) value.String {
 	switch {
 	case name.IsSymbol():
 		if desc := name.Symbol().Description(); !desc.IsUndefined() {
-			s = concat(c, GoString("["), desc.Str(), GoString("]"))
+			s = Concat(c, GoString("["), desc.Str(), GoString("]"))
 		}
 	case name.IsString():
 		s = name.Str()
@@ -134,22 +134,10 @@ func functionName(c *Agent, name value.Value, prefix string) value.String {
 		s = ToString(c, name)
 	}
 	if prefix != "" {
-		s = concat(c, GoString(prefix+" "), s)
+		s = Concat(c, GoString(prefix+" "), s)
 	}
 	return s
 }
-
-// concat joins strings and throws RangeError past the maximum length.
-func concat(c *Agent, parts ...value.String) value.String {
-	s, ok := value.ConcatN(parts...)
-	if !ok {
-		ThrowInvalidStringLength(c)
-	}
-	return s
-}
-
-// ThrowInvalidStringLength throws RangeError for a string past the maximum length.
-func ThrowInvalidStringLength(c *Agent) { c.ThrowRangeError("invalid string length") }
 
 // SetFunctionLength defines the length property of f, which is only configurable.
 func SetFunctionLength(c *Agent, f *Object, length float64) {
@@ -182,6 +170,9 @@ func defineLengthAndName(c *Agent, o *Object, name value.Value, length int) {
 // GetFunctionRealm returns the realm of the function object o, and the current realm for a function object that has
 // none of its own.
 func GetFunctionRealm(c *Agent, o *Object) *Realm {
+	for bound := boundOf(o); bound != nil; bound = boundOf(o) {
+		o = bound.target
+	}
 	if f := FunctionOf(o); f != nil {
 		return f.Realm
 	}

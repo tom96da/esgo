@@ -1,0 +1,238 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package builtins
+
+import (
+	"github.com/tom96da/esgo/internal/es"
+	"github.com/tom96da/esgo/internal/value"
+)
+
+// Error Objects (20.5).
+
+var keyCause = value.KeyFromGo("cause")
+
+// errorConstructor is the constructor of a type of errors. Its instances have the prototype proto unless the new
+// target has another.
+type errorConstructor struct{ ctor, proto es.Intrinsic }
+
+// errorPrototype is the this value of the methods of Error.prototype, which take any object.
+type errorPrototype struct{ *es.Object }
+
+func asErrorPrototype(_ *es.Agent, v value.Value) (errorPrototype, bool) {
+	obj := es.ObjectOf(v)
+	return errorPrototype{obj}, obj != nil
+}
+
+var errorBuiltin = es.BuiltinClass{
+	Name: "Error",
+	Constructor: &es.BuiltinConstructor[errorConstructor]{
+		Intrinsic: es.ErrorConstructor,
+		Length:    1,
+		Self:      errorConstructor{es.ErrorConstructor, es.ErrorPrototype},
+		Construct: errorConstructor.construct,
+		Properties: []es.Property[errorConstructor]{
+			{Name: "prototype", Value: es.ErrorPrototype, Attrs: es.ConstantAttrs},
+		},
+	},
+	Prototype: &es.BuiltinObject[errorPrototype]{
+		Intrinsic: es.ErrorPrototype,
+		This:      asErrorPrototype,
+		What:      "an object",
+		Properties: []es.Property[errorPrototype]{
+			{Name: "constructor", Value: es.ErrorConstructor},
+			{Name: "message", Value: ""},
+			{Name: "name", Value: "Error"},
+			{Name: "toString", Method: errorPrototype.toString},
+		},
+	},
+}
+
+func (ctor errorConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+	if newTarget == nil {
+		newTarget = c.Realm().Intrinsic(ctor.ctor)
+	}
+	obj := es.NewErrorWithPrototype(c, es.GetPrototypeFromConstructor(c, newTarget, ctor.proto), "")
+	if msg := es.Argument(args, 0); !msg.IsUndefined() {
+		es.CreateNonEnumerableDataPropertyOrThrow(c, obj, keyMessage, es.ToString(c, msg).Value())
+	}
+	installErrorCause(c, obj, es.Argument(args, 1))
+	return obj.Value()
+}
+
+func (obj errorPrototype) toString(c *es.Agent, _ []value.Value) value.Value {
+	name := es.GoString("Error")
+	if v := obj.Get(c, keyName, obj.Value()); !v.IsUndefined() {
+		name = es.ToString(c, v)
+	}
+	msg := value.Empty()
+	if v := obj.Get(c, keyMessage, obj.Value()); !v.IsUndefined() {
+		msg = es.ToString(c, v)
+	}
+	switch {
+	case name.Len() == 0:
+		return msg.Value()
+	case msg.Len() == 0:
+		return name.Value()
+	}
+	return es.Concat(c, name, es.GoString(": "), msg).Value()
+}
+
+// The native errors (20.5.5), whose [[Prototype]] is %Error%.
+
+var evalErrorBuiltin = es.BuiltinClass{
+	Name: "EvalError",
+	Constructor: &es.BuiltinConstructor[errorConstructor]{
+		Intrinsic: es.EvalErrorConstructor,
+		Proto:     es.ErrorConstructor,
+		Length:    1,
+		Self:      errorConstructor{es.EvalErrorConstructor, es.EvalErrorPrototype},
+		Construct: errorConstructor.construct,
+		Properties: []es.Property[errorConstructor]{
+			{Name: "prototype", Value: es.EvalErrorPrototype, Attrs: es.ConstantAttrs},
+		},
+	},
+	Prototype: &es.BuiltinObject[errorPrototype]{
+		Intrinsic: es.EvalErrorPrototype,
+		Proto:     es.ErrorPrototype,
+		Properties: []es.Property[errorPrototype]{
+			{Name: "constructor", Value: es.EvalErrorConstructor},
+			{Name: "message", Value: ""},
+			{Name: "name", Value: "EvalError"},
+		},
+	},
+}
+
+var rangeErrorBuiltin = es.BuiltinClass{
+	Name: "RangeError",
+	Constructor: &es.BuiltinConstructor[errorConstructor]{
+		Intrinsic: es.RangeErrorConstructor,
+		Proto:     es.ErrorConstructor,
+		Length:    1,
+		Self:      errorConstructor{es.RangeErrorConstructor, es.RangeErrorPrototype},
+		Construct: errorConstructor.construct,
+		Properties: []es.Property[errorConstructor]{
+			{Name: "prototype", Value: es.RangeErrorPrototype, Attrs: es.ConstantAttrs},
+		},
+	},
+	Prototype: &es.BuiltinObject[errorPrototype]{
+		Intrinsic: es.RangeErrorPrototype,
+		Proto:     es.ErrorPrototype,
+		Properties: []es.Property[errorPrototype]{
+			{Name: "constructor", Value: es.RangeErrorConstructor},
+			{Name: "message", Value: ""},
+			{Name: "name", Value: "RangeError"},
+		},
+	},
+}
+
+var referenceErrorBuiltin = es.BuiltinClass{
+	Name: "ReferenceError",
+	Constructor: &es.BuiltinConstructor[errorConstructor]{
+		Intrinsic: es.ReferenceErrorConstructor,
+		Proto:     es.ErrorConstructor,
+		Length:    1,
+		Self:      errorConstructor{es.ReferenceErrorConstructor, es.ReferenceErrorPrototype},
+		Construct: errorConstructor.construct,
+		Properties: []es.Property[errorConstructor]{
+			{Name: "prototype", Value: es.ReferenceErrorPrototype, Attrs: es.ConstantAttrs},
+		},
+	},
+	Prototype: &es.BuiltinObject[errorPrototype]{
+		Intrinsic: es.ReferenceErrorPrototype,
+		Proto:     es.ErrorPrototype,
+		Properties: []es.Property[errorPrototype]{
+			{Name: "constructor", Value: es.ReferenceErrorConstructor},
+			{Name: "message", Value: ""},
+			{Name: "name", Value: "ReferenceError"},
+		},
+	},
+}
+
+var syntaxErrorBuiltin = es.BuiltinClass{
+	Name: "SyntaxError",
+	Constructor: &es.BuiltinConstructor[errorConstructor]{
+		Intrinsic: es.SyntaxErrorConstructor,
+		Proto:     es.ErrorConstructor,
+		Length:    1,
+		Self:      errorConstructor{es.SyntaxErrorConstructor, es.SyntaxErrorPrototype},
+		Construct: errorConstructor.construct,
+		Properties: []es.Property[errorConstructor]{
+			{Name: "prototype", Value: es.SyntaxErrorPrototype, Attrs: es.ConstantAttrs},
+		},
+	},
+	Prototype: &es.BuiltinObject[errorPrototype]{
+		Intrinsic: es.SyntaxErrorPrototype,
+		Proto:     es.ErrorPrototype,
+		Properties: []es.Property[errorPrototype]{
+			{Name: "constructor", Value: es.SyntaxErrorConstructor},
+			{Name: "message", Value: ""},
+			{Name: "name", Value: "SyntaxError"},
+		},
+	},
+}
+
+var typeErrorBuiltin = es.BuiltinClass{
+	Name: "TypeError",
+	Constructor: &es.BuiltinConstructor[errorConstructor]{
+		Intrinsic: es.TypeErrorConstructor,
+		Proto:     es.ErrorConstructor,
+		Length:    1,
+		Self:      errorConstructor{es.TypeErrorConstructor, es.TypeErrorPrototype},
+		Construct: errorConstructor.construct,
+		Properties: []es.Property[errorConstructor]{
+			{Name: "prototype", Value: es.TypeErrorPrototype, Attrs: es.ConstantAttrs},
+		},
+	},
+	Prototype: &es.BuiltinObject[errorPrototype]{
+		Intrinsic: es.TypeErrorPrototype,
+		Proto:     es.ErrorPrototype,
+		Properties: []es.Property[errorPrototype]{
+			{Name: "constructor", Value: es.TypeErrorConstructor},
+			{Name: "message", Value: ""},
+			{Name: "name", Value: "TypeError"},
+		},
+	},
+}
+
+var uriErrorBuiltin = es.BuiltinClass{
+	Name: "URIError",
+	Constructor: &es.BuiltinConstructor[errorConstructor]{
+		Intrinsic: es.URIErrorConstructor,
+		Proto:     es.ErrorConstructor,
+		Length:    1,
+		Self:      errorConstructor{es.URIErrorConstructor, es.URIErrorPrototype},
+		Construct: errorConstructor.construct,
+		Properties: []es.Property[errorConstructor]{
+			{Name: "prototype", Value: es.URIErrorPrototype, Attrs: es.ConstantAttrs},
+		},
+	},
+	Prototype: &es.BuiltinObject[errorPrototype]{
+		Intrinsic: es.URIErrorPrototype,
+		Proto:     es.ErrorPrototype,
+		Properties: []es.Property[errorPrototype]{
+			{Name: "constructor", Value: es.URIErrorConstructor},
+			{Name: "message", Value: ""},
+			{Name: "name", Value: "URIError"},
+		},
+	},
+}
+
+var aggregateErrorPrototypeBuiltin = es.BuiltinObject[struct{}]{
+	Name:      "AggregateError.prototype",
+	Intrinsic: es.AggregateErrorPrototype,
+	Proto:     es.ErrorPrototype,
+}
+
+var suppressedErrorPrototypeBuiltin = es.BuiltinObject[struct{}]{
+	Name:      "SuppressedError.prototype",
+	Intrinsic: es.SuppressedErrorPrototype,
+	Proto:     es.ErrorPrototype,
+}
+
+// installErrorCause is InstallErrorCause.
+func installErrorCause(c *es.Agent, obj *es.Object, options value.Value) {
+	if opts := es.ObjectOf(options); opts != nil && opts.HasProperty(c, keyCause) {
+		es.CreateNonEnumerableDataPropertyOrThrow(c, obj, keyCause, opts.Get(c, keyCause, options))
+	}
+}

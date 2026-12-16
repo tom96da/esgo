@@ -37,6 +37,27 @@ func newWrapper(c *Agent, proto *Object, kind *ObjectKind, primitive value.Value
 	return &w.Object
 }
 
+// NewPrimitiveObject returns a Boolean, Number, String, Symbol or BigInt object with the prototype proto that holds
+// primitive.
+func NewPrimitiveObject(c *Agent, proto *Object, primitive value.Value) *Object {
+	switch primitive.Kind() {
+	case value.KindBoolean:
+		return newWrapper(c, proto, booleanKind, primitive)
+	case value.KindNumber:
+		return newWrapper(c, proto, numberKind, primitive)
+	case value.KindString:
+		return newStringObject(c, proto, primitive.Str())
+	case value.KindSymbol:
+		return newWrapper(c, proto, symbolKind, primitive)
+	case value.KindBigInt:
+		return newWrapper(c, proto, bigintKind, primitive)
+	case value.KindUndefined, value.KindNull, value.KindObject, value.KindHole, value.KindUninitialized,
+		value.KindInternal:
+	}
+	c.ThrowTypeError(NotA("", primitive, "a Boolean, Number, String, Symbol or BigInt value"))
+	return nil
+}
+
 // PrimitiveOf returns the primitive in the internal slot of a Boolean, String, Symbol, Number or BigInt object, and
 // false for any other object.
 func PrimitiveOf(o *Object) (value.Value, bool) {

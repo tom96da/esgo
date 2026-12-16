@@ -38,10 +38,13 @@ func arrayDefineOwnProperty(c *Agent, obj *Object, k value.Key, desc PropertyDes
 	return true
 }
 
+// ThrowInvalidArrayLength throws RangeError for a length that no array can have.
+func ThrowInvalidArrayLength(c *Agent) { c.ThrowRangeError("invalid array length") }
+
 // ArrayCreate returns an Array of length with the prototype proto, or %Array.prototype% when proto is nil.
 func ArrayCreate(c *Agent, length float64, proto *Object) *Object {
 	if length > math.MaxUint32 {
-		c.ThrowRangeError("invalid array length")
+		ThrowInvalidArrayLength(c)
 	}
 	if proto == nil {
 		proto = c.realm.Intrinsic(ArrayPrototype)
@@ -57,6 +60,34 @@ func newArray(c *Agent, proto *Object, length float64) *Object {
 	return &a.Object
 }
 
+// ArraySpeciesCreate returns a new array of length that the constructor of originalArray makes, which is an Array
+// of the current realm when originalArray is not an Array or its constructor gives no other.
+func ArraySpeciesCreate(c *Agent, originalArray *Object, length float64) *Object {
+	if !IsArray(originalArray.Value()) {
+		return ArrayCreate(c, length, nil)
+	}
+	ctor := originalArray.Get(c, keyConstructor, originalArray.Value())
+	if o := ObjectOf(ctor); o != nil && o.IsConstructor() {
+		if realm := GetFunctionRealm(c, o); realm != c.realm && o == realm.Intrinsic(ArrayConstructor) {
+			ctor = value.Undefined()
+		}
+	}
+	if o := ObjectOf(ctor); o != nil {
+		ctor = o.Get(c, keySpecies, ctor)
+		if ctor.IsNull() {
+			ctor = value.Undefined()
+		}
+	}
+	if ctor.IsUndefined() {
+		return ArrayCreate(c, length, nil)
+	}
+	o := ObjectOf(ctor)
+	if o == nil || !o.IsConstructor() {
+		ThrowNotConstructor(c, "", ctor)
+	}
+	return ObjectOf(Construct(c, o, []value.Value{value.Number(length)}, nil))
+}
+
 // ArraySetLength is the [[DefineOwnProperty]] of an Array for its length.
 //
 //nolint:gocognit // the specification's steps in order, as deleting needs the length and writability the steps set
@@ -66,7 +97,7 @@ func ArraySetLength(c *Agent, array *Object, desc PropertyDescriptor) bool {
 	}
 	newLength := value.ToUint32(ToNumber(c, desc.Value))
 	if float64(newLength) != ToNumber(c, desc.Value) {
-		c.ThrowRangeError("invalid array length")
+		ThrowInvalidArrayLength(c)
 	}
 	desc.Value = value.Number(float64(newLength))
 	oldLength := ArrayLength(array)

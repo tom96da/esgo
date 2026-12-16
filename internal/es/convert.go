@@ -32,7 +32,9 @@ var (
 	keyThen        = value.KeyFromGo("then")
 	keyConstructor = value.KeyFromGo("constructor")
 	keyPrototype   = value.KeyFromGo("prototype")
+	keyHasInstance = value.AtomKey(value.SymbolHasInstance.Symbol())
 	keyIterator    = value.AtomKey(value.SymbolIterator.Symbol())
+	keySpecies     = value.AtomKey(value.SymbolSpecies.Symbol())
 )
 
 func (h Hint) name() string {
@@ -146,6 +148,11 @@ func toNumberSlow(c *Agent, val value.Value) float64 {
 	return math.NaN()
 }
 
+// ToIntegerOrInfinity returns val without its fraction, and 0 for NaN.
+func ToIntegerOrInfinity(c *Agent, val value.Value) float64 {
+	return value.IntegerOrInfinity(ToNumber(c, val))
+}
+
 func ToString(c *Agent, val value.Value) value.String {
 	switch val.Kind() {
 	case value.KindString:
@@ -177,6 +184,18 @@ func GoString(g string) value.String {
 	s, _ := value.FromGo(g)
 	return s
 }
+
+// Concat joins strings and throws RangeError past the maximum length.
+func Concat(c *Agent, parts ...value.String) value.String {
+	s, ok := value.ConcatN(parts...)
+	if !ok {
+		ThrowInvalidStringLength(c)
+	}
+	return s
+}
+
+// ThrowInvalidStringLength throws RangeError for a string past the maximum length.
+func ThrowInvalidStringLength(c *Agent) { c.ThrowRangeError("invalid string length") }
 
 // ToObject returns the object of val, wrapping a primitive in the current realm, and throws TypeError for undefined
 // and null.
@@ -217,6 +236,11 @@ func ToPropertyKey(c *Agent, val value.Value) value.Key {
 		return value.AtomKey(key.Symbol())
 	}
 	return value.KeyFromString(ToString(c, key))
+}
+
+// ToLength returns val as an integer from 0 to 2^53 - 1.
+func ToLength(c *Agent, val value.Value) float64 {
+	return min(max(ToIntegerOrInfinity(c, val), 0), value.MaxSafeInteger)
 }
 
 // RequireObjectCoercible returns val, and throws TypeError if it is undefined or null. The source names val name

@@ -5,6 +5,8 @@
 package builtins
 
 import (
+	"math"
+
 	"github.com/tom96da/esgo/internal/es"
 	"github.com/tom96da/esgo/internal/value"
 )
@@ -16,6 +18,25 @@ var globalBuiltin = es.BuiltinObject[struct{}]{
 		{Name: "Infinity", Value: es.InfinityValue, Attrs: es.ConstantAttrs},
 		{Name: "NaN", Value: es.NaNValue, Attrs: es.ConstantAttrs},
 		{Name: "undefined", Value: es.UndefinedValue, Attrs: es.ConstantAttrs},
+		{Name: "isNaN", Value: es.IsNaN},
+		{Name: "Array", Value: es.ArrayConstructor},
+		{Name: "Boolean", Value: es.BooleanConstructor},
+		{Name: "Date", Value: es.DateConstructor},
+		{Name: "Error", Value: es.ErrorConstructor},
+		{Name: "EvalError", Value: es.EvalErrorConstructor},
+		{Name: "Function", Value: es.FunctionConstructor},
+		{Name: "Map", Value: es.MapConstructor},
+		{Name: "Number", Value: es.NumberConstructor},
+		{Name: "Object", Value: es.ObjectConstructor},
+		{Name: "RangeError", Value: es.RangeErrorConstructor},
+		{Name: "ReferenceError", Value: es.ReferenceErrorConstructor},
+		{Name: "String", Value: es.StringConstructor},
+		{Name: "Symbol", Value: es.SymbolConstructor},
+		{Name: "SyntaxError", Value: es.SyntaxErrorConstructor},
+		{Name: "TypeError", Value: es.TypeErrorConstructor},
+		{Name: "URIError", Value: es.URIErrorConstructor},
+		{Name: "Math", Value: es.Math},
+		{Name: "Reflect", Value: es.Reflect},
 	},
 }
 
@@ -37,4 +58,12 @@ func (globalFunctions) eval(c *es.Agent, args []value.Value) value.Value {
 		c.ThrowTypeError("code cannot be evaluated from source text in this agent")
 	}
 	return c.PerformEval(c, args[0])
+}
+
+var isNaNBuiltin = es.BuiltinFunction[globalFunctions]{
+	Intrinsic: es.IsNaN, Name: "isNaN", Length: 1, Method: globalFunctions.isNaN,
+}
+
+func (globalFunctions) isNaN(c *es.Agent, args []value.Value) value.Value {
+	return value.Bool(math.IsNaN(es.ToNumber(c, es.Argument(args, 0))))
 }

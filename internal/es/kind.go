@@ -28,6 +28,8 @@ type ObjectKind struct {
 	// OrdinaryAsPrototype marks a kind whose Get and Set act as the ordinary ones on an object that is not the
 	// receiver, so a walk up the prototype chain goes on through it in a loop.
 	OrdinaryAsPrototype bool
+
+	bound bool // Whether the objects are bound functions.
 }
 
 //nolint:gochecknoglobals // a kind is a fixed table that every agent shares

@@ -234,7 +234,7 @@ func PromiseResolve(c *Agent, ctor *Object, resolution value.Value) *Object {
 func PromiseResolveIntrinsic(c *Agent, resolution value.Value) *Object {
 	if IsPromise(resolution) {
 		resolutionCtor := ObjectOf(resolution).Get(c, keyConstructor, resolution)
-		if ctor := c.realm.Intrinsic(Promise); ctor != nil && value.SameValue(resolutionCtor, ctor.Value()) {
+		if ctor := c.realm.Intrinsic(PromiseConstructor); ctor != nil && value.SameValue(resolutionCtor, ctor.Value()) {
 			return ObjectOf(resolution)
 		}
 	}

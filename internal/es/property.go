@@ -53,6 +53,81 @@ func (d *PropertyDescriptor) IsData() bool     { return d.Has&hasDataFields != 0
 
 func (d *PropertyDescriptor) has(field uint8) bool { return d.Has&field != 0 }
 
+//nolint:gochecknoglobals // the fields of a property descriptor object, interned once for the process
+var (
+	keyWritable     = value.KeyFromGo("writable")
+	keyGet          = value.KeyFromGo("get")
+	keySet          = value.KeyFromGo("set")
+	keyEnumerable   = value.KeyFromGo("enumerable")
+	keyConfigurable = value.KeyFromGo("configurable")
+)
+
+// FromPropertyDescriptor returns an object with a property for each field of desc.
+func FromPropertyDescriptor(c *Agent, desc PropertyDescriptor) *Object {
+	obj := NewObject(c, c.realm.Intrinsic(ObjectPrototype))
+	if desc.has(HasValue) {
+		CreateDataPropertyOrThrow(c, obj, keyValue, desc.Value)
+	}
+	if desc.has(HasWritable) {
+		CreateDataPropertyOrThrow(c, obj, keyWritable, value.Bool(desc.Attrs&AttrWritable != 0))
+	}
+	if desc.has(HasGet) {
+		CreateDataPropertyOrThrow(c, obj, keyGet, desc.Get)
+	}
+	if desc.has(HasSet) {
+		CreateDataPropertyOrThrow(c, obj, keySet, desc.Set)
+	}
+	if desc.has(HasEnumerable) {
+		CreateDataPropertyOrThrow(c, obj, keyEnumerable, value.Bool(desc.Attrs&AttrEnumerable != 0))
+	}
+	if desc.has(HasConfigurable) {
+		CreateDataPropertyOrThrow(c, obj, keyConfigurable, value.Bool(desc.Attrs&AttrConfigurable != 0))
+	}
+	return obj
+}
+
+// ToPropertyDescriptor reads a property descriptor from the fields of val, and throws TypeError if val is not an
+// object or has the fields of both a data and an accessor descriptor.
+func ToPropertyDescriptor(c *Agent, val value.Value) PropertyDescriptor {
+	obj := ObjectOf(val)
+	if obj == nil {
+		c.ThrowTypeError(NotA("the property descriptor", val, "an object"))
+	}
+	var desc PropertyDescriptor
+	readFlag := func(k value.Key, has, attr uint8) {
+		if obj.HasProperty(c, k) {
+			desc.Has |= has
+			if ToBoolean(obj.Get(c, k, val)) {
+				desc.Attrs |= attr
+			}
+		}
+	}
+	readFunction := func(k value.Key, has uint8, role string) value.Value {
+		if !obj.HasProperty(c, k) {
+			return value.Undefined()
+		}
+		desc.Has |= has
+		f := obj.Get(c, k, val)
+		if !f.IsUndefined() && !IsCallable(f) {
+			c.ThrowTypeError(NotA(role, f, "a function"))
+		}
+		return f
+	}
+	readFlag(keyEnumerable, HasEnumerable, AttrEnumerable)
+	readFlag(keyConfigurable, HasConfigurable, AttrConfigurable)
+	if obj.HasProperty(c, keyValue) {
+		desc.Has |= HasValue
+		desc.Value = obj.Get(c, keyValue, val)
+	}
+	readFlag(keyWritable, HasWritable, AttrWritable)
+	desc.Get = readFunction(keyGet, HasGet, "the getter")
+	desc.Set = readFunction(keySet, HasSet, "the setter")
+	if desc.IsAccessor() && desc.IsData() {
+		c.ThrowTypeError("a property descriptor cannot have both a value or writable and a getter or setter")
+	}
+	return desc
+}
+
 // describe returns the complete descriptor of a property stored as v with attrs.
 func describe(v value.Value, attrs uint8) PropertyDescriptor {
 	if attrs&AttrAccessor != 0 {

@@ -64,6 +64,7 @@ type Function struct {
 	Name        *Identifier // The binding identifier of a declaration or a named function expression.
 	Params      []Node      // Binding patterns, each of which may be an AssignPattern.
 	Rest        Node        // The binding pattern of the rest parameter, and nil without one.
+	ParamsEnd   Pos         // The end of the closing parenthesis of the parameters, unset for an arrow.
 	Body        []Stmt      // A directive stays as an ExprStmt of a StringLit.
 	ExprBody    Expr        // The concise body of an arrow, or the initializer of a field.
 	Strict      bool        // Set from the body's directives on, which also apply to the name and parameters.

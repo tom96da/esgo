@@ -59,6 +59,10 @@ type Agent struct {
 	// PerformEval is PerformEval for an indirect eval of x. It is nil in an agent that cannot evaluate source
 	// text.
 	PerformEval func(c *Agent, x value.Value) value.Value
+	// CreateDynamicFunction is the part of CreateDynamicFunction that parses the parameters and the body of a function
+	// and creates it with the prototype that newTarget gives. It is nil in an agent that cannot evaluate
+	// source text.
+	CreateDynamicFunction func(c *Agent, params, body value.String, newTarget *Object) *Object
 	// RejectionTracker is HostPromiseRejectionTracker, which the host installs, and nil tracks nothing.
 	RejectionTracker func(c *Agent, promise *Object, operation RejectionOperation)
 

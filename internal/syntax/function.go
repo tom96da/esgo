@@ -97,6 +97,7 @@ func (p *parser) parseFunctionRest(function *Function) {
 	p.g = p.functionGrammar(function, outerStrict)
 	p.g.inParams = true
 	names := p.parseFormalParameters(function)
+	function.ParamsEnd = p.prevEnd
 	p.g.inParams = false
 	p.expect(tokenLeftBrace)
 	function.Body = p.parseBody(tokenRightBrace, function)

@@ -23,13 +23,14 @@ type Interp struct {
 	frames []*frame               // The frames of calls by their depth, reused from call to call.
 }
 
-// New returns the interpreter of the agent c, whose hooks and code slots in state it fills. Eval code is parsed with
-// the proposals of features.
+// New returns the interpreter of the agent c, whose hooks and code slots in state it fills. Eval code and dynamic
+// functions are parsed with the proposals of features.
 func New(c *es.Agent, state *exec.State, features feature.Set) *Interp {
 	in := &Interp{agent: c, state: state, features: features, units: map[*ir.Function]*unit{}}
 	c.PerformEval = func(_ *es.Agent, x value.Value) value.Value {
 		return in.performEval(x, &evalCall{ctx: lower.IndirectEvalContext()})
 	}
+	c.CreateDynamicFunction = in.createDynamicFunction
 	return in
 }
 

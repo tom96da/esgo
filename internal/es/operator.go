@@ -404,7 +404,7 @@ func InstanceofOperator(c *Agent, val, target value.Value, name string) bool {
 	if !target.IsObject() {
 		c.ThrowTypeError(NotA(NameOr(name, "the right-hand side of instanceof"), target, "an object"))
 	}
-	if handler := GetMethod(c, target, value.AtomKey(value.SymbolHasInstance.Symbol())); !handler.IsUndefined() {
+	if handler := GetMethod(c, target, keyHasInstance); !handler.IsUndefined() {
 		return ToBoolean(Call(c, handler, target, val))
 	}
 	if !ObjectOf(target).IsCallable() {
