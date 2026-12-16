@@ -48,6 +48,7 @@ var dateBuiltin = es.BuiltinClass{
 		Length:    7,
 		Construct: dateConstructor.construct,
 		Properties: []es.Property[dateConstructor]{
+			{Name: "now", Method: dateConstructor.now},
 			{Name: "prototype", Value: es.DatePrototype, Attrs: es.ConstantAttrs},
 		},
 	},
@@ -83,6 +84,10 @@ func (dateConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.
 	proto := es.GetPrototypeFromConstructor(c, newTarget, es.DatePrototype)
 	d := es.Create(c, proto, dateKind, &dateObject{value: timeValue})
 	return d.Value()
+}
+
+func (dateConstructor) now(*es.Agent, []value.Value) value.Value {
+	return value.Number(now())
 }
 
 // toDateString is ToDateString, in the local time zone of the host.

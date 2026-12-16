@@ -12,7 +12,10 @@ import (
 
 // Array Objects (23.1).
 
-var keyJoin = value.KeyFromGo("join")
+var (
+	keyIsConcatSpreadable = value.AtomKey(value.SymbolIsConcatSpreadable.Symbol())
+	keyJoin               = value.KeyFromGo("join")
+)
 
 // arrayConstructor is the this value of the functions of Array, some of which construct what it is.
 type arrayConstructor struct{ this value.Value }
@@ -47,8 +50,11 @@ var arrayBuiltin = es.BuiltinClass{
 		New:       newArrayPrototype,
 		This:      asArrayPrototype,
 		Properties: []es.Property[arrayPrototype]{
+			{Name: "concat", Length: 1, Method: arrayPrototype.concat},
 			{Name: "constructor", Value: es.ArrayConstructor},
 			{Name: "filter", Length: 1, Method: arrayPrototype.filter},
+			{Name: "forEach", Length: 1, Method: arrayPrototype.forEach},
+			{Name: "indexOf", Length: 1, Method: arrayPrototype.indexOf},
 			{Name: "join", Length: 1, Method: arrayPrototype.join},
 			{Name: "map", Length: 1, Method: arrayPrototype.mapElements},
 			{Name: "push", Length: 1, Method: arrayPrototype.push},
@@ -194,6 +200,47 @@ func (arrayConstructor) isArray(_ *es.Agent, args []value.Value) value.Value {
 
 func (ctor arrayConstructor) species(*es.Agent) value.Value { return ctor.this }
 
+func (obj arrayPrototype) concat(c *es.Agent, args []value.Value) value.Value {
+	array := es.ArraySpeciesCreate(c, obj.Object, 0)
+	n := float64(0)
+	for _, item := range append([]value.Value{obj.Value()}, args...) {
+		c.Safepoint()
+		if !isConcatSpreadable(c, item) {
+			if n >= value.MaxSafeInteger {
+				throwTooManyElements(c)
+			}
+			es.CreateDataPropertyOrThrow(c, array, value.KeyFromNumber(n), item)
+			n++
+			continue
+		}
+		e := es.ObjectOf(item)
+		length := es.LengthOfArrayLike(c, e)
+		if n+length > value.MaxSafeInteger {
+			throwTooManyElements(c)
+		}
+		for k := float64(0); k < length; k, n = k+1, n+1 {
+			c.Safepoint()
+			if pk := value.KeyFromNumber(k); e.HasProperty(c, pk) {
+				es.CreateDataPropertyOrThrow(c, array, value.KeyFromNumber(n), e.Get(c, pk, item))
+			}
+		}
+	}
+	es.Set(c, array, keyLength, value.Number(n), true)
+	return array.Value()
+}
+
+// isConcatSpreadable is IsConcatSpreadable.
+func isConcatSpreadable(c *es.Agent, v value.Value) bool {
+	obj := es.ObjectOf(v)
+	if obj == nil {
+		return false
+	}
+	if spreadable := obj.Get(c, keyIsConcatSpreadable, v); !spreadable.IsUndefined() {
+		return es.ToBoolean(spreadable)
+	}
+	return es.IsArray(v)
+}
+
 func (obj arrayPrototype) filter(c *es.Agent, args []value.Value) value.Value {
 	length := es.LengthOfArrayLike(c, obj.Object)
 	callback := callable(c, es.Argument(args, 0), "the callback of Array.prototype.filter").Value()
@@ -212,6 +259,34 @@ func (obj arrayPrototype) filter(c *es.Agent, args []value.Value) value.Value {
 		}
 	}
 	return array.Value()
+}
+
+func (obj arrayPrototype) forEach(c *es.Agent, args []value.Value) value.Value {
+	length := es.LengthOfArrayLike(c, obj.Object)
+	callback := callable(c, es.Argument(args, 0), "the callback of Array.prototype.forEach").Value()
+	for k := float64(0); k < length; k++ {
+		c.Safepoint()
+		if pk := value.KeyFromNumber(k); obj.HasProperty(c, pk) {
+			es.Call(c, callback, es.Argument(args, 1), obj.Get(c, pk, obj.Value()), value.Number(k), obj.Value())
+		}
+	}
+	return value.Undefined()
+}
+
+func (obj arrayPrototype) indexOf(c *es.Agent, args []value.Value) value.Value {
+	length := es.LengthOfArrayLike(c, obj.Object)
+	if length == 0 {
+		return value.Number(-1)
+	}
+	searchElement := es.Argument(args, 0)
+	for k := relativeIndex(c, es.Argument(args, 1), length); k < length; k++ {
+		c.Safepoint()
+		pk := value.KeyFromNumber(k)
+		if obj.HasProperty(c, pk) && value.IsStrictlyEqual(searchElement, obj.Get(c, pk, obj.Value())) {
+			return value.Number(k)
+		}
+	}
+	return value.Number(-1)
 }
 
 func (obj arrayPrototype) join(c *es.Agent, args []value.Value) value.Value {

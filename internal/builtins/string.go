@@ -43,6 +43,7 @@ var stringBuiltin = es.BuiltinClass{
 		Length:    1,
 		Construct: stringConstructor.construct,
 		Properties: []es.Property[stringConstructor]{
+			{Name: "fromCharCode", Length: 1, Method: stringConstructor.fromCharCode},
 			{Name: "fromCodePoint", Length: 1, Method: stringConstructor.fromCodePoint},
 			{Name: "prototype", Value: es.StringPrototype, Attrs: es.ConstantAttrs},
 		},
@@ -53,9 +54,15 @@ var stringBuiltin = es.BuiltinClass{
 		This:      asStringPrototype,
 		What:      "a value that converts to an object",
 		Properties: []es.Property[stringPrototype]{
+			{Name: "charAt", Length: 1, Method: stringPrototype.charAt},
+			{Name: "charCodeAt", Length: 1, Method: stringPrototype.charCodeAt},
 			{Name: "codePointAt", Length: 1, Method: stringPrototype.codePointAt},
 			{Name: "constructor", Value: es.StringConstructor},
+			{Name: "indexOf", Length: 1, Method: stringPrototype.indexOf},
+			{Name: "lastIndexOf", Length: 1, Method: stringPrototype.lastIndexOf},
 			{Name: "padStart", Length: 1, Method: stringPrototype.padStart},
+			{Name: "slice", Length: 2, Method: stringPrototype.slice},
+			{Name: "substring", Length: 2, Method: stringPrototype.substring},
 			{Name: "toUpperCase", Method: stringPrototype.toUpperCase},
 			{Symbol: value.SymbolIterator, Method: stringPrototype.iterator},
 		},
@@ -89,6 +96,15 @@ func (stringConstructor) construct(c *es.Agent, args []value.Value, newTarget *e
 	return es.NewPrimitiveObject(c, proto, s.Value()).Value()
 }
 
+func (stringConstructor) fromCharCode(c *es.Agent, args []value.Value) value.Value {
+	var builder value.Builder
+	for _, next := range args {
+		c.Safepoint()
+		builder.AddUnit(uint16(value.ToUint32(es.ToNumber(c, next)) & math.MaxUint16))
+	}
+	return build(c, &builder).Value()
+}
+
 func (stringConstructor) fromCodePoint(c *es.Agent, args []value.Value) value.Value {
 	var builder value.Builder
 	for _, next := range args {
@@ -102,12 +118,44 @@ func (stringConstructor) fromCodePoint(c *es.Agent, args []value.Value) value.Va
 	return build(c, &builder).Value()
 }
 
+func (s stringPrototype) charAt(c *es.Agent, args []value.Value) value.Value {
+	pos := es.ToIntegerOrInfinity(c, es.Argument(args, 0))
+	if pos < 0 || pos >= float64(s.Len()) {
+		return value.Empty().Value()
+	}
+	return s.Sub(int(pos), int(pos)+1).Value()
+}
+
+func (s stringPrototype) charCodeAt(c *es.Agent, args []value.Value) value.Value {
+	pos := es.ToIntegerOrInfinity(c, es.Argument(args, 0))
+	if pos < 0 || pos >= float64(s.Len()) {
+		return value.NaN()
+	}
+	return value.Number(float64(s.CharCodeAt(int(pos))))
+}
+
 func (s stringPrototype) codePointAt(c *es.Agent, args []value.Value) value.Value {
 	pos := es.ToIntegerOrInfinity(c, es.Argument(args, 0))
 	if pos < 0 || pos >= float64(s.Len()) {
 		return value.Undefined()
 	}
 	return value.Number(float64(s.CodePointAt(int(pos))))
+}
+
+func (s stringPrototype) indexOf(c *es.Agent, args []value.Value) value.Value {
+	searchStr := es.ToString(c, es.Argument(args, 0))
+	start := clamp(es.ToIntegerOrInfinity(c, es.Argument(args, 1)), float64(s.Len()))
+	return value.Number(float64(s.IndexOf(searchStr, int(start))))
+}
+
+func (s stringPrototype) lastIndexOf(c *es.Agent, args []value.Value) value.Value {
+	searchStr := es.ToString(c, es.Argument(args, 0))
+	pos := math.Inf(1)
+	if numPos := es.ToNumber(c, es.Argument(args, 1)); !math.IsNaN(numPos) {
+		pos = value.IntegerOrInfinity(numPos)
+	}
+	start := clamp(pos, float64(s.Len()))
+	return value.Number(float64(s.LastIndexOf(searchStr, int(start))))
 }
 
 func (s stringPrototype) padStart(c *es.Agent, args []value.Value) value.Value {
@@ -132,6 +180,29 @@ func (s stringPrototype) padStart(c *es.Agent, args []value.Value) value.Value {
 	}
 	addString(c, &builder, s.String)
 	return build(c, &builder).Value()
+}
+
+func (s stringPrototype) slice(c *es.Agent, args []value.Value) value.Value {
+	length := float64(s.Len())
+	from := relativeIndex(c, es.Argument(args, 0), length)
+	to := length
+	if end := es.Argument(args, 1); !end.IsUndefined() {
+		to = relativeIndex(c, end, length)
+	}
+	if from >= to {
+		return value.Empty().Value()
+	}
+	return s.Sub(int(from), int(to)).Value()
+}
+
+func (s stringPrototype) substring(c *es.Agent, args []value.Value) value.Value {
+	length := float64(s.Len())
+	start := clamp(es.ToIntegerOrInfinity(c, es.Argument(args, 0)), length)
+	end := length
+	if e := es.Argument(args, 1); !e.IsUndefined() {
+		end = clamp(es.ToIntegerOrInfinity(c, e), length)
+	}
+	return s.Sub(int(min(start, end)), int(max(start, end))).Value()
 }
 
 // toUpperCase maps each code point by the simple mappings of the Unicode Character Database.

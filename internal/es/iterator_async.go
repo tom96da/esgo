@@ -25,8 +25,10 @@ func CreateAsyncFromSyncIterator(c *Agent, rec *IteratorRecord) *IteratorRecord 
 	return &IteratorRecord{Iterator: &it.Object, NextMethod: it.Get(c, keyNext, it.Value())}
 }
 
+// AsyncFromSyncIteratorPrototypeBuiltin is %AsyncFromSyncIteratorPrototype%.
+//
 //nolint:gochecknoglobals // a definition, which every realm makes its object of
-var asyncFromSyncIteratorPrototypeBuiltin = BuiltinObject[*asyncFromSyncIterator]{
+var AsyncFromSyncIteratorPrototypeBuiltin = BuiltinObject[*asyncFromSyncIterator]{
 	Name:      "%AsyncFromSyncIteratorPrototype%",
 	Intrinsic: AsyncFromSyncIteratorPrototype,
 	Proto:     AsyncIteratorPrototype,

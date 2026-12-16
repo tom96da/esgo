@@ -5,6 +5,7 @@ package es
 
 import (
 	"math"
+	"math/big"
 
 	"github.com/tom96da/esgo/internal/bigint"
 	"github.com/tom96da/esgo/internal/value"
@@ -151,6 +152,31 @@ func toNumberSlow(c *Agent, val value.Value) float64 {
 // ToIntegerOrInfinity returns val without its fraction, and 0 for NaN.
 func ToIntegerOrInfinity(c *Agent, val value.Value) float64 {
 	return value.IntegerOrInfinity(ToNumber(c, val))
+}
+
+// ToBigInt returns val as a BigInt, and throws TypeError for a value that has no BigInt and SyntaxError for a string
+// that spells none.
+func ToBigInt(c *Agent, val value.Value) *big.Int {
+	prim := ToPrimitive(c, val, HintNumber)
+	switch prim.Kind() {
+	case value.KindBoolean:
+		if prim.IsTrue() {
+			return big.NewInt(1)
+		}
+		return new(big.Int)
+	case value.KindBigInt:
+		return prim.BigInt()
+	case value.KindString:
+		n, ok := value.StringToBigInt(prim.Str(), c.Safepoint)
+		if !ok {
+			c.ThrowSyntaxError(NotA("", prim, "a BigInt"))
+		}
+		return n
+	case value.KindUndefined, value.KindNull, value.KindNumber, value.KindSymbol, value.KindObject, value.KindHole,
+		value.KindUninitialized, value.KindInternal:
+	}
+	c.ThrowTypeError("cannot convert " + DescribeValue(prim) + " to a BigInt")
+	return nil
 }
 
 func ToString(c *Agent, val value.Value) value.String {

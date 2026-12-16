@@ -4,6 +4,7 @@
 package builtins
 
 import (
+	"math"
 	"math/big"
 
 	"github.com/tom96da/esgo/internal/es"
@@ -37,6 +38,8 @@ var numberBuiltin = es.BuiltinClass{
 		Length:    1,
 		Construct: numberConstructor.construct,
 		Properties: []es.Property[numberConstructor]{
+			{Name: "MAX_SAFE_INTEGER", Value: float64(value.MaxSafeInteger), Attrs: es.ConstantAttrs},
+			{Name: "MAX_VALUE", Value: math.MaxFloat64, Attrs: es.ConstantAttrs},
 			{Name: "prototype", Value: es.NumberPrototype, Attrs: es.ConstantAttrs},
 		},
 	},

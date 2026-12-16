@@ -1,0 +1,37 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package builtins
+
+import (
+	"github.com/tom96da/esgo/internal/es"
+	"github.com/tom96da/esgo/internal/value"
+)
+
+// Iteration (27.1).
+
+// iteratorPrototype is the this value of the methods of %Iterator.prototype%, which take any value.
+type iteratorPrototype struct{ this value.Value }
+
+func asIteratorPrototype(_ *es.Agent, v value.Value) (iteratorPrototype, bool) {
+	return iteratorPrototype{v}, true
+}
+
+var iteratorPrototypeBuiltin = es.BuiltinObject[iteratorPrototype]{
+	Name:      "Iterator.prototype",
+	Intrinsic: es.IteratorPrototype,
+	This:      asIteratorPrototype,
+	Properties: []es.Property[iteratorPrototype]{
+		{Symbol: value.SymbolIterator, Method: iteratorPrototype.iterator},
+	},
+}
+
+// iterator is the Symbol.iterator method of %Iterator.prototype%, which makes an iterator iterable.
+func (recv iteratorPrototype) iterator(_ *es.Agent, _ []value.Value) value.Value {
+	return recv.this
+}
+
+var asyncIteratorPrototypeBuiltin = es.BuiltinObject[struct{}]{
+	Name:      "%AsyncIteratorPrototype%",
+	Intrinsic: es.AsyncIteratorPrototype,
+}

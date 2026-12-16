@@ -29,10 +29,13 @@ var objectBuiltin = es.BuiltinClass{
 		Length:    1,
 		Construct: objectConstructor.construct,
 		Properties: []es.Property[objectConstructor]{
+			{Name: "create", Length: 2, Method: objectConstructor.create},
+			{Name: "defineProperties", Length: 2, Method: objectConstructor.defineProperties},
 			{Name: "defineProperty", Length: 3, Method: objectConstructor.defineProperty},
 			{Name: "getOwnPropertyDescriptor", Length: 2, Method: objectConstructor.getOwnPropertyDescriptor},
 			{Name: "getOwnPropertyNames", Length: 1, Method: objectConstructor.getOwnPropertyNames},
 			{Name: "getPrototypeOf", Length: 1, Method: objectConstructor.getPrototypeOf},
+			{Name: "keys", Length: 1, Method: objectConstructor.keys},
 			{Name: "prototype", Value: es.ObjectPrototype, Attrs: es.ConstantAttrs},
 		},
 	},
@@ -43,6 +46,7 @@ var objectBuiltin = es.BuiltinClass{
 		Properties: []es.Property[objectPrototype]{
 			{Name: "constructor", Value: es.ObjectConstructor},
 			{Name: "hasOwnProperty", Length: 1, Method: objectPrototype.hasOwnProperty},
+			{Name: "isPrototypeOf", Length: 1, Method: objectPrototype.isPrototypeOf},
 			{Name: "propertyIsEnumerable", Length: 1, Method: objectPrototype.propertyIsEnumerable},
 			{Name: "toString", Method: objectPrototype.toString},
 			{Name: "valueOf", Method: objectPrototype.valueOf},
@@ -60,6 +64,49 @@ func (objectConstructor) construct(c *es.Agent, args []value.Value, newTarget *e
 		return es.NewObject(c, c.Realm().Intrinsic(es.ObjectPrototype)).Value()
 	}
 	return es.ToObject(c, v).Value()
+}
+
+func (objectConstructor) create(c *es.Agent, args []value.Value) value.Value {
+	proto := es.Argument(args, 0)
+	if !proto.IsObject() && !proto.IsNull() {
+		c.ThrowTypeError(es.NotA("the prototype of Object.create", proto, "an object or null"))
+	}
+	obj := es.NewObject(c, es.ObjectOf(proto))
+	if properties := es.Argument(args, 1); !properties.IsUndefined() {
+		objectDefineProperties(c, obj, properties)
+	}
+	return obj.Value()
+}
+
+func (objectConstructor) defineProperties(c *es.Agent, args []value.Value) value.Value {
+	obj := es.ObjectOf(es.Argument(args, 0))
+	if obj == nil {
+		c.ThrowTypeError(es.NotA("the target of Object.defineProperties", es.Argument(args, 0), "an object"))
+	}
+	objectDefineProperties(c, obj, es.Argument(args, 1))
+	return obj.Value()
+}
+
+// objectDefineProperties is ObjectDefineProperties, which defines on obj the properties that the enumerable own
+// properties of properties describe.
+func objectDefineProperties(c *es.Agent, obj *es.Object, properties value.Value) {
+	props := es.ToObject(c, properties)
+	type definition struct {
+		key  value.Key
+		desc es.PropertyDescriptor
+	}
+	var descriptors []definition
+	for _, k := range props.OwnPropertyKeys(c) {
+		c.Safepoint()
+		if propDesc, ok := props.GetOwnProperty(c, k); ok && propDesc.Attrs&es.AttrEnumerable != 0 {
+			descObj := props.Get(c, k, props.Value())
+			descriptors = append(descriptors, definition{key: k, desc: es.ToPropertyDescriptor(c, descObj)})
+		}
+	}
+	for _, d := range descriptors {
+		c.Safepoint()
+		es.DefinePropertyOrThrow(c, obj, d.key, d.desc)
+	}
 }
 
 func (objectConstructor) defineProperty(c *es.Agent, args []value.Value) value.Value {
@@ -91,9 +138,31 @@ func (objectConstructor) getPrototypeOf(c *es.Agent, args []value.Value) value.V
 	return orNull(es.ToObject(c, es.Argument(args, 0)).GetPrototypeOf(c))
 }
 
+func (objectConstructor) keys(c *es.Agent, args []value.Value) value.Value {
+	keys, _ := es.EnumerableOwnProperties(c, es.ToObject(c, es.Argument(args, 0)), false)
+	return arrayOfKeys(c, keys)
+}
+
 func (recv objectPrototype) hasOwnProperty(c *es.Agent, args []value.Value) value.Value {
 	k := es.ToPropertyKey(c, es.Argument(args, 0))
 	return value.Bool(es.HasOwnProperty(c, es.ToObject(c, recv.this), k))
+}
+
+func (recv objectPrototype) isPrototypeOf(c *es.Agent, args []value.Value) value.Value {
+	target := es.ObjectOf(es.Argument(args, 0))
+	if target == nil {
+		return value.False()
+	}
+	obj := es.ToObject(c, recv.this)
+	for {
+		c.Safepoint()
+		if target = target.GetPrototypeOf(c); target == nil {
+			return value.False()
+		}
+		if target == obj {
+			return value.True()
+		}
+	}
 }
 
 func (recv objectPrototype) propertyIsEnumerable(c *es.Agent, args []value.Value) value.Value {

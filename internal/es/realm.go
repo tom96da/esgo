@@ -21,6 +21,7 @@ const (
 	AsyncGeneratorFunctionPrototype
 	AsyncGeneratorPrototype
 	AsyncIteratorPrototype
+	BigIntConstructor
 	BigIntPrototype
 	BooleanConstructor
 	BooleanPrototype
@@ -102,23 +103,21 @@ func setImmutablePrototype(c *Agent, o, proto *Object) bool {
 	return proto == o.GetPrototypeOf(c)
 }
 
-// NewRealm returns a realm with the intrinsics that the object model itself needs. The library installs their
-// properties and adds the other intrinsics.
+// NewRealm returns a realm with a global object and only the intrinsics that no other object can be made without.
 func NewRealm(c *Agent) *Realm {
 	r := &Realm{}
 	objectProto := &ordinary{}
 	InitHeader(c, &objectProto.Object, nil, objectPrototypeKind)
 	objectProto.slots = objectProto.inline[:0:inlineSlots]
-	r.setPrototype(ObjectPrototype, &objectProto.Object)
+	objectProto.MakePrototype()
+	r.SetIntrinsic(ObjectPrototype, &objectProto.Object)
 
 	returnUndefined := &Code{CallN: func(*Agent, *Function, value.Value, []value.Value) value.Value {
 		return value.Undefined()
 	}}
-	r.setPrototype(FunctionPrototype, &NewFunction(c, &objectProto.Object, returnUndefined, r).Object)
-
-	r.setPrototype(PromisePrototype, NewObject(c, &objectProto.Object))
-	r.setPrototype(BigIntPrototype, NewObject(c, &objectProto.Object))
-	newIterationPrototypes(c, r)
+	functionProto := &NewFunction(c, &objectProto.Object, returnUndefined, r).Object
+	functionProto.MakePrototype()
+	r.SetIntrinsic(FunctionPrototype, functionProto)
 
 	throwTypeErrorBuiltin.Create(c, r)
 	r.global = NewObject(c, &objectProto.Object)
@@ -142,22 +141,3 @@ func (throwTypeErrorFunction) call(c *Agent, _ []value.Value) value.Value {
 func (r *Realm) Intrinsic(i Intrinsic) *Object       { return r.intrinsics[i] }
 func (r *Realm) SetIntrinsic(i Intrinsic, o *Object) { r.intrinsics[i] = o }
 func (r *Realm) Global() *Object                     { return r.global }
-
-// newIterationPrototypes makes the prototypes that arrays, iterators, generators and async functions need. The
-// library adds their methods.
-func newIterationPrototypes(c *Agent, r *Realm) {
-	objectProto, functionProto := r.Intrinsic(ObjectPrototype), r.Intrinsic(FunctionPrototype)
-	r.setPrototype(IteratorPrototype, NewObject(c, objectProto))
-	r.setPrototype(AsyncIteratorPrototype, NewObject(c, objectProto))
-	r.setPrototype(GeneratorPrototype, NewObject(c, r.Intrinsic(IteratorPrototype)))
-	r.setPrototype(AsyncGeneratorPrototype, NewObject(c, r.Intrinsic(AsyncIteratorPrototype)))
-	r.setPrototype(GeneratorFunctionPrototype, NewObject(c, functionProto))
-	r.setPrototype(AsyncGeneratorFunctionPrototype, NewObject(c, functionProto))
-	r.setPrototype(AsyncFunctionPrototype, NewObject(c, functionProto))
-	asyncFromSyncIteratorPrototypeBuiltin.Create(c, r)
-}
-
-func (r *Realm) setPrototype(i Intrinsic, o *Object) {
-	o.MakePrototype()
-	r.intrinsics[i] = o
-}

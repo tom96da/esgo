@@ -40,6 +40,19 @@ func callable(c *es.Agent, f value.Value, role string) *es.Object {
 	return obj
 }
 
+// clamp returns the nearest to n of the numbers from 0 to upper.
+func clamp(n, upper float64) float64 { return min(max(n, 0), upper) }
+
+// relativeIndex resolves an argument v that counts from the end of length when it is negative, as the methods that
+// take a start or an end do, to an index from 0 to length.
+func relativeIndex(c *es.Agent, v value.Value, length float64) float64 {
+	n := es.ToIntegerOrInfinity(c, v)
+	if n < 0 {
+		return max(length+n, 0)
+	}
+	return min(n, length)
+}
+
 // addString adds s to builder, and throws RangeError once the string is too long.
 func addString(c *es.Agent, builder *value.Builder, s value.String) {
 	addSubstring(c, builder, s, 0, s.Len())

@@ -11,6 +11,9 @@ func CreateIntrinsics(c *es.Agent, r *es.Realm) {
 	for _, builtin := range []interface {
 		Create(c *es.Agent, r *es.Realm)
 	}{
+		&iteratorPrototypeBuiltin,
+		&asyncIteratorPrototypeBuiltin,
+		&es.AsyncFromSyncIteratorPrototypeBuiltin,
 		&evalBuiltin,
 		&isNaNBuiltin,
 		&objectBuiltin,
@@ -27,6 +30,7 @@ func CreateIntrinsics(c *es.Agent, r *es.Realm) {
 		&aggregateErrorPrototypeBuiltin,
 		&suppressedErrorPrototypeBuiltin,
 		&numberBuiltin,
+		&bigIntBuiltin,
 		&mathBuiltin,
 		&dateBuiltin,
 		&stringBuiltin,
@@ -36,6 +40,12 @@ func CreateIntrinsics(c *es.Agent, r *es.Realm) {
 		&arrayIteratorPrototypeBuiltin,
 		&mapBuiltin,
 		&mapIteratorPrototypeBuiltin,
+		&promisePrototypeBuiltin,
+		&generatorFunctionPrototypeBuiltin,
+		&asyncGeneratorFunctionPrototypeBuiltin,
+		&generatorPrototypeBuiltin,
+		&asyncGeneratorPrototypeBuiltin,
+		&asyncFunctionPrototypeBuiltin,
 		&reflectBuiltin,
 	} {
 		builtin.Create(c, r)
