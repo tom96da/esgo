@@ -29,6 +29,8 @@ type Builder struct {
 	b     []byte   // The current chunk while it is Latin-1, after room for a header.
 	u     []uint16 // The current chunk once it is not.
 	n     int      // The units in all, which go on counting past MaxLength while nothing is kept any more.
+
+	parent String // The text whose pieces the string shares, and empty before the first.
 }
 
 func (bd *Builder) Len() int { return bd.n }
@@ -41,7 +43,7 @@ func (bd *Builder) AddString(s String, i, j int) {
 	if j-i >= ropeMin {
 		bd.flush()
 		if j-i < s.Len() { // Avoids flattening a string that joins as a whole.
-			s = s.Sub(i, j)
+			s = bd.piece(s.flat(), i, j)
 		}
 		bd.join(s)
 		return
@@ -97,6 +99,9 @@ func (bd *Builder) Build() (String, bool) {
 	}
 	bd.flush()
 	s := bd.parts
+	if !keepsParent(bd.parent.Len(), bd.n) {
+		s = copyFlat(s) // Keeps a short string from keeping a long text alive.
+	}
 	*bd = Builder{}
 	if s.Len() == 0 {
 		return emptyString, true
@@ -111,6 +116,16 @@ func (bd *Builder) count(k int) bool {
 		return false
 	}
 	return true
+}
+
+// piece returns the units of the flat string s from i up to but not including j. The pieces of one text are shared
+// whatever part of it each is, which keeps a string that has most of a text from copying it.
+func (bd *Builder) piece(s String, i, j int) String {
+	if bd.parent.Len() > 0 && bd.parent.p != s.p {
+		return s.Sub(i, j)
+	}
+	bd.parent = s
+	return s.share(i, j-i)
 }
 
 // join adds s to what is done.
@@ -216,4 +231,12 @@ func anyWide(units []uint16) bool {
 		or |= c
 	}
 	return or >= latin1Units
+}
+
+// copyFlat returns the units of s in a payload of their own.
+func copyFlat(s String) String {
+	if s.rope() {
+		return flatten(s)
+	}
+	return s.copyUnits(0, s.Len())
 }

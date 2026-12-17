@@ -33,20 +33,36 @@ func (s String) Sub(i, j int) String {
 		return emptyString
 	case n == 1:
 		return FromUnit(str.unit(i))
-	case n >= shareMin && (str.Len() <= shareFreeParent || n*shareFraction >= str.Len()):
-		if str.isLatin1() {
-			return String{p: unsafe.Add(str.p, i), w: lengthWord(n) | str.w&(flagLatin1|flagASCII)}
-		}
-		// Left without flagWide, as the part may lack a wide unit.
-		return String{p: unsafe.Add(str.p, bytesPerUnit*i), w: lengthWord(n)}
-	case str.isLatin1():
-		out, d := allocLatin1(n)
-		copy(d, str.bytes()[i:j])
-		out.w |= str.w & flagASCII
+	case n >= shareMin && keepsParent(str.Len(), n):
+		return str.share(i, n)
+	}
+	return str.copyUnits(i, n)
+}
+
+// keepsParent reports whether shared units in all may keep a string of parent units alive.
+func keepsParent(parent, shared int) bool {
+	return parent <= shareFreeParent || shared*shareFraction >= parent
+}
+
+// copyUnits requires a flat string and n units from i in it.
+func (s String) copyUnits(i, n int) String {
+	if s.isLatin1() {
+		out, b := allocLatin1(n)
+		copy(b, s.bytes()[i:i+n])
+		out.w |= s.w & flagASCII
 		return out
 	}
-	out, _ := FromUTF16(str.units()[i:j])
+	out, _ := FromUTF16(s.units()[i : i+n])
 	return out
+}
+
+// share requires a flat string and n units from i in it.
+func (s String) share(i, n int) String {
+	if s.isLatin1() {
+		return String{p: unsafe.Add(s.p, i), w: lengthWord(n) | s.w&(flagLatin1|flagASCII)}
+	}
+	// Left without flagWide, as the part may lack a wide unit.
+	return String{p: unsafe.Add(s.p, bytesPerUnit*i), w: lengthWord(n)}
 }
 
 // CharCodeAt returns the code unit at i, and -1 if i is out of range.
