@@ -182,6 +182,10 @@ func readMatch(c *es.Agent, result *es.Object, s value.String) *matchedText {
 
 func (obj regExpPrototype) search(c *es.Agent, args []value.Value) value.Value {
 	s := es.ToString(c, es.Argument(args, 0))
+	// Avoids an array for the match. The steps restore lastIndex, so they show only when it cannot be written.
+	if re, ok := unmodifiedRegExp(c, obj.Object); ok && re.lastIndexWritable(c) {
+		return re.searchDirect(s)
+	}
 	previous := obj.Get(c, keyLastIndex, obj.Value())
 	if !value.SameValue(previous, value.Number(0)) {
 		setLastIndex(c, obj.Object, 0)
@@ -194,6 +198,22 @@ func (obj regExpPrototype) search(c *es.Agent, args []value.Value) value.Value {
 		return value.Number(-1)
 	}
 	return result.Get(c, keyIndex, result.Value())
+}
+
+func (obj *regExpObject) searchDirect(s value.String) value.Value {
+	var index int
+	if text, ok := s.Latin1(); ok {
+		index = obj.matcher.Latin1().Search(text)
+	} else {
+		index = obj.matcher.UTF16().Search(sharedUTF16(s))
+	}
+	return value.Number(float64(index))
+}
+
+// lastIndexWritable reports whether a write of lastIndex succeeds.
+func (obj *regExpObject) lastIndexWritable(c *es.Agent) bool {
+	desc, ok := obj.GetOwnProperty(c, keyLastIndex)
+	return ok && desc.Attrs&es.AttrWritable != 0
 }
 
 //nolint:gocognit // the specification's steps in order, to be checked against it
