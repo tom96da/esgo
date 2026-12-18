@@ -345,7 +345,25 @@ func (obj regExpSource) hasFlag(flag re7es.Flag) value.Value {
 }
 
 func (obj regExpPrototype) test(c *es.Agent, args []value.Value) value.Value {
-	return value.Bool(regExpExec(c, obj.Object, es.ToString(c, es.Argument(args, 0))) != nil)
+	s := es.ToString(c, es.Argument(args, 0))
+	// Avoids an array for the match.
+	if re, ok := unmodifiedRegExp(c, obj.Object); ok {
+		return re.testDirect(c, s)
+	}
+	return value.Bool(regExpExec(c, obj.Object, s) != nil)
+}
+
+func (obj *regExpObject) testDirect(c *es.Agent, s value.String) value.Value {
+	return value.Bool(obj.withLastIndex(c, s, func(lastIndex int) (int, bool) {
+		obj.matcher.SetLastIndex(lastIndex)
+		var found bool
+		if text, ok := s.Latin1(); ok {
+			found = obj.matcher.Latin1().Test(text)
+		} else {
+			found = obj.matcher.UTF16().Test(sharedUTF16(s))
+		}
+		return obj.matcher.LastIndex(), found
+	}))
 }
 
 func (obj regExpPrototype) toString(c *es.Agent, _ []value.Value) value.Value {
@@ -394,25 +412,37 @@ func unmodifiedExec(c *es.Agent) bool {
 
 // builtinExec is RegExpBuiltinExec, which returns nil for no match.
 func (obj *regExpObject) builtinExec(c *es.Agent, s value.String) *es.Object {
+	var match *regExpMatch
+	if !obj.withLastIndex(c, s, func(lastIndex int) (int, bool) {
+		if match = obj.execFrom(s, lastIndex); match == nil {
+			return 0, false
+		}
+		return match.indices[0][1], true
+	}) {
+		return nil
+	}
+	return obj.matchArray(c, s, match)
+}
+
+// withLastIndex reads and writes lastIndex as RegExpBuiltinExec does, before and after find, which looks for a match
+// of s from an index and returns where it ends. Without g and y, the end is not used.
+func (obj *regExpObject) withLastIndex(c *es.Agent, s value.String, find func(lastIndex int) (int, bool)) bool {
 	lastIndex := getLastIndex(c, &obj.Object)
 	counts := obj.flags&(re7es.Global|re7es.Sticky) != 0
 	if !counts {
 		lastIndex = 0
 	}
-	var match *regExpMatch
+	end, found := 0, false
 	if lastIndex <= float64(s.Len()) {
-		match = obj.match(s, int(lastIndex))
-	}
-	if match == nil {
-		if counts {
-			setLastIndex(c, &obj.Object, 0)
-		}
-		return nil
+		end, found = find(int(lastIndex))
 	}
 	if counts {
-		setLastIndex(c, &obj.Object, float64(match.indices[0][1]))
+		if !found {
+			end = 0
+		}
+		setLastIndex(c, &obj.Object, float64(end))
 	}
-	return obj.matchArray(c, s, match)
+	return found
 }
 
 // regExpMatch holds the positions of a match and of its groups, which are -1 for a group that took no part.
@@ -421,8 +451,8 @@ type regExpMatch struct {
 	groups  []re7es.IndexGroup
 }
 
-// match runs the matcher on s from lastIndex.
-func (obj *regExpObject) match(s value.String, lastIndex int) *regExpMatch {
+// execFrom runs the matcher on s from lastIndex, and returns nil for no match.
+func (obj *regExpObject) execFrom(s value.String, lastIndex int) *regExpMatch {
 	obj.matcher.SetLastIndex(lastIndex)
 	if text, ok := s.Latin1(); ok {
 		if result := obj.matcher.Latin1().Exec(text); result != nil {
@@ -430,8 +460,7 @@ func (obj *regExpObject) match(s value.String, lastIndex int) *regExpMatch {
 		}
 		return nil
 	}
-	units, _ := s.UTF16()
-	if result := obj.matcher.UTF16().Exec(units); result != nil {
+	if result := obj.matcher.UTF16().Exec(sharedUTF16(s)); result != nil {
 		return &regExpMatch{indices: result.Indices, groups: result.IndexGroups}
 	}
 	return nil
