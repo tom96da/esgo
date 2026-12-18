@@ -36,6 +36,7 @@ func CreateIntrinsics(c *es.Agent, r *es.Realm) {
 		&dateBuiltin,
 		&stringBuiltin,
 		&stringIteratorPrototypeBuiltin,
+		&regExpPrototypeExecBuiltin,
 		&regExpBuiltin,
 		&regExpStringIteratorPrototypeBuiltin,
 		&arrayPrototypeValuesBuiltin,

@@ -6,6 +6,9 @@ package builtins
 import (
 	"strings"
 
+	"github.com/tom96da/re7"
+	re7es "github.com/tom96da/re7/es"
+
 	"github.com/tom96da/esgo/internal/es"
 	"github.com/tom96da/esgo/internal/value"
 )
@@ -30,6 +33,16 @@ func getFlags(c *es.Agent, obj *es.Object) matchFlags {
 		text: text, global: strings.Contains(flags, "g"), sticky: strings.Contains(flags, "y"),
 		unicode: strings.ContainsAny(flags, "uv"),
 	}
+}
+
+// unmodifiedGlobalRegExp returns the RegExp of obj for a method that matches the whole text by flags, when the result
+// of a match reaches no code of a program and the RegExp's own flags make it match as flags do.
+func unmodifiedGlobalRegExp(c *es.Agent, obj *es.Object, flags matchFlags) (*regExpObject, bool) {
+	if !flags.global {
+		return nil, false
+	}
+	re, ok := unmodifiedRegExp(c, obj)
+	return re, ok && re.flags&re7es.Global != 0 && flags.unicode == (re.flags&(re7es.Unicode|re7es.UnicodeSets) != 0)
 }
 
 // matchedString returns the text of a match, and moves the lastIndex of obj past an empty one.
@@ -83,6 +96,10 @@ func (obj regExpPrototype) replace(c *es.Agent, args []value.Value) value.Value 
 	if flags.global {
 		setLastIndex(c, obj.Object, 0)
 	}
+	// Avoids an array for each match.
+	if re, ok := unmodifiedGlobalRegExp(c, obj.Object, flags); ok && replace.function.IsUndefined() {
+		return re.replaceTemplateDirect(c, s, replace.template)
+	}
 	var results []*es.Object
 	for {
 		c.Safepoint()
@@ -110,6 +127,37 @@ func (obj regExpPrototype) replace(c *es.Agent, args []value.Value) value.Value 
 	}
 	if next < s.Len() {
 		addSubstring(c, &builder, s, next, s.Len())
+	}
+	return build(c, &builder).Value()
+}
+
+func (obj *regExpObject) replaceTemplateDirect(c *es.Agent, s, template value.String) value.Value {
+	var builder value.Builder
+	text, isLatin1 := s.Latin1()
+	if replacement, ok := template.Latin1(); ok && isLatin1 {
+		view := obj.matcher.Latin1()
+		view.Hooks = re7es.Hooks[byte]{
+			re7.OnResult(func(p re7.Piece[byte]) {
+				from := s
+				if p.Kind == re7.PieceReplacement {
+					from = template
+				}
+				addSubstring(c, &builder, from, p.Start, p.End)
+			}),
+		}
+		view.Replace(text, replacement)
+	} else {
+		view := obj.matcher.UTF16()
+		view.Hooks = re7es.Hooks[uint16]{
+			re7.OnResult(func(p re7.Piece[uint16]) {
+				from := s
+				if p.Kind == re7.PieceReplacement {
+					from = template
+				}
+				addSubstring(c, &builder, from, p.Start, p.End)
+			}),
+		}
+		view.Replace(sharedUTF16(s), sharedUTF16(template))
 	}
 	return build(c, &builder).Value()
 }

@@ -76,6 +76,14 @@ func build(c *es.Agent, builder *value.Builder) value.String {
 	return s
 }
 
+// sharedUTF16 returns the units of s, which the caller must not change. Avoids a copy when s is UTF-16.
+func sharedUTF16(s value.String) []uint16 {
+	if units, ok := s.UTF16(); ok {
+		return units
+	}
+	return s.ToUTF16()
+}
+
 // orNull returns obj as a value, which is null for none.
 func orNull(obj *es.Object) value.Value {
 	if obj == nil {

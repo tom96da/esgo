@@ -18,7 +18,8 @@ import (
 // RegExp (Regular Expression) Objects (22.2).
 
 // regExpObject is a RegExp with its [[RegExpMatcher]]. The matcher always gives the positions of the groups, so it
-// has the d flag whether flags, the [[OriginalFlags]], have it or not.
+// has the d flag whether flags, the [[OriginalFlags]], have it or not. A call of it for Latin-1 text and one for
+// UTF-16 text each have a listener of their own, which avoids an allocation for one that they share.
 type regExpObject struct {
 	es.Object
 
@@ -127,7 +128,7 @@ var regExpBuiltin = es.BuiltinClass{
 			This: asRegExp,
 			What: "a RegExp",
 			Properties: []es.Property[*regExpObject]{
-				{Name: "exec", Length: 1, Method: (*regExpObject).exec},
+				{Name: "exec", Value: es.RegExpPrototypeExec},
 				{Name: "compile", Length: 2, Method: (*regExpObject).compile},
 			},
 			Also: &es.Methods[regExpSource]{
@@ -147,6 +148,16 @@ var regExpBuiltin = es.BuiltinClass{
 			},
 		},
 	},
+}
+
+var regExpPrototypeExecBuiltin = es.BuiltinFunction[*regExpObject]{
+	Object:    "RegExp.prototype",
+	Intrinsic: es.RegExpPrototypeExec,
+	Name:      "exec",
+	Length:    1,
+	This:      asRegExp,
+	What:      "a RegExp",
+	Method:    (*regExpObject).exec,
 }
 
 // regExpCreate is RegExpCreate.
@@ -358,6 +369,27 @@ func regExpExec(c *es.Agent, obj *es.Object, s value.String) *es.Object {
 		c.ThrowTypeError(es.NotA("an object without a callable exec method", obj.Value(), "a RegExp"))
 	}
 	return re.builtinExec(c, s)
+}
+
+// unmodifiedRegExp returns the RegExp of obj when RegExpExec of obj would find the built-in exec, through data
+// properties only. The result of a match then reaches no code of a program, so a method whose name ends in Direct may
+// take all of its matches from the matcher in one call.
+func unmodifiedRegExp(c *es.Agent, obj *es.Object) (*regExpObject, bool) {
+	re, ok := asRegExp(c, obj.Value())
+	if !ok || obj.GetPrototypeOf(c) != c.Realm().Intrinsic(es.RegExpPrototype) {
+		return nil, false
+	}
+	if _, own := obj.GetOwnProperty(c, keyExec); own {
+		return nil, false
+	}
+	return re, unmodifiedExec(c)
+}
+
+// unmodifiedExec reports whether %RegExp.prototype% of the current realm has the built-in exec as a data property.
+func unmodifiedExec(c *es.Agent) bool {
+	r := c.Realm()
+	exec, ok := r.Intrinsic(es.RegExpPrototype).GetOwnProperty(c, keyExec)
+	return ok && exec.IsData() && es.ObjectOf(exec.Value) == r.Intrinsic(es.RegExpPrototypeExec)
 }
 
 // builtinExec is RegExpBuiltinExec, which returns nil for no match.

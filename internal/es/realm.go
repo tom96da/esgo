@@ -55,6 +55,7 @@ const (
 	Reflect
 	RegExpConstructor
 	RegExpPrototype
+	RegExpPrototypeExec
 	RegExpStringIteratorPrototype
 	StringConstructor
 	StringIteratorPrototype
