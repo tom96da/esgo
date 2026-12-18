@@ -241,7 +241,7 @@ func (obj *regExpObject) lastIndexWritable(c *es.Agent) bool {
 	return ok && desc.Attrs&es.AttrWritable != 0
 }
 
-//nolint:gocognit // the specification's steps in order, to be checked against it
+//nolint:gocognit,funlen // the specification's steps in order, to be checked against it
 func (obj regExpPrototype) split(c *es.Agent, args []value.Value) value.Value {
 	s := es.ToString(c, es.Argument(args, 0))
 	ctor := es.SpeciesConstructor(c, obj.Object, c.Realm().Intrinsic(es.RegExpConstructor))
@@ -250,8 +250,13 @@ func (obj regExpPrototype) split(c *es.Agent, args []value.Value) value.Value {
 	if !flags.sticky {
 		splitFlags = es.Concat(c, splitFlags, es.GoString("y"))
 	}
-	splitter := es.ObjectOf(es.Construct(c, ctor, []value.Value{obj.Value(), splitFlags.Value()}, nil))
+	making := startSplitter(c, ctor, obj.Object, splitFlags)
 	limit := splitLimit(c, es.Argument(args, 1))
+	// Avoids the splitter, and an array for each match.
+	if re, ok := making.unmodifiedSplitter(c); ok {
+		return re.splitDirect(c, s, limit)
+	}
+	splitter := making.finish(c)
 	if limit == 0 {
 		return es.CreateArrayFromList(c, nil).Value()
 	}
@@ -292,6 +297,91 @@ func (obj regExpPrototype) split(c *es.Agent, args []value.Value) value.Value {
 	}
 	parts = append(parts, s.Sub(lastMatchEnd, s.Len()).Value())
 	return es.CreateArrayFromList(c, parts).Value()
+}
+
+func (obj *regExpObject) splitDirect(c *es.Agent, s value.String, limit float64) value.Value {
+	if limit == 0 {
+		return es.CreateArrayFromList(c, nil).Value()
+	}
+	n := -1
+	if limit < maxSplitLimit {
+		n = int(limit)
+	}
+	var parts []value.Value
+	if text, ok := s.Latin1(); ok {
+		view := obj.matcher.Latin1()
+		view.Hooks = re7es.Hooks[byte]{
+			re7.OnResult(func(p re7.Piece[byte]) {
+				part := value.Undefined()
+				if p.Kind != re7.PieceMissing {
+					part = s.Sub(p.Start, p.End).Value()
+				}
+				parts = append(parts, part)
+			}),
+		}
+		view.Split(text, n)
+	} else {
+		view := obj.matcher.UTF16()
+		view.Hooks = re7es.Hooks[uint16]{
+			re7.OnResult(func(p re7.Piece[uint16]) {
+				part := value.Undefined()
+				if p.Kind != re7.PieceMissing {
+					part = s.Sub(p.Start, p.End).Value()
+				}
+				parts = append(parts, part)
+			}),
+		}
+		view.Split(sharedUTF16(s), n)
+	}
+	return es.CreateArrayFromList(c, parts).Value()
+}
+
+// splitterMaking is the Construct of the splitter of a split, whose last part, which no code of a program sees, is
+// left until the splitter is needed.
+type splitterMaking struct {
+	splitter *es.Object // Nil until it is made.
+	re       *regExpObject
+	matcher  *re7es.Regexp // The matcher of re when Construct read it, which compile may replace later.
+	flags    string
+}
+
+// startSplitter does what a program sees of the Construct of ctor with obj and flags.
+func startSplitter(c *es.Agent, ctor, obj *es.Object, flags value.String) splitterMaking {
+	re, ok := asRegExp(c, obj.Value())
+	if !ok || ctor != c.Realm().Intrinsic(es.RegExpConstructor) {
+		splitter := es.Construct(c, ctor, []value.Value{obj.Value(), flags.Value()}, nil)
+		return splitterMaking{splitter: es.ObjectOf(splitter)}
+	}
+	isRegExp(c, obj.Value()) // Reads @@match, whose getter may compile the RegExp again.
+	making := splitterMaking{re: re, matcher: re.matcher, flags: flags.ToWTF8()}
+	if !re.hasSplitFlags(making.flags) {
+		making.finish(c) // Throws for wrong flags before the limit is read.
+	}
+	return making
+}
+
+// finish returns the splitter, and makes it the first time.
+func (making *splitterMaking) finish(c *es.Agent) *es.Object {
+	if making.splitter == nil {
+		matcher := making.matcher // Keeps the closure from moving making to the heap.
+		splitter := regExpAlloc(c, c.Realm().Intrinsic(es.RegExpConstructor))
+		splitter.initialize(c, making.flags, func(set re7es.Flag) (*re7es.Regexp, error) { return matcher.Clone(set) })
+		making.splitter = &splitter.Object
+	}
+	return making.splitter
+}
+
+// unmodifiedSplitter returns the RegExp that the splitter would be made from, when it matches as the splitter would and
+// the result of a match of the splitter would reach no code of a program.
+func (making *splitterMaking) unmodifiedSplitter(c *es.Agent) (*regExpObject, bool) {
+	return making.re, making.splitter == nil && making.re.matcher == making.matcher && unmodifiedExec(c)
+}
+
+// hasSplitFlags reports whether the flags text are those of the RegExp, apart from the flags that a split ignores.
+func (obj *regExpObject) hasSplitFlags(text string) bool {
+	const ignored = re7es.Global | re7es.Sticky | re7es.HasIndices
+	set, err := re7es.ParseFlags(text)
+	return err == nil && set&^ignored == obj.flags&^ignored
 }
 
 // splitLimit returns the limit of the parts of a split.
