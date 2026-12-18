@@ -61,6 +61,10 @@ func (obj regExpPrototype) match(c *es.Agent, args []value.Value) value.Value {
 		return orNull(regExpExec(c, obj.Object, s))
 	}
 	setLastIndex(c, obj.Object, 0)
+	// Avoids an array for each match.
+	if re, ok := unmodifiedGlobalRegExp(c, obj.Object, flags); ok {
+		return re.matchDirect(c, s)
+	}
 	var matches []value.Value
 	for {
 		c.Safepoint()
@@ -69,6 +73,27 @@ func (obj regExpPrototype) match(c *es.Agent, args []value.Value) value.Value {
 			break
 		}
 		matches = append(matches, matchedString(c, obj.Object, result, s, flags.unicode).Value())
+	}
+	if matches == nil {
+		return value.Null()
+	}
+	return es.CreateArrayFromList(c, matches).Value()
+}
+
+func (obj *regExpObject) matchDirect(c *es.Agent, s value.String) value.Value {
+	var matches []value.Value
+	if text, ok := s.Latin1(); ok {
+		view := obj.matcher.Latin1()
+		view.Hooks = re7es.Hooks[byte]{
+			re7.OnResult(func(p re7.Piece[byte]) { matches = append(matches, s.Sub(p.Start, p.End).Value()) }),
+		}
+		view.Match(text)
+	} else {
+		view := obj.matcher.UTF16()
+		view.Hooks = re7es.Hooks[uint16]{
+			re7.OnResult(func(p re7.Piece[uint16]) { matches = append(matches, s.Sub(p.Start, p.End).Value()) }),
+		}
+		view.Match(sharedUTF16(s))
 	}
 	if matches == nil {
 		return value.Null()
