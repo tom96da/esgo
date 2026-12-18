@@ -85,12 +85,14 @@ func (obj *regExpObject) matchDirect(c *es.Agent, s value.String) value.Value {
 	if text, ok := s.Latin1(); ok {
 		view := obj.matcher.Latin1()
 		view.Hooks = re7es.Hooks[byte]{
+			re7.OnCheckpoint(c.SafepointFunc()),
 			re7.OnResult(func(p re7.Piece[byte]) { matches = append(matches, s.Sub(p.Start, p.End).Value()) }),
 		}
 		view.Match(text)
 	} else {
 		view := obj.matcher.UTF16()
 		view.Hooks = re7es.Hooks[uint16]{
+			re7.OnCheckpoint(c.SafepointFunc()),
 			re7.OnResult(func(p re7.Piece[uint16]) { matches = append(matches, s.Sub(p.Start, p.End).Value()) }),
 		}
 		view.Match(sharedUTF16(s))
@@ -169,6 +171,7 @@ func (obj *regExpObject) replaceTemplateDirect(c *es.Agent, s, template value.St
 	if replacement, ok := template.Latin1(); ok && isLatin1 {
 		view := obj.matcher.Latin1()
 		view.Hooks = re7es.Hooks[byte]{
+			re7.OnCheckpoint(c.SafepointFunc()),
 			re7.OnResult(func(p re7.Piece[byte]) {
 				from := s
 				if p.Kind == re7.PieceReplacement {
@@ -181,6 +184,7 @@ func (obj *regExpObject) replaceTemplateDirect(c *es.Agent, s, template value.St
 	} else {
 		view := obj.matcher.UTF16()
 		view.Hooks = re7es.Hooks[uint16]{
+			re7.OnCheckpoint(c.SafepointFunc()),
 			re7.OnResult(func(p re7.Piece[uint16]) {
 				from := s
 				if p.Kind == re7.PieceReplacement {
@@ -199,6 +203,7 @@ func (obj *regExpObject) replaceFunctionDirect(c *es.Agent, s value.String, repl
 	if text, ok := s.Latin1(); ok {
 		view := obj.matcher.Latin1()
 		view.Hooks = re7es.Hooks[byte]{
+			re7.OnCheckpoint(c.SafepointFunc()),
 			re7.OnResult(func(p re7.Piece[byte]) { addSubstring(c, &builder, s, p.Start, p.End) }),
 		}
 		view.ReplaceFunc(text, func(args re7es.ReplacerArgs[byte]) []byte {
@@ -208,6 +213,7 @@ func (obj *regExpObject) replaceFunctionDirect(c *es.Agent, s value.String, repl
 	} else {
 		view := obj.matcher.UTF16()
 		view.Hooks = re7es.Hooks[uint16]{
+			re7.OnCheckpoint(c.SafepointFunc()),
 			re7.OnResult(func(p re7.Piece[uint16]) { addSubstring(c, &builder, s, p.Start, p.End) }),
 		}
 		view.ReplaceFunc(sharedUTF16(s), func(args re7es.ReplacerArgs[uint16]) []uint16 {
@@ -261,7 +267,7 @@ func (obj regExpPrototype) search(c *es.Agent, args []value.Value) value.Value {
 	s := es.ToString(c, es.Argument(args, 0))
 	// Avoids an array for the match. The steps restore lastIndex, so they show only when it cannot be written.
 	if re, ok := unmodifiedRegExp(c, obj.Object); ok && re.lastIndexWritable(c) {
-		return re.searchDirect(s)
+		return re.searchDirect(c, s)
 	}
 	previous := obj.Get(c, keyLastIndex, obj.Value())
 	if !value.SameValue(previous, value.Number(0)) {
@@ -277,12 +283,16 @@ func (obj regExpPrototype) search(c *es.Agent, args []value.Value) value.Value {
 	return result.Get(c, keyIndex, result.Value())
 }
 
-func (obj *regExpObject) searchDirect(s value.String) value.Value {
+func (obj *regExpObject) searchDirect(c *es.Agent, s value.String) value.Value {
 	var index int
 	if text, ok := s.Latin1(); ok {
-		index = obj.matcher.Latin1().Search(text)
+		view := obj.matcher.Latin1()
+		view.Hooks = re7es.Hooks[byte]{re7.OnCheckpoint(c.SafepointFunc())}
+		index = view.Search(text)
 	} else {
-		index = obj.matcher.UTF16().Search(sharedUTF16(s))
+		view := obj.matcher.UTF16()
+		view.Hooks = re7es.Hooks[uint16]{re7.OnCheckpoint(c.SafepointFunc())}
+		index = view.Search(sharedUTF16(s))
 	}
 	return value.Number(float64(index))
 }
@@ -363,6 +373,7 @@ func (obj *regExpObject) splitDirect(c *es.Agent, s value.String, limit float64)
 	if text, ok := s.Latin1(); ok {
 		view := obj.matcher.Latin1()
 		view.Hooks = re7es.Hooks[byte]{
+			re7.OnCheckpoint(c.SafepointFunc()),
 			re7.OnResult(func(p re7.Piece[byte]) {
 				part := value.Undefined()
 				if p.Kind != re7.PieceMissing {
@@ -375,6 +386,7 @@ func (obj *regExpObject) splitDirect(c *es.Agent, s value.String, limit float64)
 	} else {
 		view := obj.matcher.UTF16()
 		view.Hooks = re7es.Hooks[uint16]{
+			re7.OnCheckpoint(c.SafepointFunc()),
 			re7.OnResult(func(p re7.Piece[uint16]) {
 				part := value.Undefined()
 				if p.Kind != re7.PieceMissing {

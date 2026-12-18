@@ -358,9 +358,13 @@ func (obj *regExpObject) testDirect(c *es.Agent, s value.String) value.Value {
 		obj.matcher.SetLastIndex(lastIndex)
 		var found bool
 		if text, ok := s.Latin1(); ok {
-			found = obj.matcher.Latin1().Test(text)
+			view := obj.matcher.Latin1()
+			view.Hooks = re7es.Hooks[byte]{re7.OnCheckpoint(c.SafepointFunc())}
+			found = view.Test(text)
 		} else {
-			found = obj.matcher.UTF16().Test(sharedUTF16(s))
+			view := obj.matcher.UTF16()
+			view.Hooks = re7es.Hooks[uint16]{re7.OnCheckpoint(c.SafepointFunc())}
+			found = view.Test(sharedUTF16(s))
 		}
 		return obj.matcher.LastIndex(), found
 	}))
@@ -414,7 +418,7 @@ func unmodifiedExec(c *es.Agent) bool {
 func (obj *regExpObject) builtinExec(c *es.Agent, s value.String) *es.Object {
 	var match *regExpMatch
 	if !obj.withLastIndex(c, s, func(lastIndex int) (int, bool) {
-		if match = obj.execFrom(s, lastIndex); match == nil {
+		if match = obj.execFrom(c, s, lastIndex); match == nil {
 			return 0, false
 		}
 		return match.indices[0][1], true
@@ -452,15 +456,19 @@ type regExpMatch struct {
 }
 
 // execFrom runs the matcher on s from lastIndex, and returns nil for no match.
-func (obj *regExpObject) execFrom(s value.String, lastIndex int) *regExpMatch {
+func (obj *regExpObject) execFrom(c *es.Agent, s value.String, lastIndex int) *regExpMatch {
 	obj.matcher.SetLastIndex(lastIndex)
 	if text, ok := s.Latin1(); ok {
-		if result := obj.matcher.Latin1().Exec(text); result != nil {
+		view := obj.matcher.Latin1()
+		view.Hooks = re7es.Hooks[byte]{re7.OnCheckpoint(c.SafepointFunc())}
+		if result := view.Exec(text); result != nil {
 			return &regExpMatch{indices: result.Indices, groups: result.IndexGroups}
 		}
 		return nil
 	}
-	if result := obj.matcher.UTF16().Exec(sharedUTF16(s)); result != nil {
+	view := obj.matcher.UTF16()
+	view.Hooks = re7es.Hooks[uint16]{re7.OnCheckpoint(c.SafepointFunc())}
+	if result := view.Exec(sharedUTF16(s)); result != nil {
 		return &regExpMatch{indices: result.Indices, groups: result.IndexGroups}
 	}
 	return nil

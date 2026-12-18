@@ -54,6 +54,8 @@ type Agent struct {
 	safepointWork    []Job
 	safepointPending atomic.Bool
 
+	safepointFunc func() // Nil until SafepointFunc makes it.
+
 	// Stack holds the call frames of the agent.
 	Stack Stack
 	// CaptureStack records the call stack on a new error object, and nil records none.
@@ -123,6 +125,14 @@ func (c *Agent) RequestSafepoint(job Job) {
 
 // Interrupt terminates the agent at its next safepoint. Any goroutine may call it.
 func (c *Agent) Interrupt() { c.RequestSafepoint(func(c *Agent) { c.Terminate() }) }
+
+// SafepointFunc returns Safepoint as a function. Avoids making the function again each time that it is passed on.
+func (c *Agent) SafepointFunc() func() {
+	if c.safepointFunc == nil {
+		c.safepointFunc = c.Safepoint
+	}
+	return c.safepointFunc
+}
 
 // Safepoint runs the work that other goroutines asked for. What runs for long calls it from time to time.
 func (c *Agent) Safepoint() {
