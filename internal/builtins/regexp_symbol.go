@@ -122,8 +122,8 @@ func (obj regExpPrototype) replace(c *es.Agent, args []value.Value) value.Value 
 		setLastIndex(c, obj.Object, 0)
 	}
 	// Avoids an array for each match.
-	if re, ok := unmodifiedGlobalRegExp(c, obj.Object, flags); ok && replace.function.IsUndefined() {
-		return re.replaceTemplateDirect(c, s, replace.template)
+	if re, ok := unmodifiedGlobalRegExp(c, obj.Object, flags); ok {
+		return re.replaceDirect(c, s, replace)
 	}
 	var results []*es.Object
 	for {
@@ -156,6 +156,13 @@ func (obj regExpPrototype) replace(c *es.Agent, args []value.Value) value.Value 
 	return build(c, &builder).Value()
 }
 
+func (obj *regExpObject) replaceDirect(c *es.Agent, s value.String, replace *replacer) value.Value {
+	if replace.function.IsUndefined() {
+		return obj.replaceTemplateDirect(c, s, replace.template)
+	}
+	return obj.replaceFunctionDirect(c, s, replace)
+}
+
 func (obj *regExpObject) replaceTemplateDirect(c *es.Agent, s, template value.String) value.Value {
 	var builder value.Builder
 	text, isLatin1 := s.Latin1()
@@ -185,6 +192,51 @@ func (obj *regExpObject) replaceTemplateDirect(c *es.Agent, s, template value.St
 		view.Replace(sharedUTF16(s), sharedUTF16(template))
 	}
 	return build(c, &builder).Value()
+}
+
+func (obj *regExpObject) replaceFunctionDirect(c *es.Agent, s value.String, replace *replacer) value.Value {
+	var builder value.Builder
+	if text, ok := s.Latin1(); ok {
+		view := obj.matcher.Latin1()
+		view.Hooks = re7es.Hooks[byte]{
+			re7.OnResult(func(p re7.Piece[byte]) { addSubstring(c, &builder, s, p.Start, p.End) }),
+		}
+		view.ReplaceFunc(text, func(args re7es.ReplacerArgs[byte]) []byte {
+			addString(c, &builder, replace.replacement(c, readReplacerArgs(c, args, s, s.SubOfLatin1)))
+			return nil // Avoids a copy of the replacement, which the builder has already.
+		})
+	} else {
+		view := obj.matcher.UTF16()
+		view.Hooks = re7es.Hooks[uint16]{
+			re7.OnResult(func(p re7.Piece[uint16]) { addSubstring(c, &builder, s, p.Start, p.End) }),
+		}
+		view.ReplaceFunc(sharedUTF16(s), func(args re7es.ReplacerArgs[uint16]) []uint16 {
+			addString(c, &builder, replace.replacement(c, readReplacerArgs(c, args, s, s.SubOfUTF16)))
+			return nil // Avoids a copy of the replacement, which the builder has already.
+		})
+	}
+	return build(c, &builder).Value()
+}
+
+// readReplacerArgs reads a match of s that re7 gives to a replacement function, where stringOf makes the string of a
+// part of s.
+func readReplacerArgs[S byte | uint16](c *es.Agent, args re7es.ReplacerArgs[S], s value.String,
+	stringOf func(part []S) value.String,
+) *matchedText {
+	substring := func(part []S) value.Value {
+		if part == nil {
+			return value.Undefined()
+		}
+		return stringOf(part).Value()
+	}
+	captures := make([]value.Value, len(args.Captures))
+	for i, capture := range args.Captures {
+		captures[i] = substring(capture)
+	}
+	groups := groupsObject(c, args.Groups, func(g re7es.Group[S]) (string, value.Value) {
+		return g.Name, substring(g.Value)
+	})
+	return &matchedText{s: s, matched: stringOf(args.Match), position: args.Offset, captures: captures, groups: groups}
 }
 
 // readMatch reads the result of a match of s, which may be any object, as RegExp.prototype[Symbol.replace] does.

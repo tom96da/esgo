@@ -39,6 +39,49 @@ func (s String) Sub(i, j int) String {
 	return str.copyUnits(i, n)
 }
 
+// SubOfLatin1 returns the units of s that part holds, where part is a slice of the bytes that s shares as Latin-1,
+// sharing or copying them by the rule of a substring. A part that does not lie in those bytes is copied.
+func (s String) SubOfLatin1(part []byte) String {
+	if len(part) == 0 {
+		return emptyString
+	}
+	str := s.flat()
+	if str.isLatin1() {
+		if i, ok := offsetIn(str, unsafe.Pointer(&part[0]), len(part), 1); ok {
+			return str.Sub(i, i+len(part))
+		}
+	}
+	out, _ := FromLatin1(part)
+	return out
+}
+
+// SubOfUTF16 returns the units of s that part holds, where part is a slice of the units that s shares as UTF-16,
+// sharing or copying them by the rule of a substring. A part that does not lie in those units is copied.
+func (s String) SubOfUTF16(part []uint16) String {
+	if len(part) == 0 {
+		return emptyString
+	}
+	str := s.flat()
+	if !str.isLatin1() {
+		if i, ok := offsetIn(str, unsafe.Pointer(&part[0]), len(part), bytesPerUnit); ok {
+			return str.Sub(i, i+len(part))
+		}
+	}
+	out, _ := FromUTF16(part)
+	return out
+}
+
+// offsetIn returns the unit at which n units of size bytes at p lie in the payload of the flat string s, and false
+// when they do not lie in it.
+func offsetIn(s String, p unsafe.Pointer, n, size int) (int, bool) {
+	at := uintptr(p) - uintptr(s.p)
+	if uintptr(p) < uintptr(s.p) || at%uintptr(size) != 0 {
+		return 0, false
+	}
+	i := int(at / uintptr(size))
+	return i, i+n <= s.Len()
+}
+
 // keepsParent reports whether shared units in all may keep a string of parent units alive.
 func keepsParent(parent, shared int) bool {
 	return parent <= shareFreeParent || shared*shareFraction >= parent

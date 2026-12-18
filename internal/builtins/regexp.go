@@ -481,7 +481,10 @@ func (obj *regExpObject) matchArray(c *es.Agent, s value.String, match *regExpMa
 	array := es.CreateArrayFromList(c, items)
 	es.CreateDataPropertyOrThrow(c, array, keyIndex, value.Number(float64(match.indices[0][0])))
 	es.CreateDataPropertyOrThrow(c, array, keyInput, s.Value())
-	es.CreateDataPropertyOrThrow(c, array, keyGroups, groupsObject(c, match.groups, substring))
+	groups := groupsObject(c, match.groups, func(g re7es.IndexGroup) (string, value.Value) {
+		return g.Name, substring(g.Start, g.End)
+	})
+	es.CreateDataPropertyOrThrow(c, array, keyGroups, groups)
 	if obj.flags&re7es.HasIndices != 0 {
 		pair := func(start, end int) value.Value {
 			if start < 0 {
@@ -495,20 +498,25 @@ func (obj *regExpObject) matchArray(c *es.Agent, s value.String, match *regExpMa
 			pairs[i] = pair(p[0], p[1])
 		}
 		indices := es.CreateArrayFromList(c, pairs)
-		es.CreateDataPropertyOrThrow(c, indices, keyGroups, groupsObject(c, match.groups, pair))
+		groups := groupsObject(c, match.groups, func(g re7es.IndexGroup) (string, value.Value) {
+			return g.Name, pair(g.Start, g.End)
+		})
+		es.CreateDataPropertyOrThrow(c, indices, keyGroups, groups)
 		es.CreateDataPropertyOrThrow(c, array, keyIndices, indices.Value())
 	}
 	return array
 }
 
-// groupsObject makes the object of the named groups with what of gives for each, or undefined without any.
-func groupsObject(c *es.Agent, groups []re7es.IndexGroup, of func(start, end int) value.Value) value.Value {
+// groupsObject makes the object of the named groups with the name and the value that of gives for each, or undefined
+// without any.
+func groupsObject[G any](c *es.Agent, groups []G, of func(group G) (string, value.Value)) value.Value {
 	if groups == nil {
 		return value.Undefined()
 	}
 	obj := es.NewObject(c, nil)
-	for _, g := range groups {
-		es.CreateDataPropertyOrThrow(c, obj, value.KeyFromGo(g.Name), of(g.Start, g.End))
+	for _, group := range groups {
+		name, v := of(group)
+		es.CreateDataPropertyOrThrow(c, obj, value.KeyFromGo(name), v)
 	}
 	return obj.Value()
 }
