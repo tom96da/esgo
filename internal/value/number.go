@@ -177,16 +177,16 @@ func AppendNumber(dst []byte, num float64) []byte {
 		dst = append(dst, '-')
 		num = -num
 	}
-	digits, point := shortestDigits(num)
+	var buf [digitsBufferSize]byte
+	digits, point := shortestDigits(buf[:0], num)
 	return appendDecimal(dst, digits, point)
 }
 
-// shortestDigits returns the shortest digits that round-trip f and the position of the decimal point after the first
-// n digits, as Number::toString's n.
-func shortestDigits(f float64) ([]byte, int) {
+// shortestDigits appends the shortest digits that round-trip f to digits, and returns them with the position of the
+// decimal point after the first n digits, as Number::toString's n.
+func shortestDigits(digits []byte, f float64) ([]byte, int) {
 	var buf [numberBufferSize]byte
 	e := strconv.AppendFloat(buf[:0], f, 'e', -1, float64Bits)
-	digits := make([]byte, 0, digitsBufferSize)
 	i := 0
 	for ; e[i] != 'e'; i++ {
 		if e[i] != '.' {
