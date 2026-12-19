@@ -31,6 +31,7 @@ type PromiseReaction struct {
 	Type       ReactionType
 	Handler    value.Value
 	Native     func(c *Agent, arg value.Value)
+	Realm      *Realm // The realm that Native runs in.
 }
 
 // CreateResolvingFunctions returns the resolve and reject functions of promise, which share whether one of them ran.
@@ -177,7 +178,11 @@ func (c *Agent) hostPromiseRejectionTracker(promise *Object, operation Rejection
 func NewPromiseReactionJob(c *Agent, reaction *PromiseReaction, arg value.Value) (Job, *Realm) {
 	job := func(c *Agent) {
 		if reaction.Native != nil {
+			// Avoids the closure for each await that returning the realm would take.
+			saved := c.realm
+			c.realm = reaction.Realm
 			reaction.Native(c, arg)
+			c.realm = saved // Avoids a defer per job, as Catch restores the realm after a throw.
 			return
 		}
 		result, rejected := arg, reaction.Type == ReactionReject
@@ -266,11 +271,12 @@ func PerformPromiseThen(c *Agent, promise *Object, onFulfilled, onRejected value
 	return resultCapability.Promise.Value()
 }
 
-// PerformPromiseThenNative is PerformPromiseThen with Go handlers and no result capability.
+// PerformPromiseThenNative is PerformPromiseThen with Go handlers and no result capability. The handlers run in the
+// realm that is current now, as functions made here would.
 func PerformPromiseThenNative(c *Agent, promise *Object, onFulfilled, onRejected func(c *Agent, arg value.Value)) {
 	addReactions(c, promise,
-		&PromiseReaction{Type: ReactionFulfill, Handler: value.Undefined(), Native: onFulfilled},
-		&PromiseReaction{Type: ReactionReject, Handler: value.Undefined(), Native: onRejected})
+		&PromiseReaction{Type: ReactionFulfill, Handler: value.Undefined(), Native: onFulfilled, Realm: c.realm},
+		&PromiseReaction{Type: ReactionReject, Handler: value.Undefined(), Native: onRejected, Realm: c.realm})
 }
 
 // addReactions is the part of PerformPromiseThen after its reactions are made.
