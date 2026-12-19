@@ -27,6 +27,10 @@ const (
 	BooleanPrototype
 	DateConstructor
 	DatePrototype
+	DecodeURI
+	DecodeURIComponent
+	EncodeURI
+	EncodeURIComponent
 	ErrorConstructor
 	ErrorPrototype
 	Eval
