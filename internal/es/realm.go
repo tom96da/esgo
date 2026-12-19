@@ -11,6 +11,7 @@ type Intrinsic int
 
 const (
 	NoIntrinsic Intrinsic = iota
+	AggregateErrorConstructor
 	AggregateErrorPrototype
 	ArrayConstructor
 	ArrayIteratorPrototype

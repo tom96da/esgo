@@ -49,15 +49,20 @@ var errorBuiltin = es.BuiltinClass{
 }
 
 func (ctor errorConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+	return ctor.create(c, es.Argument(args, 0), es.Argument(args, 1), newTarget).Value()
+}
+
+// create makes an error with the message msg and the cause of options, as every constructor of errors does.
+func (ctor errorConstructor) create(c *es.Agent, msg, options value.Value, newTarget *es.Object) *es.Object {
 	if newTarget == nil {
 		newTarget = c.Realm().Intrinsic(ctor.ctor)
 	}
 	obj := es.NewErrorWithPrototype(c, es.GetPrototypeFromConstructor(c, newTarget, ctor.proto), "")
-	if msg := es.Argument(args, 0); !msg.IsUndefined() {
+	if !msg.IsUndefined() {
 		es.CreateNonEnumerableDataPropertyOrThrow(c, obj, keyMessage, es.ToString(c, msg).Value())
 	}
-	installErrorCause(c, obj, es.Argument(args, 1))
-	return obj.Value()
+	installErrorCause(c, obj, options)
+	return obj
 }
 
 func (obj errorPrototype) toString(c *es.Agent, _ []value.Value) value.Value {
@@ -218,10 +223,37 @@ var uriErrorBuiltin = es.BuiltinClass{
 	},
 }
 
-var aggregateErrorPrototypeBuiltin = es.BuiltinObject[struct{}]{
-	Name:      "AggregateError.prototype",
-	Intrinsic: es.AggregateErrorPrototype,
-	Proto:     es.ErrorPrototype,
+// aggregateErrorConstructor is the AggregateError constructor (20.5.7).
+type aggregateErrorConstructor struct{}
+
+var aggregateErrorBuiltin = es.BuiltinClass{
+	Name: "AggregateError",
+	Constructor: &es.BuiltinConstructor[aggregateErrorConstructor]{
+		Intrinsic: es.AggregateErrorConstructor,
+		Proto:     es.ErrorConstructor,
+		Length:    2,
+		Construct: aggregateErrorConstructor.construct,
+		Properties: []es.Property[aggregateErrorConstructor]{
+			{Name: "prototype", Value: es.AggregateErrorPrototype, Attrs: es.ConstantAttrs},
+		},
+	},
+	Prototype: &es.BuiltinObject[errorPrototype]{
+		Intrinsic: es.AggregateErrorPrototype,
+		Proto:     es.ErrorPrototype,
+		Properties: []es.Property[errorPrototype]{
+			{Name: "constructor", Value: es.AggregateErrorConstructor},
+			{Name: "message", Value: ""},
+			{Name: "name", Value: "AggregateError"},
+		},
+	},
+}
+
+func (aggregateErrorConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+	kind := errorConstructor{es.AggregateErrorConstructor, es.AggregateErrorPrototype}
+	obj := kind.create(c, es.Argument(args, 1), es.Argument(args, 2), newTarget)
+	errors := es.IteratorToList(c, es.GetIterator(c, es.Argument(args, 0), es.IteratorSync, ""))
+	es.CreateNonEnumerableDataPropertyOrThrow(c, obj, keyErrors, es.CreateArrayFromList(c, errors).Value())
+	return obj.Value()
 }
 
 var suppressedErrorPrototypeBuiltin = es.BuiltinObject[struct{}]{

@@ -35,7 +35,7 @@ func CreateIntrinsics(c *es.Agent, r *es.Realm) {
 		&syntaxErrorBuiltin,
 		&typeErrorBuiltin,
 		&uriErrorBuiltin,
-		&aggregateErrorPrototypeBuiltin,
+		&aggregateErrorBuiltin,
 		&suppressedErrorPrototypeBuiltin,
 		&numberBuiltin,
 		&bigIntBuiltin,
