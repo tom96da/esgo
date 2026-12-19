@@ -11,6 +11,8 @@ import (
 // Array Objects (23.1).
 
 var (
+	keyAsyncIterator      = value.AtomKey(value.SymbolAsyncIterator.Symbol())
+	keyReturn             = value.KeyFromGo("return")
 	keyIsConcatSpreadable = value.AtomKey(value.SymbolIsConcatSpreadable.Symbol())
 	keyJoin               = value.KeyFromGo("join")
 )
@@ -38,7 +40,9 @@ var arrayBuiltin = es.BuiltinClass{
 		Construct: arrayConstructor.construct,
 		Properties: []es.Property[arrayConstructor]{
 			{Name: "from", Length: 1, Method: arrayConstructor.from},
+			{Name: "fromAsync", Length: 1, Method: arrayConstructor.fromAsync},
 			{Name: "isArray", Length: 1, Method: arrayConstructor.isArray},
+			{Name: "of", Method: arrayConstructor.of},
 			{Name: "prototype", Value: es.ArrayPrototype, Attrs: es.ConstantAttrs},
 			{Symbol: value.SymbolSpecies, Getter: arrayConstructor.species},
 		},
@@ -48,17 +52,45 @@ var arrayBuiltin = es.BuiltinClass{
 		New:       newArrayPrototype,
 		This:      asArrayPrototype,
 		Properties: []es.Property[arrayPrototype]{
+			{Name: "at", Length: 1, Method: arrayPrototype.at},
 			{Name: "concat", Length: 1, Method: arrayPrototype.concat},
 			{Name: "constructor", Value: es.ArrayConstructor},
+			{Name: "copyWithin", Length: 2, Method: arrayPrototype.copyWithin},
+			{Name: "entries", Method: arrayPrototype.entries},
+			{Name: "every", Length: 1, Method: arrayPrototype.every},
+			{Name: "fill", Length: 1, Method: arrayPrototype.fill},
 			{Name: "filter", Length: 1, Method: arrayPrototype.filter},
+			{Name: "find", Length: 1, Method: arrayPrototype.find},
+			{Name: "findIndex", Length: 1, Method: arrayPrototype.findIndex},
+			{Name: "findLast", Length: 1, Method: arrayPrototype.findLast},
+			{Name: "findLastIndex", Length: 1, Method: arrayPrototype.findLastIndex},
+			{Name: "flat", Method: arrayPrototype.flat},
+			{Name: "flatMap", Length: 1, Method: arrayPrototype.flatMap},
 			{Name: "forEach", Length: 1, Method: arrayPrototype.forEach},
+			{Name: "includes", Length: 1, Method: arrayPrototype.includes},
 			{Name: "indexOf", Length: 1, Method: arrayPrototype.indexOf},
 			{Name: "join", Length: 1, Method: arrayPrototype.join},
+			{Name: "keys", Method: arrayPrototype.keys},
+			{Name: "lastIndexOf", Length: 1, Method: arrayPrototype.lastIndexOf},
 			{Name: "map", Length: 1, Method: arrayPrototype.mapElements},
+			{Name: "pop", Method: arrayPrototype.pop},
 			{Name: "push", Length: 1, Method: arrayPrototype.push},
+			{Name: "reduce", Length: 1, Method: arrayPrototype.reduce},
+			{Name: "reduceRight", Length: 1, Method: arrayPrototype.reduceRight},
+			{Name: "reverse", Method: arrayPrototype.reverse},
+			{Name: "shift", Method: arrayPrototype.shift},
+			{Name: "slice", Length: 2, Method: arrayPrototype.slice},
+			{Name: "some", Length: 1, Method: arrayPrototype.some},
 			{Name: "sort", Length: 1, Method: arrayPrototype.sort},
+			{Name: "splice", Length: 2, Method: arrayPrototype.splice},
+			{Name: "toLocaleString", Method: arrayPrototype.toLocaleString},
+			{Name: "toReversed", Method: arrayPrototype.toReversed},
+			{Name: "toSorted", Length: 1, Method: arrayPrototype.toSorted},
+			{Name: "toSpliced", Length: 2, Method: arrayPrototype.toSpliced},
 			{Name: "toString", Method: arrayPrototype.toString},
+			{Name: "unshift", Length: 1, Method: arrayPrototype.unshift},
 			{Name: "values", Value: es.ArrayPrototypeValues},
+			{Name: "with", Length: 2, Method: arrayPrototype.with},
 			{Symbol: value.SymbolIterator, Value: es.ArrayPrototypeValues},
 			{Symbol: value.SymbolUnscopables, Value: &arrayUnscopables, Attrs: es.ConfigurableOnly},
 		},
@@ -179,8 +211,7 @@ func arrayFromIterator(c *es.Agent, array *es.Object, rec *es.IteratorRecord,
 	}
 }
 
-// constructOrArray constructs ctor with args when it is a constructor, as Array.from does, and makes an Array
-// otherwise.
+// constructOrArray constructs ctor with args when it is a constructor, and makes an Array otherwise.
 func constructOrArray(c *es.Agent, ctor value.Value, args []value.Value) *es.Object {
 	if obj := es.ObjectOf(ctor); obj != nil && obj.IsConstructor() {
 		return es.ObjectOf(es.Construct(c, obj, args, nil))
@@ -192,8 +223,140 @@ func constructOrArray(c *es.Agent, ctor value.Value, args []value.Value) *es.Obj
 	return es.ArrayCreate(c, length, nil)
 }
 
+func (ctor arrayConstructor) fromAsync(c *es.Agent, args []value.Value) value.Value {
+	items, mapper := es.Argument(args, 0), es.Argument(args, 1)
+	run := &arrayFromAsync{capability: es.NewPromiseCapabilityIntrinsic(c), mapper: mapper, thisArg: es.Argument(args, 2)}
+	es.IfAbruptRejectPromise(c, run.capability, func() {
+		if !mapper.IsUndefined() {
+			callable(c, mapper, "the mapping function of Array.fromAsync")
+		}
+		if asyncMethod := es.GetMethod(c, items, keyAsyncIterator); !asyncMethod.IsUndefined() {
+			run.rec = es.GetIteratorFromMethod(c, items, asyncMethod)
+		} else if method := es.GetMethod(c, items, keyIterator); !method.IsUndefined() {
+			run.rec = es.CreateAsyncFromSyncIterator(c, es.GetIteratorFromMethod(c, items, method))
+		}
+		if run.rec != nil {
+			run.array = constructOrArray(c, ctor.this, nil)
+		} else {
+			run.arrayLike = es.ToObject(c, items)
+			run.length = es.LengthOfArrayLike(c, run.arrayLike)
+			run.array = constructOrArray(c, ctor.this, []value.Value{value.Number(run.length)})
+		}
+		run.next(c)
+	})
+	return run.capability.Promise.Value()
+}
+
+// arrayFromAsync is a run of Array.fromAsync, which goes on from each await in one of its methods. Its source is an
+// iterator, or an array-like object when rec is nil.
+type arrayFromAsync struct {
+	capability *es.PromiseCapability
+	mapper     value.Value // Undefined for none.
+	thisArg    value.Value
+	rec        *es.IteratorRecord
+	arrayLike  *es.Object
+	length     float64 // The length of arrayLike.
+	array      *es.Object
+	k          float64
+}
+
+func (run *arrayFromAsync) reject(c *es.Agent, reason value.Value) {
+	es.Call(c, run.capability.Reject, value.Undefined(), reason)
+}
+
+// next asks the source for the element k, or finishes.
+func (run *arrayFromAsync) next(c *es.Agent) {
+	switch {
+	case run.rec != nil && run.k >= value.MaxSafeInteger:
+		run.abandon(c, es.NewError(c, es.TypeError, tooManyElements).Value())
+	case run.rec != nil:
+		result := es.Call(c, run.rec.NextMethod, run.rec.Iterator.Value())
+		awaitValue(c, result, run.takeResult, run.reject)
+	case run.k < run.length:
+		v := run.arrayLike.Get(c, value.KeyFromNumber(run.k), run.arrayLike.Value())
+		awaitValue(c, v, run.mapElement, run.reject)
+	default:
+		run.finish(c)
+	}
+}
+
+// takeResult takes the settled result of the iterator.
+func (run *arrayFromAsync) takeResult(c *es.Agent, result value.Value) {
+	es.IfAbruptRejectPromise(c, run.capability, func() {
+		obj := es.CheckIteratorResult(c, result)
+		if es.IteratorComplete(c, obj) {
+			run.finish(c)
+			return
+		}
+		run.mapElement(c, es.IteratorValue(c, obj))
+	})
+}
+
+// mapElement passes the element k through the mapping function.
+func (run *arrayFromAsync) mapElement(c *es.Agent, v value.Value) {
+	if run.mapper.IsUndefined() {
+		run.define(c, v)
+		return
+	}
+	thrown := c.Catch(func() {
+		mapped := es.Call(c, run.mapper, run.thisArg, v, value.Number(run.k))
+		awaitValue(c, mapped, run.define, run.abandon)
+	})
+	if thrown != nil {
+		run.abandon(c, thrown.Value)
+	}
+}
+
+// define gives the array the element k.
+func (run *arrayFromAsync) define(c *es.Agent, v value.Value) {
+	thrown := c.Catch(func() { es.CreateDataPropertyOrThrow(c, run.array, value.KeyFromNumber(run.k), v) })
+	if thrown != nil {
+		run.abandon(c, thrown.Value)
+		return
+	}
+	run.k++
+	es.IfAbruptRejectPromise(c, run.capability, func() { run.next(c) })
+}
+
+func (run *arrayFromAsync) finish(c *es.Agent) {
+	es.Set(c, run.array, keyLength, value.Number(run.k), true)
+	es.Call(c, run.capability.Resolve, value.Undefined(), run.array.Value())
+}
+
+// abandon rejects the promise with reason, after AsyncIteratorClose for a throw completion when there is an iterator.
+func (run *arrayFromAsync) abandon(c *es.Agent, reason value.Value) {
+	if run.rec == nil {
+		run.reject(c, reason)
+		return
+	}
+	closed := func(c *es.Agent, _ value.Value) { run.reject(c, reason) }
+	thrown := c.Catch(func() {
+		iterator := run.rec.Iterator.Value()
+		method := es.GetMethod(c, iterator, keyReturn)
+		if method.IsUndefined() {
+			run.reject(c, reason)
+			return
+		}
+		awaitValue(c, es.Call(c, method, iterator), closed, closed)
+	})
+	if thrown != nil {
+		run.reject(c, reason)
+	}
+}
+
 func (arrayConstructor) isArray(_ *es.Agent, args []value.Value) value.Value {
 	return value.Bool(es.IsArray(es.Argument(args, 0)))
+}
+
+func (ctor arrayConstructor) of(c *es.Agent, args []value.Value) value.Value {
+	length := value.Number(float64(len(args)))
+	array := constructOrArray(c, ctor.this, []value.Value{length})
+	for k, v := range args {
+		c.Safepoint()
+		es.CreateDataPropertyOrThrow(c, array, value.IndexKey(uint32(k)), v)
+	}
+	es.Set(c, array, keyLength, length, true)
+	return array.Value()
 }
 
 func (ctor arrayConstructor) species(*es.Agent) value.Value { return ctor.this }

@@ -10,12 +10,19 @@ import (
 
 // Array Iterator Objects (23.1.5).
 
-// arrayIteratorObject is an Array Iterator over the values of source, which is nil once the iterator is done.
+// createArrayIterator is CreateArrayIterator.
+func createArrayIterator(c *es.Agent, array *es.Object, kind iterationKind) value.Value {
+	proto := c.Realm().Intrinsic(es.ArrayIteratorPrototype)
+	return es.Create(c, proto, arrayIteratorKind, &arrayIteratorObject{source: array, kind: kind}).Value()
+}
+
+// arrayIteratorObject is an Array Iterator over the elements of source, which is nil once the iterator is done.
 type arrayIteratorObject struct {
 	es.Object
 
 	source *es.Object
 	index  float64
+	kind   iterationKind
 }
 
 var arrayIteratorKind = &es.ObjectKind{Name: "Array Iterator"}
@@ -47,6 +54,12 @@ func (iter *arrayIteratorObject) next(c *es.Agent, _ []value.Value) value.Value 
 	}
 	index := iter.index
 	iter.index++
+	if iter.kind == iterateKeys {
+		return es.CreateIteratorResultObject(c, value.Number(index), false).Value()
+	}
 	v := iter.source.Get(c, value.KeyFromNumber(index), iter.source.Value())
+	if iter.kind == iterateEntries {
+		v = es.CreateArrayFromList(c, []value.Value{value.Number(index), v}).Value()
+	}
 	return es.CreateIteratorResultObject(c, v, false).Value()
 }

@@ -352,3 +352,8 @@ func unchanged(_ *es.Agent, v value.Value) value.Value { return v }
 func newAnonymousFunction(c *es.Agent, length int, steps es.Native) value.Value {
 	return es.NewNative(c, c.Realm(), value.Empty().Value(), length, steps).Value()
 }
+
+// awaitValue is Await for a built-in, which goes on in onFulfilled or onRejected.
+func awaitValue(c *es.Agent, v value.Value, onFulfilled, onRejected func(c *es.Agent, v value.Value)) {
+	es.PerformPromiseThenNative(c, es.PromiseResolveIntrinsic(c, v), onFulfilled, onRejected)
+}

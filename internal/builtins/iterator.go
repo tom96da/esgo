@@ -10,6 +10,15 @@ import (
 
 // Iteration (27.1).
 
+// iterationKind is what the iterator of a collection gives for each element.
+type iterationKind uint8
+
+const (
+	iterateKeys iterationKind = iota
+	iterateValues
+	iterateEntries
+)
+
 // iteratorPrototype is the this value of the methods of %Iterator.prototype%, which take any value.
 type iteratorPrototype struct{ this value.Value }
 
