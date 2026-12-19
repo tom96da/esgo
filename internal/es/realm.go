@@ -33,6 +33,8 @@ const (
 	BigUint64ArrayPrototype
 	BooleanConstructor
 	BooleanPrototype
+	DataViewConstructor
+	DataViewPrototype
 	DateConstructor
 	DatePrototype
 	DecodeURI

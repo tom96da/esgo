@@ -68,6 +68,7 @@ var libraryBuiltins = []interface {
 	&weakMapBuiltin,
 	&weakSetBuiltin,
 	&arrayBufferBuiltin,
+	&dataViewBuiltin,
 	&jsonBuiltin,
 	&promiseBuiltin,
 	&generatorFunctionPrototypeBuiltin,

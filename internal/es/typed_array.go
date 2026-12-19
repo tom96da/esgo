@@ -213,5 +213,5 @@ func (ta *TypedArray) setKey(c *Agent, k value.Key, v value.Value) {
 // HasViewedArrayBuffer reports whether v is an object with a [[ViewedArrayBuffer]] internal slot.
 func HasViewedArrayBuffer(v value.Value) bool {
 	obj := ObjectOf(v)
-	return obj != nil && obj.shape.kind == typedArrayKind
+	return obj != nil && (obj.shape.kind == typedArrayKind || obj.shape.kind == dataViewKind)
 }

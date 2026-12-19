@@ -34,6 +34,7 @@ var globalBuiltin = es.BuiltinObject[struct{}]{
 		{Name: "BigInt64Array", Value: es.BigInt64ArrayConstructor},
 		{Name: "BigUint64Array", Value: es.BigUint64ArrayConstructor},
 		{Name: "Boolean", Value: es.BooleanConstructor},
+		{Name: "DataView", Value: es.DataViewConstructor},
 		{Name: "Date", Value: es.DateConstructor},
 		{Name: "Error", Value: es.ErrorConstructor},
 		{Name: "EvalError", Value: es.EvalErrorConstructor},
