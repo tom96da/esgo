@@ -114,7 +114,7 @@ func (stringConstructor) fromCharCode(c *es.Agent, args []value.Value) value.Val
 		c.Safepoint()
 		builder.AddUnit(uint16(value.ToUint32(es.ToNumber(c, next)) & math.MaxUint16))
 	}
-	return build(c, &builder).Value()
+	return buildString(c, &builder).Value()
 }
 
 func (stringConstructor) fromCodePoint(c *es.Agent, args []value.Value) value.Value {
@@ -127,7 +127,7 @@ func (stringConstructor) fromCodePoint(c *es.Agent, args []value.Value) value.Va
 		}
 		builder.AddRune(rune(codePoint))
 	}
-	return build(c, &builder).Value()
+	return buildString(c, &builder).Value()
 }
 
 func (s stringPrototype) charAt(c *es.Agent, args []value.Value) value.Value {
@@ -191,7 +191,7 @@ func (s stringPrototype) padStart(c *es.Agent, args []value.Value) value.Value {
 		addSubstring(c, &builder, filler, 0, min(fill, filler.Len()))
 	}
 	addString(c, &builder, s.String)
-	return build(c, &builder).Value()
+	return buildString(c, &builder).Value()
 }
 
 func (s stringPrototype) slice(c *es.Agent, args []value.Value) value.Value {
@@ -235,7 +235,7 @@ func (s stringPrototype) toUpperCase(c *es.Agent, _ []value.Value) value.Value {
 		}
 		builder.AddRune(r)
 	}
-	return build(c, &builder).Value()
+	return buildString(c, &builder).Value()
 }
 
 func (s stringValue) valueOf(_ *es.Agent, _ []value.Value) value.Value {

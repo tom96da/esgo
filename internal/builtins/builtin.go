@@ -67,8 +67,8 @@ func addSubstring(c *es.Agent, builder *value.Builder, s value.String, i, j int)
 	}
 }
 
-// build returns the string that builder holds, and throws RangeError past the maximum length.
-func build(c *es.Agent, builder *value.Builder) value.String {
+// buildString returns the string that builder holds, and throws RangeError past the maximum length.
+func buildString(c *es.Agent, builder *value.Builder) value.String {
 	s, ok := builder.Build()
 	if !ok {
 		es.ThrowInvalidStringLength(c)

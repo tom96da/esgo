@@ -305,7 +305,7 @@ func (obj arrayPrototype) join(c *es.Agent, args []value.Value) value.Value {
 			addString(c, &builder, es.ToString(c, v))
 		}
 	}
-	return build(c, &builder).Value()
+	return buildString(c, &builder).Value()
 }
 
 // mapElements is the map method.

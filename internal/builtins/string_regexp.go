@@ -85,7 +85,7 @@ func (recv stringCoercible) replace(c *es.Agent, args []value.Value) value.Value
 	addSubstring(c, &builder, s, 0, position)
 	addString(c, &builder, replacement)
 	addSubstring(c, &builder, s, position+search.Len(), s.Len())
-	return build(c, &builder).Value()
+	return buildString(c, &builder).Value()
 }
 
 func (recv stringCoercible) replaceAll(c *es.Agent, args []value.Value) value.Value {
@@ -117,7 +117,7 @@ func (recv stringCoercible) replaceAll(c *es.Agent, args []value.Value) value.Va
 		end = position + search.Len()
 	}
 	addSubstring(c, &builder, s, end, s.Len())
-	return build(c, &builder).Value()
+	return buildString(c, &builder).Value()
 }
 
 func (recv stringCoercible) search(c *es.Agent, args []value.Value) value.Value {
@@ -258,7 +258,7 @@ func (r *replacer) getSubstitution(c *es.Agent, match *matchedText, groups *es.O
 		}
 	}
 	add(template, pos, template.Len())
-	return build(c, &builder)
+	return buildString(c, &builder)
 }
 
 // captureIndex reads the number of a capture after the dollar sign at dollar, and returns it with where it ends. It

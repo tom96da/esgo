@@ -45,8 +45,8 @@ func unmodifiedGlobalRegExp(c *es.Agent, obj *es.Object, flags matchFlags) (*reg
 	return re, ok && re.flags&re7es.Global != 0 && flags.unicode == (re.flags&(re7es.Unicode|re7es.UnicodeSets) != 0)
 }
 
-// matchedString returns the text of a match, and moves the lastIndex of obj past an empty one.
-func matchedString(c *es.Agent, obj, result *es.Object, s value.String, unicode bool) value.String {
+// advancePastEmptyMatch moves the lastIndex of obj past a match that is empty, and returns the text of the match.
+func advancePastEmptyMatch(c *es.Agent, obj, result *es.Object, s value.String, unicode bool) value.String {
 	matched := es.ToString(c, result.Get(c, value.IndexKey(0), result.Value()))
 	if matched.Len() == 0 {
 		setLastIndex(c, obj, advanceStringIndex(s, getLastIndex(c, obj), unicode))
@@ -72,7 +72,7 @@ func (obj regExpPrototype) match(c *es.Agent, args []value.Value) value.Value {
 		if result == nil {
 			break
 		}
-		matches = append(matches, matchedString(c, obj.Object, result, s, flags.unicode).Value())
+		matches = append(matches, advancePastEmptyMatch(c, obj.Object, result, s, flags.unicode).Value())
 	}
 	if matches == nil {
 		return value.Null()
@@ -138,7 +138,7 @@ func (obj regExpPrototype) replace(c *es.Agent, args []value.Value) value.Value 
 		if !flags.global {
 			break
 		}
-		matchedString(c, obj.Object, result, s, flags.unicode)
+		advancePastEmptyMatch(c, obj.Object, result, s, flags.unicode)
 	}
 	var builder value.Builder
 	next := 0
@@ -155,7 +155,7 @@ func (obj regExpPrototype) replace(c *es.Agent, args []value.Value) value.Value 
 	if next < s.Len() {
 		addSubstring(c, &builder, s, next, s.Len())
 	}
-	return build(c, &builder).Value()
+	return buildString(c, &builder).Value()
 }
 
 func (obj *regExpObject) replaceDirect(c *es.Agent, s value.String, replace *replacer) value.Value {
@@ -195,7 +195,7 @@ func (obj *regExpObject) replaceTemplateDirect(c *es.Agent, s, template value.St
 		}
 		view.Replace(sharedUTF16(s), sharedUTF16(template))
 	}
-	return build(c, &builder).Value()
+	return buildString(c, &builder).Value()
 }
 
 func (obj *regExpObject) replaceFunctionDirect(c *es.Agent, s value.String, replace *replacer) value.Value {
@@ -221,7 +221,7 @@ func (obj *regExpObject) replaceFunctionDirect(c *es.Agent, s value.String, repl
 			return nil // Avoids a copy of the replacement, which the builder has already.
 		})
 	}
-	return build(c, &builder).Value()
+	return buildString(c, &builder).Value()
 }
 
 // readReplacerArgs reads a match of s that re7 gives to a replacement function, where stringOf makes the string of a
@@ -496,7 +496,7 @@ func (iter *regExpStringIteratorObject) next(c *es.Agent, _ []value.Value) value
 		return es.CreateIteratorResultObject(c, value.Undefined(), true).Value()
 	}
 	if iter.global {
-		matchedString(c, iter.iteratingRegExp, match, iter.iteratedString, iter.unicode)
+		advancePastEmptyMatch(c, iter.iteratingRegExp, match, iter.iteratedString, iter.unicode)
 	} else {
 		iter.done = true
 	}

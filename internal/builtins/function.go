@@ -71,7 +71,7 @@ func (functionConstructor) construct(c *es.Agent, args []value.Value, newTarget 
 	if c.CreateDynamicFunction == nil {
 		c.ThrowTypeError("functions cannot be created from source text in this agent")
 	}
-	return c.CreateDynamicFunction(c, build(c, &params), body, newTarget).Value()
+	return c.CreateDynamicFunction(c, buildString(c, &params), body, newTarget).Value()
 }
 
 func (obj functionPrototype) apply(c *es.Agent, args []value.Value) value.Value {
