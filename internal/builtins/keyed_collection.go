@@ -104,6 +104,23 @@ func (data *keyedCollection[V]) clear() {
 	*data = keyedCollection[V]{nextPlace: data.nextPlace, removals: data.removals + 1, iterated: data.iterated}
 }
 
+// clone returns a copy without the empty entries.
+func (data *keyedCollection[V]) clone() keyedCollection[V] {
+	copied := keyedCollection[V]{
+		entries:   append(make([]keyedEntry[V], 0, len(data.buckets)), data.entries...),
+		buckets:   append([]int(nil), data.buckets...),
+		size:      data.size,
+		nextPlace: len(data.entries),
+	}
+	if copied.size < len(copied.entries) {
+		copied.rebuild(len(copied.buckets))
+	}
+	return copied
+}
+
+// forgetPlaces ends the upkeep of the places once no cursor is left.
+func (data *keyedCollection[V]) forgetPlaces() { data.places, data.iterated = nil, false }
+
 // rebuild removes the empty entries and gives the collection n buckets, which is enough for the others.
 func (data *keyedCollection[V]) rebuild(n int) {
 	old := data.entries

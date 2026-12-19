@@ -67,6 +67,9 @@ const (
 	RegExpPrototype
 	RegExpPrototypeExec
 	RegExpStringIteratorPrototype
+	SetConstructor
+	SetIteratorPrototype
+	SetPrototype
 	StringConstructor
 	StringIteratorPrototype
 	StringPrototype
