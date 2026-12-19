@@ -29,15 +29,6 @@ const MaxSafeInteger = exactIntegerTop - 1
 
 const shiftMask = 31 // A shift count takes the low five bits of its operand.
 
-// NumberExponentiate is Number::exponentiate, which differs from math.Pow for a NaN exponent and for a base of
-// magnitude 1 with an infinite exponent.
-func NumberExponentiate(base, exponent float64) float64 {
-	if math.IsNaN(exponent) || math.IsInf(exponent, 0) && math.Abs(base) == 1 {
-		return math.NaN()
-	}
-	return math.Pow(base, exponent)
-}
-
 // NumberLeftShift is Number::leftShift.
 func NumberLeftShift(x, y float64) float64 {
 	return float64(ToInt32(x) << (ToUint32(y) & shiftMask))
