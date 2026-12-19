@@ -28,6 +28,7 @@ var symbolBuiltin = es.BuiltinClass{
 		Intrinsic: es.SymbolConstructor,
 		Construct: symbolConstructor.construct,
 		Properties: []es.Property[symbolConstructor]{
+			{Name: "asyncIterator", Value: value.SymbolAsyncIterator, Attrs: es.ConstantAttrs},
 			{Name: "hasInstance", Value: value.SymbolHasInstance, Attrs: es.ConstantAttrs},
 			{Name: "isConcatSpreadable", Value: value.SymbolIsConcatSpreadable, Attrs: es.ConstantAttrs},
 			{Name: "iterator", Value: value.SymbolIterator, Attrs: es.ConstantAttrs},

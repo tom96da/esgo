@@ -31,7 +31,23 @@ func (recv iteratorPrototype) iterator(_ *es.Agent, _ []value.Value) value.Value
 	return recv.this
 }
 
-var asyncIteratorPrototypeBuiltin = es.BuiltinObject[struct{}]{
+// asyncIteratorPrototype is the this value of the methods of %AsyncIteratorPrototype%, which take any value.
+type asyncIteratorPrototype struct{ this value.Value }
+
+func asAsyncIteratorPrototype(_ *es.Agent, v value.Value) (asyncIteratorPrototype, bool) {
+	return asyncIteratorPrototype{v}, true
+}
+
+var asyncIteratorPrototypeBuiltin = es.BuiltinObject[asyncIteratorPrototype]{
 	Name:      "%AsyncIteratorPrototype%",
 	Intrinsic: es.AsyncIteratorPrototype,
+	This:      asAsyncIteratorPrototype,
+	Properties: []es.Property[asyncIteratorPrototype]{
+		{Symbol: value.SymbolAsyncIterator, Method: asyncIteratorPrototype.asyncIterator},
+	},
+}
+
+// asyncIterator is the Symbol.asyncIterator method of %AsyncIteratorPrototype%, which makes an async iterator iterable.
+func (recv asyncIteratorPrototype) asyncIterator(_ *es.Agent, _ []value.Value) value.Value {
+	return recv.this
 }

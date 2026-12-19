@@ -183,12 +183,38 @@ func (g *Generator) AsyncGeneratorYield(c *Agent, v value.Value, previousRealm *
 
 // AsyncGeneratorAwaitReturn awaits the value of the return request at the front of the queue, then settles it.
 func (g *Generator) AsyncGeneratorAwaitReturn(c *Agent) {
+	if !g.awaitReturn(c) {
+		g.AsyncGeneratorDrainQueue(c)
+	}
+}
+
+// AsyncGeneratorDrainQueue settles the requests that the completed generator g answers without running.
+func (g *Generator) AsyncGeneratorDrainQueue(c *Agent) {
+	for len(g.Queue) > 0 {
+		c.Safepoint()
+		next := g.Queue[0]
+		if next.Type == CompletionReturn {
+			if g.awaitReturn(c) {
+				return
+			}
+			continue // Keeps the Go stack from growing with each request, as the specification's recursion would.
+		}
+		v := next.Value
+		if next.Type == CompletionNormal {
+			v = value.Undefined()
+		}
+		g.AsyncGeneratorCompleteStep(c, next.Type, v, true, nil)
+	}
+	g.State = GeneratorCompleted
+}
+
+// awaitReturn is AsyncGeneratorAwaitReturn up to where it drains the queue, and reports whether it waits for the value.
+func (g *Generator) awaitReturn(c *Agent) bool {
 	next := g.Queue[0]
 	var promise *Object
 	if thrown := c.Catch(func() { promise = PromiseResolveIntrinsic(c, next.Value) }); thrown != nil {
 		g.AsyncGeneratorCompleteStep(c, CompletionThrow, thrown.Value, true, nil)
-		g.AsyncGeneratorDrainQueue(c)
-		return
+		return false
 	}
 	PerformPromiseThenNative(c, promise,
 		func(c *Agent, v value.Value) {
@@ -199,23 +225,7 @@ func (g *Generator) AsyncGeneratorAwaitReturn(c *Agent) {
 			g.AsyncGeneratorCompleteStep(c, CompletionThrow, reason, true, nil)
 			g.AsyncGeneratorDrainQueue(c)
 		})
-}
-
-// AsyncGeneratorDrainQueue settles the requests that the completed generator g answers without running.
-func (g *Generator) AsyncGeneratorDrainQueue(c *Agent) {
-	for len(g.Queue) > 0 {
-		next := g.Queue[0]
-		if next.Type == CompletionReturn {
-			g.AsyncGeneratorAwaitReturn(c)
-			return
-		}
-		v := next.Value
-		if next.Type == CompletionNormal {
-			v = value.Undefined()
-		}
-		g.AsyncGeneratorCompleteStep(c, next.Type, v, true, nil)
-	}
-	g.State = GeneratorCompleted
+	return true
 }
 
 // run resumes the body, which completes the generator when it ends or throws.

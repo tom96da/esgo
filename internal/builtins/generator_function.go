@@ -17,6 +17,9 @@ var asyncGeneratorFunctionPrototypeBuiltin = es.BuiltinObject[struct{}]{
 	Name:      "%AsyncGeneratorFunction.prototype%",
 	Intrinsic: es.AsyncGeneratorFunctionPrototype,
 	Proto:     es.FunctionPrototype,
+	Properties: []es.Property[struct{}]{
+		{Name: "prototype", Value: es.AsyncGeneratorPrototype, Attrs: es.ConfigurableOnly},
+	},
 }
 
 var asyncFunctionPrototypeBuiltin = es.BuiltinObject[struct{}]{

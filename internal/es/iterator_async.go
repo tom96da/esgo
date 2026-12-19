@@ -49,9 +49,7 @@ func asAsyncFromSyncIterator(_ *Agent, v value.Value) (*asyncFromSyncIterator, b
 // settle returns the promise of a method whose steps are step, and rejects it with what they throw.
 func settle(c *Agent, step func(capability *PromiseCapability)) value.Value {
 	capability := NewPromiseCapabilityIntrinsic(c)
-	if thrown := c.Catch(func() { step(capability) }); thrown != nil {
-		Call(c, capability.Reject, value.Undefined(), thrown.Value)
-	}
+	IfAbruptRejectPromise(c, capability, func() { step(capability) })
 	return capability.Promise.Value()
 }
 

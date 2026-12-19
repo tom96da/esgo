@@ -120,6 +120,15 @@ func NewPromiseCapabilityIntrinsic(c *Agent) *PromiseCapability {
 	return &PromiseCapability{Promise: promise, Resolve: resolve.Value(), Reject: reject.Value()}
 }
 
+// IfAbruptRejectPromise is IfAbruptRejectPromise for what steps throw, and reports whether they ran to their end.
+func IfAbruptRejectPromise(c *Agent, capability *PromiseCapability, steps func()) bool {
+	thrown := c.Catch(steps)
+	if thrown != nil {
+		Call(c, capability.Reject, value.Undefined(), thrown.Value)
+	}
+	return thrown == nil
+}
+
 // IsPromise reports whether v has the [[PromiseState]] internal slot.
 func IsPromise(v value.Value) bool {
 	o := ObjectOf(v)
