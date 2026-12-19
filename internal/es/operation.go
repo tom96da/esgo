@@ -174,7 +174,7 @@ func OrdinaryHasInstance(c *Agent, ctor, val value.Value, name string) bool {
 	// Go stack.
 	for bound := boundOf(cobj); bound != nil; bound = boundOf(cobj) {
 		cobj, ctor = bound.target, bound.target.Value()
-		if handler := GetMethod(c, ctor, keyHasInstance); !handler.IsUndefined() {
+		if handler := GetMethod(c, ctor, keyHasInstance); !handler.IsUndefined() && !isOrdinaryHasInstance(c, handler) {
 			return ToBoolean(Call(c, handler, ctor, val))
 		}
 	}

@@ -39,6 +39,7 @@ const (
 	EvalErrorPrototype
 	FunctionConstructor
 	FunctionPrototype
+	FunctionPrototypeHasInstance
 	GeneratorFunctionPrototype
 	GeneratorPrototype
 	IsFinite

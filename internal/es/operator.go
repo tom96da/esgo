@@ -416,13 +416,23 @@ func InstanceofOperator(c *Agent, val, target value.Value, name string) bool {
 	if !target.IsObject() {
 		c.ThrowTypeError(NotA(NameOr(name, "the right-hand side of instanceof"), target, "an object"))
 	}
-	if handler := GetMethod(c, target, keyHasInstance); !handler.IsUndefined() {
+	handler := GetMethod(c, target, keyHasInstance)
+	switch {
+	case isOrdinaryHasInstance(c, handler):
+		return OrdinaryHasInstance(c, target, val, name)
+	case !handler.IsUndefined():
 		return ToBoolean(Call(c, handler, target, val))
 	}
 	if !ObjectOf(target).IsCallable() {
 		c.ThrowTypeError(NotA(NameOr(name, "the right-hand side of instanceof"), target, "callable"))
 	}
 	return OrdinaryHasInstance(c, target, val, name)
+}
+
+// isOrdinaryHasInstance reports whether handler is %Function.prototype[%Symbol.hasInstance%]%. Avoids a call for every
+// instanceof with an ordinary constructor, and Go stack for every target of a chain of bound functions.
+func isOrdinaryHasInstance(c *Agent, handler value.Value) bool {
+	return handler.IsObject() && ObjectOf(handler) == c.realm.Intrinsic(FunctionPrototypeHasInstance)
 }
 
 // ThrowDeleteSuper throws ReferenceError for the delete operator on a super property.

@@ -25,6 +25,7 @@ func CreateIntrinsics(c *es.Agent, r *es.Realm) {
 		&encodeURIBuiltin,
 		&encodeURIComponentBuiltin,
 		&objectBuiltin,
+		&functionPrototypeHasInstanceBuiltin,
 		&functionBuiltin,
 		&booleanBuiltin,
 		&symbolBuiltin,

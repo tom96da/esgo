@@ -24,6 +24,11 @@ func asFunctionPrototype(_ *es.Agent, v value.Value) (functionPrototype, bool) {
 	return functionPrototype{obj}, obj != nil && obj.IsCallable()
 }
 
+// anyValue is the this value of a method that takes every value.
+type anyValue struct{ value.Value }
+
+func asAnyValue(_ *es.Agent, v value.Value) (anyValue, bool) { return anyValue{v}, true }
+
 var functionBuiltin = es.BuiltinClass{
 	Name: "Function",
 	Constructor: &es.BuiltinConstructor[functionConstructor]{
@@ -45,10 +50,20 @@ var functionBuiltin = es.BuiltinClass{
 			{Name: "bind", Length: 1, Method: functionPrototype.bind},
 			{Name: "call", Length: 1, Method: functionPrototype.call},
 			{Name: "constructor", Value: es.FunctionConstructor},
+			{Symbol: value.SymbolHasInstance, Value: es.FunctionPrototypeHasInstance, Attrs: es.ConstantAttrs},
 			{Name: "caller", Value: es.Accessor{Get: es.ThrowTypeError, Set: es.ThrowTypeError}},
 			{Name: "arguments", Value: es.Accessor{Get: es.ThrowTypeError, Set: es.ThrowTypeError}},
 		},
 	},
+}
+
+var functionPrototypeHasInstanceBuiltin = es.BuiltinFunction[anyValue]{
+	Object:    "Function.prototype",
+	Intrinsic: es.FunctionPrototypeHasInstance,
+	Name:      "[Symbol.hasInstance]",
+	Length:    1,
+	This:      asAnyValue,
+	Method:    anyValue.hasInstance,
 }
 
 // construct is the Function constructor, which makes a function of the current realm from the source text
@@ -113,4 +128,8 @@ func (obj functionPrototype) call(c *es.Agent, args []value.Value) value.Value {
 		return es.Call(c, obj.Value(), value.Undefined())
 	}
 	return es.Call(c, obj.Value(), args[0], args[1:]...)
+}
+
+func (v anyValue) hasInstance(c *es.Agent, args []value.Value) value.Value {
+	return value.Bool(es.OrdinaryHasInstance(c, v.Value, es.Argument(args, 0), ""))
 }
