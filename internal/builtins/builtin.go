@@ -51,6 +51,13 @@ func requireObject(c *es.Agent, v value.Value, role string) *es.Object {
 	return obj
 }
 
+// requireWeakKey throws TypeError when k cannot be held weakly. A message names k by its role.
+func requireWeakKey(c *es.Agent, k value.Value, role string) {
+	if !es.CanBeHeldWeakly(c, k) {
+		c.ThrowTypeError(es.NotA(role, k, "an object or a symbol that is not registered"))
+	}
+}
+
 // requirePrototype throws TypeError when proto is neither an object nor null. The function called name takes it as a
 // prototype.
 func requirePrototype(c *es.Agent, proto value.Value, name string) {

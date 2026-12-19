@@ -5,6 +5,7 @@ package value
 
 import (
 	"hash/maphash"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"unsafe"
@@ -27,16 +28,25 @@ type Atom struct {
 	isIndex         bool
 }
 
+// symbolAtom is the Atom of a symbol. Its Atom comes first, so that the symbol is found from it.
+type symbolAtom struct {
+	Atom
+
+	weak *WeakEntries
+}
+
 // NewSymbol returns a new symbol whose description is desc, which is undefined or a string.
 func NewSymbol(desc Value) *Atom {
-	a := &Atom{symbol: true, str: emptyString, id: lastSymbolID.Add(1) | symbolIDBit}
+	a := &symbolAtom{Atom: Atom{symbol: true, str: emptyString, id: lastSymbolID.Add(1) | symbolIDBit}}
 	if desc.IsString() {
 		a.str, a.hasDesc = desc.Str(), true
 	}
-	return a
+	return &a.Atom
 }
 
 func (a *Atom) IsSymbol() bool { return a.symbol }
+
+func (a *Atom) IsWellKnown() bool { return slices.Contains(wellKnown[:], a) }
 
 // Str returns the string of an interned atom, or the description of a symbol as a string.
 func (a *Atom) Str() String { return a.str }
@@ -47,6 +57,16 @@ func (a *Atom) Description() Value {
 		return Undefined()
 	}
 	return a.str.Value()
+}
+
+// WeakEntries returns the entries of weak collections whose key is the symbol a, which must not be well-known, as
+// agents share those. They are nil when there are none, unless create is set.
+func (a *Atom) WeakEntries(create bool) *WeakEntries {
+	symbol := (*symbolAtom)(unsafe.Pointer(a))
+	if symbol.weak == nil && create {
+		symbol.weak = &WeakEntries{}
+	}
+	return symbol.weak
 }
 
 // ID returns an integer that no other live atom of the process has. The id of a freed atom is given again.

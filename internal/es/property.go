@@ -535,7 +535,9 @@ const keyCacheSize = 8
 // Keys returns the string keys of the enumerable own properties of obj.
 func (cache *EnumerableKeyCache) Keys(c *Agent, obj *Object) []value.Key {
 	shape := obj.shape
-	isOfShape := obj.flags&objectLazy == 0 && obj.elems.n == 0 && obj.ext == nil && !shape.dictionary()
+	// Avoids a list of its own for each object that has private elements or is a key of a weak collection.
+	hasElements := obj.elems.n != 0 || obj.ext != nil && len(obj.ext.sparse) != 0
+	isOfShape := obj.flags&objectLazy == 0 && !hasElements && !shape.dictionary()
 	if !isOfShape || !obj.hasOrdinaryProperties() {
 		keys, _ := EnumerableOwnProperties(c, obj, false)
 		return keys

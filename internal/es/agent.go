@@ -79,6 +79,8 @@ type Agent struct {
 	numbers         []numberEntry
 	numbersReplaced int
 
+	weakRounds weakRounds
+
 	nullRoots map[*ObjectKind]*Shape // The root shapes of objects without a prototype.
 
 	globalSymbolRegistry map[value.Key]*value.Atom // The symbols by the strings that registered them.

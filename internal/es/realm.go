@@ -83,6 +83,10 @@ const (
 	TypeErrorPrototype
 	URIErrorConstructor
 	URIErrorPrototype
+	WeakMapConstructor
+	WeakMapPrototype
+	WeakSetConstructor
+	WeakSetPrototype
 	intrinsicCount
 )
 

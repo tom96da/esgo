@@ -31,6 +31,7 @@ type objectExt struct {
 	roots        map[*ObjectKind]*Shape // The root shapes of the other kinds.
 	lazy         func(c *Agent, o *Object)
 	private      []PrivateElement
+	weak         *value.WeakEntries // The entries whose key is the object.
 }
 
 type indexedProperty struct {
