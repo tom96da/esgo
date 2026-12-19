@@ -152,12 +152,7 @@ func skipDigits(s String, i int) int {
 	return i
 }
 
-// maxIntegerBits is how many bits the largest finite number has.
-const maxIntegerBits = 1024
-
 // ParseInt is the parseInt function (19.2.5) on a string, with a radix of 0 for none.
-//
-//nolint:cyclop // the specification's steps in order, to be checked against it
 func ParseInt(s String, radix int) float64 {
 	if radix != 0 && (radix < radixBinary || radix > radixLargest) {
 		return math.NaN()
@@ -184,14 +179,7 @@ func ParseInt(s String, radix int) float64 {
 	if end == start {
 		return math.NaN()
 	}
-	digits := strings.TrimLeft(s.Sub(start, end).ToWTF8(), "0")
-	switch {
-	case digits == "":
-		return sign * 0
-	case len(digits) > maxIntegerBits:
-		return sign * math.Inf(1) // Avoids reading more digits than a finite number can have in any radix.
-	}
-	return sign * parseRadix(digits, radix)
+	return sign * parseRadix(s.Sub(start, end).ToWTF8(), radix)
 }
 
 // DigitAt returns the value of the digit or letter at i, and chars.NotDigit when there is none or i is out of range.
@@ -271,12 +259,22 @@ func legacyOctal(literal string) bool {
 	return true
 }
 
+// maxIntegerBits is how many bits the largest finite number has.
+const maxIntegerBits = 1024
+
 // parseRadix parses unsigned digits in a radix from 2 to 36, rounding correctly beyond 2^53.
 func parseRadix(digits string, radix int) float64 {
 	for i := range len(digits) {
 		if chars.DigitValue(digits[i]) >= radix {
 			return math.NaN()
 		}
+	}
+	digits = strings.TrimLeft(digits, "0")
+	switch {
+	case digits == "":
+		return 0
+	case len(digits) > maxIntegerBits:
+		return math.Inf(1) // Avoids reading more digits than a finite number can have in any radix.
 	}
 	if u, err := strconv.ParseUint(digits, radix, float64Bits); err == nil {
 		return float64(u) // Avoids a big.Int for digits that fit, as the conversion rounds to nearest once.
