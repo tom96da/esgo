@@ -58,6 +58,11 @@ func requirePrototype(c *es.Agent, proto value.Value, name string) {
 	}
 }
 
+// throwTooManyElements throws TypeError for an array whose length would pass 2^53 - 1.
+func throwTooManyElements(c *es.Agent) {
+	c.ThrowTypeError("an array cannot have more than 2^53 - 1 elements")
+}
+
 // clamp returns the nearest to n of the numbers from 0 to upper.
 func clamp(n, upper float64) float64 { return min(max(n, 0), upper) }
 
