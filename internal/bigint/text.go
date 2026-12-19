@@ -128,12 +128,38 @@ func Parse(digits string, radix int, poll func()) (*big.Int, bool) {
 			return nil, false // Also rejects a sign, which math/big would take at the start of any piece.
 		}
 	}
+	if bits.OnesCount(uint(radix)) == 1 {
+		return parseBits(digits, radix, poll), true
+	}
 	p := newPowers(radix, parseThreshold, poll)
-	if len(digits) <= p.digits || bits.OnesCount(uint(radix)) == 1 {
-		// Avoids splitting, which math/big does not need for a radix that is a power of two.
-		return new(big.Int).SetString(digits, radix)
+	if len(digits) <= p.digits {
+		return new(big.Int).SetString(digits, radix) // Avoids a call and a poll for a short number.
 	}
 	return p.parse(digits)
+}
+
+// parseBits returns the number that digits writes in a radix that is a power of two. The digits are valid in the radix.
+// Avoids the multiplications of math/big for some of these, whose time grows with the square of the digits.
+func parseBits(digits string, radix int, poll func()) *big.Int {
+	const wordBits = bits.UintSize
+	width := bits.TrailingZeros(uint(radix))
+	words := make([]big.Word, 0, len(digits)/wordBits*width+len(digits)%wordBits*width/wordBits+1)
+	word, filled := big.Word(0), 0
+	for i := len(digits) - 1; i >= 0; i-- {
+		digit := big.Word(chars.DigitValue(digits[i]))
+		word |= digit << filled
+		filled += width
+		if filled < wordBits {
+			continue
+		}
+		words = append(words, word)
+		filled -= wordBits
+		word = digit >> (width - filled) // The bits of the digit that the last word had no room for.
+		if len(words)%(parseThreshold/wordBits) == 0 {
+			poll()
+		}
+	}
+	return new(big.Int).SetBits(append(words, word))
 }
 
 func (p *powers) parse(digits string) (*big.Int, bool) {
