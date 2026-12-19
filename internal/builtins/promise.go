@@ -11,10 +11,14 @@ import (
 // Promise Objects (27.5).
 
 var (
-	keyThen    = value.KeyFromGo("then")
+	keyErrors  = value.KeyFromGo("errors")
 	keyPromise = value.KeyFromGo("promise")
-	keyResolve = value.KeyFromGo("resolve")
+	keyReason  = value.KeyFromGo("reason")
 	keyReject  = value.KeyFromGo("reject")
+	keyResolve = value.KeyFromGo("resolve")
+	keyStatus  = value.KeyFromGo("status")
+	keyThen    = value.KeyFromGo("then")
+	keyValue   = value.KeyFromGo("value")
 )
 
 // promiseConstructor is the this value of the functions of Promise, which is the constructor of the promises they make.
@@ -54,7 +58,11 @@ var promiseBuiltin = es.BuiltinClass{
 		This:      asPromiseConstructor,
 		Construct: promiseConstructor.construct,
 		Properties: []es.Property[promiseConstructor]{
+			{Name: "all", Length: 1, Method: promiseConstructor.all},
+			{Name: "allSettled", Length: 1, Method: promiseConstructor.allSettled},
+			{Name: "any", Length: 1, Method: promiseConstructor.any},
 			{Name: "prototype", Value: es.PromisePrototype, Attrs: es.ConstantAttrs},
+			{Name: "race", Length: 1, Method: promiseConstructor.race},
 			{Name: "reject", Length: 1, Method: promiseConstructor.reject},
 			{Name: "resolve", Length: 1, Method: promiseConstructor.resolve},
 			{Name: "try", Length: 1, Method: promiseConstructor.try},
@@ -101,6 +109,169 @@ func (promiseConstructor) construct(c *es.Agent, args []value.Value, newTarget *
 		es.Call(c, reject.Value(), value.Undefined(), thrown.Value)
 	}
 	return promise.Value()
+}
+
+func (ctor promiseConstructor) all(c *es.Agent, args []value.Value) value.Value {
+	return ctor.combine(c, es.Argument(args, 0), func(capability *es.PromiseCapability) promiseCombination {
+		elements := newPromiseElements(resolveWith(capability))
+		return promiseCombination{
+			each: func(promise value.Value) {
+				onFulfilled := elements.settler(c, elements.add(), unchanged)
+				es.Invoke(c, promise, keyThen, onFulfilled, capability.Reject)
+			},
+			done: func() { elements.settle(c) },
+		}
+	})
+}
+
+func (ctor promiseConstructor) allSettled(c *es.Agent, args []value.Value) value.Value {
+	return ctor.combine(c, es.Argument(args, 0), func(capability *es.PromiseCapability) promiseCombination {
+		elements := newPromiseElements(resolveWith(capability))
+		outcome := func(c *es.Agent, status string, k value.Key, v value.Value) value.Value {
+			obj := es.NewObject(c, c.Realm().Intrinsic(es.ObjectPrototype))
+			es.CreateDataPropertyOrThrow(c, obj, keyStatus, goValue(status))
+			es.CreateDataPropertyOrThrow(c, obj, k, v)
+			return obj.Value()
+		}
+		return promiseCombination{
+			each: func(promise value.Value) {
+				element := elements.add()
+				onFulfilled := elements.settler(c, element, func(c *es.Agent, v value.Value) value.Value {
+					return outcome(c, "fulfilled", keyValue, v)
+				})
+				onRejected := elements.settler(c, element, func(c *es.Agent, reason value.Value) value.Value {
+					return outcome(c, "rejected", keyReason, reason)
+				})
+				es.Invoke(c, promise, keyThen, onFulfilled, onRejected)
+			},
+			done: func() { elements.settle(c) },
+		}
+	})
+}
+
+func (ctor promiseConstructor) any(c *es.Agent, args []value.Value) value.Value {
+	return ctor.combine(c, es.Argument(args, 0), func(capability *es.PromiseCapability) promiseCombination {
+		elements := newPromiseElements(func(c *es.Agent, reasons *es.Object) value.Value {
+			err := es.NewError(c, es.AggregateError, "every promise was rejected")
+			es.CreateNonEnumerableDataPropertyOrThrow(c, err, keyErrors, reasons.Value())
+			return es.Call(c, capability.Reject, value.Undefined(), err.Value())
+		})
+		return promiseCombination{
+			each: func(promise value.Value) {
+				onRejected := elements.settler(c, elements.add(), unchanged)
+				es.Invoke(c, promise, keyThen, capability.Resolve, onRejected)
+			},
+			done: func() { elements.settle(c) },
+		}
+	})
+}
+
+func (ctor promiseConstructor) race(c *es.Agent, args []value.Value) value.Value {
+	return ctor.combine(c, es.Argument(args, 0), func(capability *es.PromiseCapability) promiseCombination {
+		return promiseCombination{
+			each: func(promise value.Value) { es.Invoke(c, promise, keyThen, capability.Resolve, capability.Reject) },
+			done: func() {},
+		}
+	})
+}
+
+// promiseCombination is what is particular to one of the functions that combine promises. Of PerformPromiseAll,
+// PerformPromiseAllSettled, PerformPromiseAny and PerformPromiseRace, each has the steps for the next promise and done
+// those for when there are no more.
+type promiseCombination struct {
+	each func(promise value.Value)
+	done func()
+}
+
+// combine has the steps that the functions that combine promises share. They are those of the function itself, and the
+// loop over iterable of the abstract operation that it performs, for which start returns the rest.
+func (ctor promiseConstructor) combine(c *es.Agent, iterable value.Value,
+	start func(capability *es.PromiseCapability) promiseCombination,
+) value.Value {
+	capability := es.NewPromiseCapability(c, ctor.this)
+	es.IfAbruptRejectPromise(c, capability, func() {
+		promiseResolve := getPromiseResolve(c, es.ObjectOf(ctor.this))
+		rec := es.GetIterator(c, iterable, es.IteratorSync, "")
+		combination := start(capability)
+		thrown := c.Catch(func() {
+			for {
+				c.Safepoint()
+				next, ok := es.IteratorStepValue(c, rec)
+				if !ok {
+					break
+				}
+				combination.each(es.Call(c, promiseResolve, ctor.this, next))
+			}
+			combination.done()
+		})
+		if thrown == nil {
+			return
+		}
+		if !rec.Done {
+			es.IteratorCloseOnThrow(c, rec)
+		}
+		c.Throw(thrown.Value)
+	})
+	return capability.Promise.Value()
+}
+
+// getPromiseResolve is GetPromiseResolve.
+func getPromiseResolve(c *es.Agent, ctor *es.Object) value.Value {
+	return callable(c, ctor.Get(c, keyResolve, ctor.Value()), "the resolve method of the constructor").Value()
+}
+
+// resolveWith returns a function that resolves the promise of capability with an array.
+func resolveWith(capability *es.PromiseCapability) func(c *es.Agent, values *es.Object) value.Value {
+	return func(c *es.Agent, values *es.Object) value.Value {
+		return es.Call(c, capability.Resolve, value.Undefined(), values.Value())
+	}
+}
+
+// promiseElements collects what combined promises settle with, in the order of the promises.
+type promiseElements struct {
+	values    []value.Value
+	remaining int // The promises that have not settled, and one more until all of them are known.
+	finish    func(c *es.Agent, values *es.Object) value.Value
+}
+
+// promiseElement is the place of a promise among others, and whether it has settled.
+type promiseElement struct {
+	index   int
+	settled bool
+}
+
+// newPromiseElements returns no elements yet. Once every one has settled, finish is called with an array of the values.
+func newPromiseElements(finish func(c *es.Agent, values *es.Object) value.Value) *promiseElements {
+	return &promiseElements{remaining: 1, finish: finish}
+}
+
+func (elements *promiseElements) add() *promiseElement {
+	elements.values = append(elements.values, value.Undefined())
+	elements.remaining++
+	return &promiseElement{index: len(elements.values) - 1}
+}
+
+// settler returns the function that settles element with what valueOf makes of its argument, once.
+func (elements *promiseElements) settler(c *es.Agent, element *promiseElement,
+	valueOf func(c *es.Agent, settlement value.Value) value.Value,
+) value.Value {
+	return newAnonymousFunction(c, 1, func(c *es.Agent, _ value.Value, args []value.Value) value.Value {
+		if element.settled {
+			return value.Undefined()
+		}
+		element.settled = true
+		elements.values[element.index] = valueOf(c, es.Argument(args, 0))
+		return elements.settle(c)
+	})
+}
+
+// settle takes one from the remaining, and finishes when none is left.
+func (elements *promiseElements) settle(c *es.Agent) value.Value {
+	elements.remaining--
+	if elements.remaining > 0 {
+		return value.Undefined()
+	}
+	return elements.finish(c, es.CreateArrayFromList(c, elements.values))
 }
 
 func (ctor promiseConstructor) reject(c *es.Agent, args []value.Value) value.Value {
