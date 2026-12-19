@@ -38,6 +38,12 @@ func (e *elements) set(s []value.Value) {
 
 const maxUint32 = 1<<32 - 1
 
+// NewElementList returns an empty list for the first length elements of o. Avoids the copies of a list that grows, and
+// memory for elements that a length alone claims.
+func (o *Object) NewElementList(length float64) []value.Value {
+	return make([]value.Value, 0, int(min(length, float64(o.elems.n))))
+}
+
 // getIndexed reports false for an absent index.
 func (o *Object) getIndexed(i uint32) (indexedProperty, bool) {
 	if dense := o.elems.slice(); int64(i) < int64(len(dense)) {

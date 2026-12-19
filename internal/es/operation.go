@@ -150,7 +150,7 @@ func CreateListFromArrayLike(c *Agent, obj value.Value) []value.Value {
 		c.ThrowTypeError(NotA("the list of arguments", obj, "an object"))
 	}
 	n := LengthOfArrayLike(c, o)
-	list := make([]value.Value, 0, int(min(n, float64(o.elems.n)))) // Avoids the copies of a list that grows.
+	list := o.NewElementList(n)
 	for i := float64(0); i < n; i++ {
 		c.Safepoint()
 		list = append(list, o.Get(c, value.KeyFromNumber(i), obj))

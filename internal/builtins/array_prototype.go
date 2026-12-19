@@ -4,8 +4,6 @@
 package builtins
 
 import (
-	"slices"
-
 	"github.com/tom96da/esgo/internal/es"
 	"github.com/tom96da/esgo/internal/value"
 )
@@ -521,14 +519,14 @@ func (obj arrayPrototype) sort(c *es.Agent, args []value.Value) value.Value {
 func (obj arrayPrototype) sortIndexedProperties(c *es.Agent, length float64, comparator value.Value,
 	read func(c *es.Agent, k value.Key) bool,
 ) []value.Value {
-	var items []value.Value
+	items := obj.NewElementList(length)
 	for k := float64(0); k < length; k++ {
 		c.Safepoint()
 		if pk := value.KeyFromNumber(k); read(c, pk) {
 			items = append(items, obj.Get(c, pk, obj.Value()))
 		}
 	}
-	slices.SortStableFunc(items, func(x, y value.Value) int {
+	sortStable(items, func(x, y value.Value) int {
 		c.Safepoint()
 		return compareArrayElements(c, x, y, comparator)
 	})
