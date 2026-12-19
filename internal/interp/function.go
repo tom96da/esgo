@@ -115,12 +115,21 @@ func (u *unit) compiled(src *ir.Function) *function {
 	return fn
 }
 
-// push takes the frame of a call of f at the current depth with its slots on the value stack.
-func (fn *function) push(c *es.Agent, f *es.Function) (*frame, es.StackMark) {
+// push takes the frame of a call at the current depth with its slots on the value stack. The function object f is nil
+// for top-level code.
+func (fn *function) push(c *es.Agent, f *es.Function, caps []*es.Cell) (*frame, es.StackMark) {
 	frm := fn.in.frameAt(c.Depth()) // Avoids allocating a frame per call.
 	mark := c.Stack.Mark()
-	*frm = frame{c: c, fn: fn, obj: f, slots: c.Stack.Alloc(len(fn.boxed)), caps: f.Captures, ret: value.Undefined()}
+	// Avoids writing the whole frame, whose other fields are empty or written before they are read.
+	frm.fn, frm.obj, frm.caps, frm.ret = fn, f, caps, value.Undefined()
+	frm.slots = c.Stack.Alloc(len(fn.boxed))
 	return frm, mark
+}
+
+// release keeps a frame whose call ended from holding what the call used until another call takes the frame. The slots
+// are cleared with the value stack.
+func (frm *frame) release() {
+	frm.fn, frm.obj, frm.caps, frm.ret, frm.defs = nil, nil, nil, value.Undefined(), nil
 }
 
 func (fn *function) callN(c *es.Agent, fobj *es.Function, this value.Value, args []value.Value) value.Value {
@@ -134,12 +143,13 @@ func (fn *function) callN(c *es.Agent, fobj *es.Function, this value.Value, args
 		c.Leave(saved, fn.weight)
 		return v
 	}
-	frm, mark := fn.push(c, fobj)
+	frm, mark := fn.push(c, fobj, fobj.Captures)
 	fn.prologue(frm, fn.bindThis(c, this), args, value.Undefined())
 	v := value.Undefined()
 	if fn.body(frm) == ctlReturn {
 		v = frm.ret
 	}
+	frm.release()
 	c.Stack.Release(mark)
 	c.Leave(saved, fn.weight)
 	return v
@@ -170,7 +180,7 @@ func (fn *function) construct(c *es.Agent, fobj *es.Function, args []value.Value
 	if !derived {
 		es.InitializeInstanceElements(c, es.ObjectOf(this), fobj)
 	}
-	frm, mark := fn.push(c, fobj)
+	frm, mark := fn.push(c, fobj, fobj.Captures)
 	fn.prologue(frm, this, args, newTarget.Value())
 	result := value.Undefined()
 	if fn.body(frm) == ctlReturn {
@@ -179,6 +189,7 @@ func (fn *function) construct(c *es.Agent, fobj *es.Function, args []value.Value
 	if derived {
 		this = frm.get(fn.special.this)
 	}
+	frm.release()
 	c.Stack.Release(mark)
 	c.Leave(saved, fn.weight)
 	if derived {

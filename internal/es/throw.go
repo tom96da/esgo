@@ -32,8 +32,8 @@ func (*Agent) Terminate() {
 }
 
 // Catch runs body and returns what it throws, and nil if it returns normally. It restores the call depth, the value
-// stack and the realm that a throw left behind, as calls restore them only on a normal return. Termination and
-// panics of the engine pass through.
+// stack and the realm that a throw left behind and releases the frames of the calls that it ended, as calls do so only
+// on a normal return. Termination and panics of the engine pass through.
 //
 //nolint:nonamedreturns // only a named result lets recover return a value
 func (c *Agent) Catch(body func()) (thrown *Throw) {
@@ -46,6 +46,9 @@ func (c *Agent) Catch(body func()) (thrown *Throw) {
 		t, ok := r.(*Throw)
 		if !ok {
 			panic(r)
+		}
+		if c.ReleaseFrames != nil {
+			c.ReleaseFrames(depth, c.depth)
 		}
 		c.depth, c.weight, c.realm = depth, weight, realm
 		c.Stack.Release(top)

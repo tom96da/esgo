@@ -35,9 +35,7 @@ func (in *Interp) runTop(r *es.Realm, code *function, this value.Value, caps []*
 ) value.Value {
 	c := in.agent
 	saved := c.Enter(r, code.weight)
-	frm := in.frameAt(c.Depth())
-	mark := c.Stack.Mark()
-	*frm = frame{c: c, fn: code, slots: c.Stack.Alloc(len(code.boxed)), caps: caps, ret: value.Undefined()}
+	frm, mark := code.push(c, nil, caps)
 	code.prologue(frm, this, nil, value.Undefined())
 	if declare != nil {
 		declare(frm)
@@ -47,6 +45,7 @@ func (in *Interp) runTop(r *es.Realm, code *function, this value.Value, caps []*
 	if code.src.Completion != nil {
 		result = frm.get(code.src.Completion.Index)
 	}
+	frm.release()
 	c.Stack.Release(mark)
 	c.Leave(saved, code.weight)
 	return result

@@ -31,15 +31,23 @@ func New(c *es.Agent, state *exec.State, features feature.Set) *Interp {
 		return in.performEval(x, &evalCall{ctx: lower.IndirectEvalContext()})
 	}
 	c.CreateDynamicFunction = in.createDynamicFunction
+	c.ReleaseFrames = in.releaseFrames
 	return in
 }
 
 // frameAt returns the frame of a call at depth d.
 func (in *Interp) frameAt(d int) *frame {
 	for len(in.frames) <= d {
-		in.frames = append(in.frames, &frame{})
+		in.frames = append(in.frames, &frame{c: in.agent})
 	}
 	return in.frames[d]
+}
+
+// releaseFrames releases the frames of the calls at the depths after d up to last.
+func (in *Interp) releaseFrames(d, last int) {
+	for d++; d <= last && d < len(in.frames); d++ {
+		in.frames[d].release()
+	}
 }
 
 // unit is what the code of one unit shares. The function objects of the unit reach it through their code slots,
