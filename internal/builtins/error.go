@@ -32,6 +32,7 @@ var errorBuiltin = es.BuiltinClass{
 		Self:      errorConstructor{es.ErrorConstructor, es.ErrorPrototype},
 		Construct: errorConstructor.construct,
 		Properties: []es.Property[errorConstructor]{
+			{Name: "isError", Length: 1, Method: errorConstructor.isError},
 			{Name: "prototype", Value: es.ErrorPrototype, Attrs: es.ConstantAttrs},
 		},
 	},
@@ -63,6 +64,11 @@ func (ctor errorConstructor) create(c *es.Agent, msg, options value.Value, newTa
 	}
 	installErrorCause(c, obj, options)
 	return obj
+}
+
+func (errorConstructor) isError(_ *es.Agent, args []value.Value) value.Value {
+	obj := es.ObjectOf(es.Argument(args, 0))
+	return value.Bool(obj != nil && es.IsError(obj))
 }
 
 func (obj errorPrototype) toString(c *es.Agent, _ []value.Value) value.Value {
