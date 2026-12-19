@@ -28,8 +28,8 @@ const (
 	StatusEvaluated
 )
 
-// Module is a Source Text Module Record with the fields of the specification's tables in their order, apart from the
-// host data, which comes with the host.
+// Module is a Source Text Module Record or a Synthetic Module Record, with the fields of the specification's tables in
+// their order, apart from the host data, which comes with the host.
 type Module struct {
 	Realm *es.Realm
 	// Environment holds the bindings by the stable keys of the IR. An import binding is the exporter's own cell, so
@@ -49,8 +49,11 @@ type Module struct {
 	AsyncParentModules       []*Module
 	PendingAsyncDependencies int
 
-	Code       *ir.Module
+	Code       *ir.Module // Nil for a synthetic module.
 	ImportMeta *es.Object
+
+	ExportNames     []string // Of a synthetic module.
+	EvaluationSteps func(m *Module)
 }
 
 // NewModule returns the record of code in the realm r, with the cells of its own bindings. Its imports are bound by
@@ -75,6 +78,9 @@ func NewModule(code *ir.Module, r *es.Realm) *Module {
 
 // HasTLA is the [[HasTLA]] field.
 func (m *Module) HasTLA() bool { return m.Code.HasTopLevelAwait() }
+
+// isCyclic reports whether m is a cyclic module record, which every source text module is and no synthetic one.
+func (m *Module) isCyclic() bool { return m.Code != nil }
 
 // Tier makes the function objects that module code needs.
 type Tier interface {

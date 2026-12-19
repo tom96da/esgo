@@ -34,7 +34,12 @@ type jsonParseRecord struct {
 	entries    map[value.Key]*jsonParseRecord
 }
 
+// ParseJSON returns the value of text in the current realm, and throws SyntaxError when text is not valid JSON.
+func ParseJSON(c *es.Agent, text value.String) value.Value { return parseJSON(c, text, nil) }
+
 // parseJSON is ParseJSON. It fills record unless that is nil.
+//
+//nolint:revive // one operation with the exported one, which leaves out the record that only this package reads
 func parseJSON(c *es.Agent, text value.String, record *jsonParseRecord) value.Value {
 	if units, ok := text.Latin1(); ok {
 		parser := jsonParser[byte]{agent: c, source: text, text: units}

@@ -61,6 +61,24 @@ func (e *Engine) ParseModule(r *es.Realm, name, text string) (*exec.Module, *es.
 	return exec.NewModule(code, r), nil
 }
 
+// ParseJSONModule is ParseJSONModule. It returns the record of a module in the realm r whose default export is the
+// value of the JSON text, or what parsing it threw.
+func (e *Engine) ParseJSONModule(r *es.Realm, text string) (*exec.Module, *es.Throw) {
+	c := e.agent
+	saved := c.Realm()
+	defer c.SetRealm(saved)
+	c.SetRealm(r)
+	var module *exec.Module
+	thrown := c.Catch(func() {
+		source, ok := value.FromGo(text)
+		if !ok {
+			es.ThrowInvalidStringLength(c)
+		}
+		module = exec.CreateDefaultExportSyntheticModule(r, builtins.ParseJSON(c, source))
+	})
+	return module, thrown
+}
+
 // LoadRequestedModules loads the graph of m through the host's hook and returns the promise that settles when it
 // is loaded.
 func (e *Engine) LoadRequestedModules(m *exec.Module) *es.Object {

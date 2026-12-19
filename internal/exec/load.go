@@ -32,8 +32,8 @@ type graphLoadingState struct {
 	visited             []*Module
 }
 
-// LoadRequestedModules is LoadRequestedModules of a cyclic module record. It returns the promise that settles when
-// the graph of module is loaded.
+// LoadRequestedModules returns the promise that settles when the graph of module is loaded. The graph of a synthetic
+// module is that module alone.
 func LoadRequestedModules(c *es.Agent, state *State, module *Module) *es.Object {
 	capability := es.NewPromiseCapabilityIntrinsic(c)
 	graph := &graphLoadingState{capability: capability, isLoading: true, pendingModulesCount: 1}
@@ -45,7 +45,7 @@ func LoadRequestedModules(c *es.Agent, state *State, module *Module) *es.Object 
 //
 //nolint:gocognit // the specification's steps in order, to be checked against it
 func innerModuleLoading(c *es.Agent, state *State, graph *graphLoadingState, module *Module) {
-	if module.Status == StatusNew && !slices.Contains(graph.visited, module) {
+	if module.isCyclic() && module.Status == StatusNew && !slices.Contains(graph.visited, module) {
 		graph.visited = append(graph.visited, module)
 		graph.pendingModulesCount += len(module.Code.Requests)
 		for i, request := range module.Code.Requests {

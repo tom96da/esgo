@@ -10,8 +10,11 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// Evaluate is Evaluate of a cyclic module record, which returns the promise of its evaluation.
+// Evaluate returns the promise of the evaluation of mod.
 func Evaluate(c *es.Agent, state *State, mod *Module, tier Tier) *es.Object {
+	if !mod.isCyclic() {
+		return evaluateSynthetic(c, mod)
+	}
 	if mod.Status == StatusEvaluatingAsync || mod.Status == StatusEvaluated {
 		if mod.CycleRoot != nil {
 			mod = mod.CycleRoot
@@ -40,6 +43,10 @@ func Evaluate(c *es.Agent, state *State, mod *Module, tier Tier) *es.Object {
 
 // innerEvaluate is InnerModuleEvaluation.
 func innerEvaluate(c *es.Agent, state *State, mod *Module, stack *[]*Module, index int, tier Tier) int {
+	if !mod.isCyclic() {
+		mod.EvaluationSteps(mod) // Avoids a promise that nothing reads, as the steps do not throw.
+		return index
+	}
 	switch mod.Status {
 	case StatusEvaluatingAsync, StatusEvaluated:
 		if mod.EvaluationError != nil {
@@ -77,6 +84,9 @@ func innerEvaluate(c *es.Agent, state *State, mod *Module, stack *[]*Module, ind
 // depend records what the evaluation of required means for mod, which requests it, as the loop over the requests of
 // InnerModuleEvaluation does.
 func depend(c *es.Agent, mod, required *Module) {
+	if !required.isCyclic() {
+		return
+	}
 	if required.Status == StatusEvaluating {
 		mod.DFSAncestorIndex = min(mod.DFSAncestorIndex, required.DFSAncestorIndex)
 	} else {

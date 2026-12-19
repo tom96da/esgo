@@ -31,6 +31,7 @@ func (esgo) Run(t *test262.Test) test262.Result {
 		paths: map[*exec.Module]string{}, globals: &hostGlobals,
 	}
 	state.Hooks.LoadImportedModule = host.hostLoadImportedModule
+	state.Hooks.ImportAttributes = []string{typeAttribute}
 	c.SetRealm(host.initializeHostDefinedRealm())
 	for _, inc := range t.Harness {
 		if err := host.script(inc.Name, inc.Source); err != nil {
@@ -77,7 +78,7 @@ func (host *testHost) module() test262.Result {
 	if early != nil {
 		return fail(test262.Parse, early.Value())
 	}
-	host.add(c.Realm(), host.test.File, module)
+	host.add(moduleKey{realm: c.Realm(), path: host.test.File}, module)
 	// The modules load as the host's hook is called, so the promise has settled.
 	if state, reason := es.PromiseStateOf(host.engine.LoadRequestedModules(module)); state == es.PromiseRejected {
 		return fail(test262.Resolution, reason)

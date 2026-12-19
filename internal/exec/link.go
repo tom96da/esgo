@@ -28,8 +28,11 @@ type resolveEntry struct {
 
 const defaultExport = "default"
 
-// Link is Link of a cyclic module record. A module whose linking throws is left unlinked.
+// Link links m. A cyclic module whose linking throws is left unlinked.
 func Link(c *es.Agent, m *Module, tier Tier) {
+	if !m.isCyclic() {
+		return // A synthetic module has its environment from its creation.
+	}
 	var stack []*Module
 	if thrown := c.Catch(func() { innerLink(c, m, &stack, 0, tier) }); thrown != nil {
 		for _, required := range stack {
@@ -41,6 +44,9 @@ func Link(c *es.Agent, m *Module, tier Tier) {
 
 // innerLink is InnerModuleLinking.
 func innerLink(c *es.Agent, mod *Module, stack *[]*Module, index int, tier Tier) int {
+	if !mod.isCyclic() {
+		return index
+	}
 	if mod.Status != StatusUnlinked {
 		return index
 	}
@@ -51,7 +57,7 @@ func innerLink(c *es.Agent, mod *Module, stack *[]*Module, index int, tier Tier)
 	*stack = append(*stack, mod)
 	for _, required := range mod.LoadedModules {
 		index = innerLink(c, required, stack, index, tier)
-		if required.Status == StatusLinking {
+		if required.isCyclic() && required.Status == StatusLinking {
 			mod.DFSAncestorIndex = min(mod.DFSAncestorIndex, required.DFSAncestorIndex)
 		}
 	}
@@ -101,12 +107,15 @@ func initializeEnvironment(c *es.Agent, mod *Module, tier Tier) {
 	}
 }
 
-// GetExportedNames is GetExportedNames of a Source Text Module Record.
+// GetExportedNames is GetExportedNames.
 func GetExportedNames(m *Module) []string {
 	return exportedNames(m, map[*Module]bool{})
 }
 
 func exportedNames(mod *Module, starSet map[*Module]bool) []string {
+	if !mod.isCyclic() {
+		return mod.ExportNames
+	}
 	if starSet[mod] {
 		return nil
 	}
@@ -132,12 +141,15 @@ func exportedNames(mod *Module, starSet map[*Module]bool) []string {
 	return names
 }
 
-// resolveExport is ResolveExport of a Source Text Module Record.
+// resolveExport is ResolveExport.
 func resolveExport(m *Module, name string) resolution {
 	return resolveIn(m, name, map[resolveEntry]bool{})
 }
 
 func resolveIn(mod *Module, name string, resolveSet map[resolveEntry]bool) resolution {
+	if !mod.isCyclic() {
+		return resolveSyntheticExport(mod, name)
+	}
 	if resolveSet[resolveEntry{module: mod, name: name}] {
 		return resolution{}
 	}

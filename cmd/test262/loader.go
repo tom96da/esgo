@@ -14,11 +14,20 @@ import (
 	"github.com/tom96da/esgo/internal/ir"
 )
 
-// moduleKey names a module record, which is apart for each realm that loads its file.
+// moduleKey names a module record, which is apart for each realm that loads its file and for each type it is loaded as.
 type moduleKey struct {
 	realm *es.Realm
 	path  string
+	kind  moduleKind
 }
+
+// moduleKind is what the type attribute of an import asks for. An import without one asks for a source text module.
+type moduleKind struct {
+	isGiven bool
+	name    string
+}
+
+const typeAttribute = "type"
 
 // hostLoadImportedModule is HostLoadImportedModule. A specifier is a path relative to the file of the module that
 // imports it, or of the test otherwise, and the module is loaded at once.
@@ -32,30 +41,50 @@ func (host *testHost) hostLoadImportedModule(c *es.Agent, referrer exec.Referrer
 	case referrer.Script != nil:
 		realm = referrer.Script.Realm
 	}
-	m, thrown := host.load(c, realm, filepath.Join(filepath.Dir(base), request.Specifier))
+	key := moduleKey{realm: realm, path: filepath.Join(filepath.Dir(base), request.Specifier)}
+	for _, attribute := range request.Attributes { // At most the type, as the host supports no other.
+		key.kind = moduleKind{isGiven: true, name: attribute[1]}
+	}
+	m, thrown := host.load(c, key)
 	exec.FinishLoadingImportedModule(c, referrer, request, payload, m, thrown)
 }
 
-// load returns the module record of the file at path in the realm r, which it parses on its first request.
-func (host *testHost) load(c *es.Agent, r *es.Realm, path string) (*exec.Module, *es.Throw) {
-	if m := host.modules[moduleKey{r, path}]; m != nil {
+// load returns the module record of key, whose file it parses on the first request.
+func (host *testHost) load(c *es.Agent, key moduleKey) (*exec.Module, *es.Throw) {
+	if m := host.modules[key]; m != nil {
 		return m, nil
 	}
-	text, err := host.read(path)
+	if key.kind.isGiven && key.kind.name != "json" {
+		err := es.NewError(c, es.TypeError, "modules of the type "+es.QuoteName(key.kind.name)+" are not supported")
+		return nil, &es.Throw{Value: err.Value()}
+	}
+	text, err := host.read(key.path)
 	if err != nil {
 		return nil, &es.Throw{Value: es.NewError(c, es.Error, err.Error()).Value()}
 	}
-	m, early := host.engine.ParseModule(r, filepath.ToSlash(path), text)
-	if early != nil {
-		return nil, &es.Throw{Value: early.Value()}
+	m, thrown := host.parse(key, text)
+	if thrown != nil {
+		return nil, thrown
 	}
-	host.add(r, path, m)
+	host.add(key, m)
 	return m, nil
 }
 
-// add records the module of the file at path in the realm r.
-func (host *testHost) add(r *es.Realm, path string, m *exec.Module) {
-	host.modules[moduleKey{r, path}], host.paths[m] = m, path
+// parse makes the module record of key from the text of its file.
+func (host *testHost) parse(key moduleKey, text string) (*exec.Module, *es.Throw) {
+	if key.kind.isGiven {
+		return host.engine.ParseJSONModule(key.realm, text)
+	}
+	m, early := host.engine.ParseModule(key.realm, filepath.ToSlash(key.path), text)
+	if early != nil {
+		return nil, &es.Throw{Value: early.Value()}
+	}
+	return m, nil
+}
+
+// add records the module of key.
+func (host *testHost) add(key moduleKey, m *exec.Module) {
+	host.modules[key], host.paths[m] = m, key.path
 }
 
 // read reads a file of Test262's test directory, through a root that keeps the path from leaving it.
