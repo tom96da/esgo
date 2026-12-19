@@ -268,6 +268,20 @@ func ToLength(c *Agent, val value.Value) float64 {
 	return min(max(ToIntegerOrInfinity(c, val), 0), value.MaxSafeInteger)
 }
 
+// ToAbsoluteIndex counts from the end of length when val is negative.
+func ToAbsoluteIndex(c *Agent, val value.Value, length float64) float64 {
+	index := ToIntegerOrInfinity(c, val)
+	if index < 0 {
+		return length + index
+	}
+	return index
+}
+
+// ToClampedIndex is ToAbsoluteIndex with a result from 0 to length.
+func ToClampedIndex(c *Agent, val value.Value, length float64) float64 {
+	return min(max(ToAbsoluteIndex(c, val, length), 0), length)
+}
+
 // RequireObjectCoercible returns val, and throws TypeError if it is undefined or null. The source names val name
 // unless it is empty.
 func RequireObjectCoercible(c *Agent, val value.Value, name string) value.Value {

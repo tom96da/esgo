@@ -61,14 +61,12 @@ func requirePrototype(c *es.Agent, proto value.Value, name string) {
 // clamp returns the nearest to n of the numbers from 0 to upper.
 func clamp(n, upper float64) float64 { return min(max(n, 0), upper) }
 
-// relativeIndex resolves an argument v that counts from the end of length when it is negative, as the methods that
-// take a start or an end do, to an index from 0 to length.
-func relativeIndex(c *es.Agent, v value.Value, length float64) float64 {
-	n := es.ToIntegerOrInfinity(c, v)
-	if n < 0 {
-		return max(length+n, 0)
+// toClampedEnd returns the end of a range, which is length when v is undefined and clamped as its start otherwise.
+func toClampedEnd(c *es.Agent, v value.Value, length float64) float64 {
+	if v.IsUndefined() {
+		return length
 	}
-	return min(n, length)
+	return es.ToClampedIndex(c, v, length)
 }
 
 // addString adds s to builder, and throws RangeError once the string is too long.

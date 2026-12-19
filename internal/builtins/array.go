@@ -279,7 +279,7 @@ func (obj arrayPrototype) indexOf(c *es.Agent, args []value.Value) value.Value {
 		return value.Number(-1)
 	}
 	searchElement := es.Argument(args, 0)
-	for k := relativeIndex(c, es.Argument(args, 1), length); k < length; k++ {
+	for k := es.ToClampedIndex(c, es.Argument(args, 1), length); k < length; k++ {
 		c.Safepoint()
 		pk := value.KeyFromNumber(k)
 		if obj.HasProperty(c, pk) && value.IsStrictlyEqual(searchElement, obj.Get(c, pk, obj.Value())) {

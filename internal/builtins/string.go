@@ -196,11 +196,8 @@ func (s stringPrototype) padStart(c *es.Agent, args []value.Value) value.Value {
 
 func (s stringPrototype) slice(c *es.Agent, args []value.Value) value.Value {
 	length := float64(s.Len())
-	from := relativeIndex(c, es.Argument(args, 0), length)
-	to := length
-	if end := es.Argument(args, 1); !end.IsUndefined() {
-		to = relativeIndex(c, end, length)
-	}
+	from := es.ToClampedIndex(c, es.Argument(args, 0), length)
+	to := toClampedEnd(c, es.Argument(args, 1), length)
 	if from >= to {
 		return value.Empty().Value()
 	}
