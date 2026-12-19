@@ -32,6 +32,10 @@ func Set(c *Agent, o *Object, k value.Key, v value.Value, throw bool) {
 
 // CreateDataProperty defines a writable, enumerable and configurable data property, and reports whether o took it.
 func CreateDataProperty(c *Agent, o *Object, k value.Key, v value.Value) bool {
+	if o.addsFreely(k) {
+		o.store(k, DataDescriptor(v, AttrDefault), false) // Avoids the validation, which has nothing to compare with.
+		return true
+	}
 	return o.DefineOwnProperty(c, k, DataDescriptor(v, AttrDefault))
 }
 
@@ -222,6 +226,9 @@ func SpeciesConstructor(c *Agent, o, defaultConstructor *Object) *Object {
 // EnumerableOwnProperties returns the enumerable own properties of obj that have string keys, in the order of
 // [[OwnPropertyKeys]], with their values when values is set.
 func EnumerableOwnProperties(c *Agent, obj *Object, values bool) ([]value.Key, []value.Value) {
+	if !values && obj.hasOrdinaryProperties() {
+		return obj.enumerableKeys(c), nil // Avoids a list of all keys and a descriptor for each.
+	}
 	var keys []value.Key
 	var vals []value.Value
 	for _, k := range obj.OwnPropertyKeys(c) {

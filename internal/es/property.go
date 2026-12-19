@@ -202,6 +202,18 @@ func (o *Object) validateAndApply(k value.Key, extensible bool, desc, current Pr
 	return true
 }
 
+// hasOrdinaryProperties reports whether the kind of o leaves its own properties to the ordinary internal methods.
+func (o *Object) hasOrdinaryProperties() bool {
+	kind := o.shape.kind
+	return kind.GetOwnProperty == nil && kind.DefineOwnProperty == nil && kind.OwnPropertyKeys == nil
+}
+
+// addsFreely reports whether k is a named property that o lacks and takes without a check.
+func (o *Object) addsFreely(k value.Key) bool {
+	return !k.IsIndex() && o.flags&objectLazy == 0 && o.hasOrdinaryProperties() && o.shape.kind.IsExtensible == nil &&
+		o.shape.extensible() && o.shape.find(k.Atom()) < 0
+}
+
 // completed fills the absent fields of a descriptor for a new property with their defaults.
 func completed(desc PropertyDescriptor) PropertyDescriptor {
 	attrs := desc.Attrs & (AttrEnumerable | AttrConfigurable)
@@ -357,10 +369,16 @@ func (o *Object) OrdinaryGet(c *Agent, k value.Key, receiver value.Value) value.
 	}
 }
 
-// ownData returns an own named data property found through the shape alone. It avoids building a descriptor for the
-// most common read.
+// ownData returns an own data property that is a dense element or found through the shape alone. It avoids building a
+// descriptor for the most common reads.
 func (o *Object) ownData(k value.Key) (value.Value, bool) {
-	if k.IsIndex() || o.flags&objectLazy != 0 || o.shape.kind.GetOwnProperty != nil {
+	if o.flags&objectLazy != 0 || o.shape.kind.GetOwnProperty != nil {
+		return value.Value{}, false
+	}
+	if k.IsIndex() {
+		if dense := o.elems.slice(); int64(k.Index()) < int64(len(dense)) && !dense[k.Index()].IsHole() {
+			return dense[k.Index()], true
+		}
 		return value.Value{}, false
 	}
 	if i := o.shape.find(k.Atom()); i >= 0 && o.shape.props[i].attrs&AttrAccessor == 0 {
@@ -481,6 +499,24 @@ func (o *Object) OrdinaryOwnPropertyKeys(c *Agent) []value.Key {
 	}
 	for _, p := range o.shape.props {
 		if p.key != nil && p.key.IsSymbol() {
+			keys = append(keys, value.AtomKey(p.key))
+		}
+	}
+	return keys
+}
+
+// enumerableKeys returns the string keys of the enumerable own properties of o, whose properties are ordinary.
+func (o *Object) enumerableKeys(c *Agent) []value.Key {
+	o.materialize(c)
+	indexes := o.indexKeys()
+	keys := make([]value.Key, 0, len(indexes)+len(o.shape.props)-o.shape.holes)
+	for _, i := range indexes {
+		if p, _ := o.getIndexed(i); p.attrs&AttrEnumerable != 0 {
+			keys = append(keys, value.IndexKey(i))
+		}
+	}
+	for _, p := range o.shape.props {
+		if p.key != nil && !p.key.IsSymbol() && p.attrs&AttrEnumerable != 0 {
 			keys = append(keys, value.AtomKey(p.key))
 		}
 	}
