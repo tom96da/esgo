@@ -72,6 +72,8 @@ type Agent struct {
 	RegExpCreate func(c *Agent, pattern, flags value.String, site *any) *Object
 	// RejectionTracker is HostPromiseRejectionTracker, which the host installs, and nil tracks nothing.
 	RejectionTracker func(c *Agent, promise *Object, operation RejectionOperation)
+	// GetterRan is set each time a getter ended, for a reader that clears it before a read. Avoids a count of every call.
+	GetterRan bool
 
 	// The cache of NumberToString, made by the first number. It grows once as many entries were replaced as it has.
 	numbers         []numberEntry

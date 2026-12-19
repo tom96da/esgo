@@ -45,6 +45,7 @@ const (
 	IsFinite
 	IsNaN
 	IteratorPrototype
+	JSON
 	MapConstructor
 	MapIteratorPrototype
 	MapPrototype

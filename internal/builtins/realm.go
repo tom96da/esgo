@@ -52,6 +52,7 @@ func CreateIntrinsics(c *es.Agent, r *es.Realm) {
 		&arrayIteratorPrototypeBuiltin,
 		&mapBuiltin,
 		&mapIteratorPrototypeBuiltin,
+		&jsonBuiltin,
 		&promiseBuiltin,
 		&generatorFunctionPrototypeBuiltin,
 		&asyncGeneratorFunctionPrototypeBuiltin,

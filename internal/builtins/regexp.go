@@ -43,7 +43,6 @@ var (
 	keyIndices   = value.KeyFromGo("indices")
 	keyInput     = value.KeyFromGo("input")
 	keyLastIndex = value.KeyFromGo("lastIndex")
-	keySource    = value.KeyFromGo("source")
 	keyMatch     = value.AtomKey(value.SymbolMatch.Symbol())
 	keyMatchAll  = value.AtomKey(value.SymbolMatchAll.Symbol())
 	keyReplace   = value.AtomKey(value.SymbolReplace.Symbol())

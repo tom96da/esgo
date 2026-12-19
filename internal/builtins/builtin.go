@@ -13,6 +13,7 @@ var (
 	keyName        = value.KeyFromGo("name")
 	keyMessage     = value.KeyFromGo("message")
 	keyConstructor = value.KeyFromGo("constructor")
+	keySource      = value.KeyFromGo("source")
 	keyIterator    = value.AtomKey(value.SymbolIterator.Symbol())
 	keyToStringTag = value.AtomKey(value.SymbolToStringTag.Symbol())
 )
@@ -97,6 +98,17 @@ func buildString(c *es.Agent, builder *value.Builder) value.String {
 		es.ThrowInvalidStringLength(c)
 	}
 	return s
+}
+
+// appendDoubling is append with room for as many items again when there is none left. Keeps a long list from being
+// copied in many small steps.
+func appendDoubling[T any](list []T, item T) []T {
+	if len(list) == cap(list) {
+		grown := make([]T, len(list), max(2*len(list), 1))
+		copy(grown, list)
+		list = grown
+	}
+	return append(list, item)
 }
 
 // sharedUTF16 returns the units of s, which the caller must not change. Avoids a copy when s is UTF-16.

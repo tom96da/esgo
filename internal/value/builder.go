@@ -66,6 +66,24 @@ func (bd *Builder) AddString(s String, i, j int) {
 	bd.u = append(bd.u, s.units()[i:j]...)
 }
 
+// AddNumber adds Number::toString(num). Avoids a string of its own for the number.
+func (bd *Builder) AddNumber(num float64) {
+	var buf [numberBufferSize]byte
+	digits := AppendNumber(buf[:0], num)
+	if !bd.count(len(digits)) {
+		return
+	}
+	if bd.u == nil {
+		bd.room(len(digits))
+		bd.b = append(bd.b, digits...)
+		return
+	}
+	bd.roomWide(len(digits))
+	for _, digit := range digits {
+		bd.u = append(bd.u, uint16(digit))
+	}
+}
+
 // AddUnit takes any unit, a lone surrogate included.
 func (bd *Builder) AddUnit(c uint16) {
 	if !bd.count(1) {

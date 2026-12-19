@@ -377,7 +377,9 @@ func getFrom(c *Agent, desc PropertyDescriptor, receiver value.Value) value.Valu
 	if desc.Get.IsUndefined() {
 		return value.Undefined()
 	}
-	return Call(c, desc.Get, receiver)
+	result := Call(c, desc.Get, receiver)
+	c.GetterRan = true
+	return result
 }
 
 // OrdinarySet walks the prototype chain in a loop while the prototypes act as the ordinary [[Set]] does, so a long

@@ -47,6 +47,7 @@ var globalBuiltin = es.BuiltinObject[struct{}]{
 		{Name: "SyntaxError", Value: es.SyntaxErrorConstructor},
 		{Name: "TypeError", Value: es.TypeErrorConstructor},
 		{Name: "URIError", Value: es.URIErrorConstructor},
+		{Name: "JSON", Value: es.JSON},
 		{Name: "Math", Value: es.Math},
 		{Name: "Reflect", Value: es.Reflect},
 	},
