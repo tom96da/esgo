@@ -168,15 +168,20 @@ func (n numberValue) toPrecision(c *es.Agent, args []value.Value) value.Value {
 }
 
 func (n numberValue) toString(c *es.Agent, args []value.Value) value.Value {
-	x := n.Float()
-	radix := float64(decimalRadix)
-	if r := es.Argument(args, 0); !r.IsUndefined() {
-		radix = es.ToIntegerOrInfinity(c, r)
+	return value.NumberToStringRadix(n.Float(), toRadix(c, es.Argument(args, 0))).Value()
+}
+
+// toRadix returns the radix that the argument v of a toString method asks for, and throws RangeError for one that is
+// not from 2 to 36.
+func toRadix(c *es.Agent, v value.Value) int {
+	if v.IsUndefined() {
+		return decimalRadix
 	}
+	radix := es.ToIntegerOrInfinity(c, v)
 	if radix < minRadix || radix > maxRadix {
 		c.ThrowRangeError("the radix must be an integer from 2 to 36")
 	}
-	return value.NumberToStringRadix(x, int(radix)).Value()
+	return int(radix)
 }
 
 func (n numberValue) valueOf(_ *es.Agent, _ []value.Value) value.Value {

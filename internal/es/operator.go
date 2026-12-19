@@ -132,19 +132,19 @@ func bigIntOp(c *Agent, operator NumericOp, x, y *big.Int) value.Value {
 // maxBigIntDigits is the most decimal digits of a BigInt, which leave room for a minus sign in the longest string.
 const maxBigIntDigits = value.MaxLength - 1
 
-// maxBigIntBits bounds the bits of a BigInt, so that every BigInt converts to a string. A number below 2^bits has at
+// MaxBigIntBits bounds the bits of a BigInt, so that every BigInt converts to a string. A number below 2^bits has at
 // most bits log10(2) + 1 digits, and 30103/100000 lies above log10(2), which keeps the bound on the safe side.
-const maxBigIntBits = (maxBigIntDigits - 1) * 100_000 / 30_103
+const MaxBigIntBits = (maxBigIntDigits - 1) * 100_000 / 30_103
 
-func throwBigIntTooLarge(c *Agent) { c.ThrowRangeError("maximum BigInt size exceeded") }
+func ThrowBigIntTooLarge(c *Agent) { c.ThrowRangeError("maximum BigInt size exceeded") }
 
 // BigIntTooLarge reports whether b is longer than a BigInt may be.
-func BigIntTooLarge(b *big.Int) bool { return b.BitLen() > maxBigIntBits }
+func BigIntTooLarge(b *big.Int) bool { return b.BitLen() > MaxBigIntBits }
 
 // CheckBigInt throws RangeError if b is longer than a BigInt may be.
 func CheckBigInt(c *Agent, b *big.Int) {
 	if BigIntTooLarge(b) {
-		throwBigIntTooLarge(c)
+		ThrowBigIntTooLarge(c)
 	}
 }
 
@@ -156,8 +156,8 @@ func bigIntValue(c *Agent, b *big.Int) value.Value {
 
 func bigIntMultiply(c *Agent, x, y *big.Int) value.Value {
 	// The product of numbers of m and n bits has at least m + n - 1 bits.
-	if x.Sign() != 0 && y.Sign() != 0 && x.BitLen()+y.BitLen()-1 > maxBigIntBits {
-		throwBigIntTooLarge(c)
+	if x.Sign() != 0 && y.Sign() != 0 && x.BitLen()+y.BitLen()-1 > MaxBigIntBits {
+		ThrowBigIntTooLarge(c)
 	}
 	return bigIntValue(c, bigint.Mul(x, y, c.Safepoint))
 }
@@ -179,7 +179,7 @@ func bigIntExponentiate(c *Agent, x, y *big.Int) value.Value {
 		}
 		return value.FromBigInt(big.NewInt(r))
 	case exponentTooLarge(x, y):
-		throwBigIntTooLarge(c)
+		ThrowBigIntTooLarge(c)
 	}
 	return bigIntValue(c, bigint.Exp(x, int(y.Int64()), c.Safepoint))
 }
@@ -187,7 +187,7 @@ func bigIntExponentiate(c *Agent, x, y *big.Int) value.Value {
 // exponentTooLarge reports whether x ** y has more bits than a BigInt may have, for |x| above 1, as x ** y has at
 // least y (m - 1) + 1 bits for an x of m bits.
 func exponentTooLarge(x, y *big.Int) bool {
-	return y.Cmp(big.NewInt((maxBigIntBits-1)/int64(x.BitLen()-1))) > 0
+	return y.Cmp(big.NewInt((MaxBigIntBits-1)/int64(x.BitLen()-1))) > 0
 }
 
 func bigIntShift(c *Agent, op NumericOp, x, y *big.Int) value.Value {
@@ -196,18 +196,30 @@ func bigIntShift(c *Agent, op NumericOp, x, y *big.Int) value.Value {
 		left = !left
 	}
 	n := new(big.Int).Abs(y)
-	huge := !n.IsUint64() || n.Uint64() > maxBigIntBits
+	huge := !n.IsUint64() || n.Uint64() > MaxBigIntBits
 	switch {
 	case huge && !left:
 		return value.FromBigInt(big.NewInt(int64(min(x.Sign(), 0))))
 	case x.Sign() == 0:
 		return value.FromBigInt(new(big.Int))
-	case huge || left && x.BitLen()+int(n.Int64()) > maxBigIntBits:
-		throwBigIntTooLarge(c)
+	case huge || left && x.BitLen()+int(n.Int64()) > MaxBigIntBits:
+		ThrowBigIntTooLarge(c)
 	case left:
 		return value.FromBigInt(new(big.Int).Lsh(x, uint(n.Uint64())))
 	}
 	return value.FromBigInt(new(big.Int).Rsh(x, uint(n.Uint64())))
+}
+
+// BigIntToString is BigInt::toString, which throws RangeError for a text longer than a string may be.
+func BigIntToString(c *Agent, x *big.Int, radix int) value.String {
+	if x.BitLen() >= value.MaxLength && float64(x.BitLen()-1)/math.Log2(float64(radix)) >= value.MaxLength {
+		ThrowInvalidStringLength(c) // Avoids making a text far too long first.
+	}
+	text := bigint.Text(x, radix, c.Safepoint)
+	if len(text) > value.MaxLength {
+		ThrowInvalidStringLength(c)
+	}
+	return GoString(text)
 }
 
 //nolint:gochecknoglobals // the results of typeof, made once for the process

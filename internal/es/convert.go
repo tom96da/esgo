@@ -7,7 +7,6 @@ import (
 	"math"
 	"math/big"
 
-	"github.com/tom96da/esgo/internal/bigint"
 	"github.com/tom96da/esgo/internal/value"
 )
 
@@ -196,7 +195,7 @@ func ToString(c *Agent, val value.Value) value.String {
 	case value.KindNumber:
 		return c.NumberToString(val.Float())
 	case value.KindBigInt:
-		return GoString(bigint.Text(val.BigInt(), decimalRadix, c.Safepoint))
+		return BigIntToString(c, val.BigInt(), decimalRadix)
 	case value.KindObject:
 		return ToString(c, ToPrimitive(c, val, HintString))
 	case value.KindHole, value.KindUninitialized, value.KindInternal:
@@ -266,6 +265,15 @@ func ToPropertyKey(c *Agent, val value.Value) value.Key {
 // ToLength returns val as an integer from 0 to 2^53 - 1.
 func ToLength(c *Agent, val value.Value) float64 {
 	return min(max(ToIntegerOrInfinity(c, val), 0), value.MaxSafeInteger)
+}
+
+// ToIndex throws RangeError for a number that is no integer index. A message names val by its role.
+func ToIndex(c *Agent, val value.Value, role string) float64 {
+	index := ToIntegerOrInfinity(c, val)
+	if index < 0 || index > value.MaxSafeInteger {
+		c.ThrowRangeError(role + " must be an integer from 0 to 2^53 - 1")
+	}
+	return index
 }
 
 // ToAbsoluteIndex counts from the end of length when val is negative.
