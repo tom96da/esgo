@@ -184,10 +184,18 @@ func bigIntExponentiate(c *Agent, x, y *big.Int) value.Value {
 	return bigIntValue(c, bigint.Exp(x, int(y.Int64()), c.Safepoint))
 }
 
-// exponentTooLarge reports whether x ** y has more bits than a BigInt may have, for |x| above 1, as x ** y has at
-// least y (m - 1) + 1 bits for an x of m bits.
+// exponentTooLarge reports whether x ** y surely has more bits than a BigInt may have, for |x| above 1. It is also
+// false for a power that is too long by a bit or two.
 func exponentTooLarge(x, y *big.Int) bool {
-	return y.Cmp(big.NewInt((MaxBigIntBits-1)/int64(x.BitLen()-1))) > 0
+	if !y.IsInt64() || y.Int64() > MaxBigIntBits {
+		return true
+	}
+	const mantissaBits = 53
+	cut := max(x.BitLen()-mantissaBits, 0)
+	magnitude := new(big.Int).SetBits(x.Bits()) // Shares the words of x, which must not be written.
+	logarithm := float64(cut) + math.Log2(float64(new(big.Int).Rsh(magnitude, uint(cut)).Uint64()))
+	// The power has more than y log2 |x| bits. Keeps the rounding from refusing a power that fits, by one bit more.
+	return float64(y.Int64())*logarithm > MaxBigIntBits+1
 }
 
 func bigIntShift(c *Agent, op NumericOp, x, y *big.Int) value.Value {
