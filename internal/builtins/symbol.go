@@ -28,10 +28,14 @@ var symbolBuiltin = es.BuiltinClass{
 		Intrinsic: es.SymbolConstructor,
 		Construct: symbolConstructor.construct,
 		Properties: []es.Property[symbolConstructor]{
+			{Name: "asyncDispose", Value: value.SymbolAsyncDispose, Attrs: es.ConstantAttrs},
 			{Name: "asyncIterator", Value: value.SymbolAsyncIterator, Attrs: es.ConstantAttrs},
+			{Name: "dispose", Value: value.SymbolDispose, Attrs: es.ConstantAttrs},
+			{Name: "for", Length: 1, Method: symbolConstructor.forKey},
 			{Name: "hasInstance", Value: value.SymbolHasInstance, Attrs: es.ConstantAttrs},
 			{Name: "isConcatSpreadable", Value: value.SymbolIsConcatSpreadable, Attrs: es.ConstantAttrs},
 			{Name: "iterator", Value: value.SymbolIterator, Attrs: es.ConstantAttrs},
+			{Name: "keyFor", Length: 1, Method: symbolConstructor.keyFor},
 			{Name: "match", Value: value.SymbolMatch, Attrs: es.ConstantAttrs},
 			{Name: "matchAll", Value: value.SymbolMatchAll, Attrs: es.ConstantAttrs},
 			{Name: "prototype", Value: es.SymbolPrototype, Attrs: es.ConstantAttrs},
@@ -53,6 +57,7 @@ var symbolBuiltin = es.BuiltinClass{
 			{Name: "description", Getter: symbolValue.description},
 			{Name: "toString", Method: symbolValue.toString},
 			{Name: "valueOf", Method: symbolValue.valueOf},
+			{Symbol: value.SymbolToPrimitive, Length: 1, Method: symbolValue.valueOf, Attrs: es.ConfigurableOnly},
 			{Symbol: value.SymbolToStringTag, Value: "Symbol", Attrs: es.ConfigurableOnly},
 		},
 	},
@@ -67,6 +72,19 @@ func (symbolConstructor) construct(c *es.Agent, args []value.Value, newTarget *e
 		desc = es.ToString(c, desc).Value()
 	}
 	return value.FromSymbol(value.NewSymbol(desc))
+}
+
+// forKey is Symbol.for.
+func (symbolConstructor) forKey(c *es.Agent, args []value.Value) value.Value {
+	return value.FromSymbol(es.GlobalSymbol(c, es.ToString(c, es.Argument(args, 0))))
+}
+
+func (symbolConstructor) keyFor(c *es.Agent, args []value.Value) value.Value {
+	sym := es.Argument(args, 0)
+	if !sym.IsSymbol() {
+		c.ThrowTypeError(es.NotA("the argument of Symbol.keyFor", sym, "a Symbol"))
+	}
+	return es.KeyForSymbol(c, sym.Symbol())
 }
 
 func (s symbolValue) description(_ *es.Agent) value.Value {

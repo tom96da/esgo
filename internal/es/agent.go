@@ -78,6 +78,8 @@ type Agent struct {
 	numbersReplaced int
 
 	nullRoots map[*ObjectKind]*Shape // The root shapes of objects without a prototype.
+
+	globalSymbolRegistry map[value.Key]*value.Atom // The symbols by the strings that registered them.
 }
 
 // NewAgent returns an agent record without a realm.
