@@ -137,6 +137,11 @@ func CreateListFromArrayLike(c *Agent, obj value.Value) []value.Value {
 	return list
 }
 
+// Invoke calls the method k of val with args, and throws TypeError if it is not callable.
+func Invoke(c *Agent, val value.Value, k value.Key, args ...value.Value) value.Value {
+	return Call(c, GetV(c, val, k, ""), val, args...)
+}
+
 // OrdinaryHasInstance throws TypeError when the prototype property of ctor is not an object. The source names ctor
 // name unless it is empty.
 func OrdinaryHasInstance(c *Agent, ctor, val value.Value, name string) bool {

@@ -41,6 +41,15 @@ func callable(c *es.Agent, f value.Value, role string) *es.Object {
 	return obj
 }
 
+// requireObject returns v as an object, and throws TypeError when it is none. A message names v by its role.
+func requireObject(c *es.Agent, v value.Value, role string) *es.Object {
+	obj := es.ObjectOf(v)
+	if obj == nil {
+		c.ThrowTypeError(es.NotA(role, v, "an object"))
+	}
+	return obj
+}
+
 // clamp returns the nearest to n of the numbers from 0 to upper.
 func clamp(n, upper float64) float64 { return min(max(n, 0), upper) }
 

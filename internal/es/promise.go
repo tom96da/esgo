@@ -89,6 +89,9 @@ func FulfillPromise(c *Agent, promise *Object, v value.Value) {
 // NewPromiseCapability throws TypeError if ctor is not a constructor or does not hand its executor two functions.
 func NewPromiseCapability(c *Agent, ctor value.Value) *PromiseCapability {
 	ctorObject := ObjectOf(ctor)
+	if ctorObject != nil && ctorObject == c.realm.Intrinsic(PromiseConstructor) {
+		return NewPromiseCapabilityIntrinsic(c) // Avoids an executor, which no program would see.
+	}
 	if ctorObject == nil || !ctorObject.IsConstructor() {
 		ThrowNotConstructor(c, "", ctor)
 	}
@@ -239,17 +242,9 @@ func PromiseResolve(c *Agent, ctor *Object, resolution value.Value) *Object {
 	return capability.Promise
 }
 
-// PromiseResolveIntrinsic is PromiseResolve(%Promise%, resolution), which works before the library adds %Promise%.
+// PromiseResolveIntrinsic is PromiseResolve(%Promise%, resolution).
 func PromiseResolveIntrinsic(c *Agent, resolution value.Value) *Object {
-	if IsPromise(resolution) {
-		resolutionCtor := ObjectOf(resolution).Get(c, keyConstructor, resolution)
-		if ctor := c.realm.Intrinsic(PromiseConstructor); ctor != nil && value.SameValue(resolutionCtor, ctor.Value()) {
-			return ObjectOf(resolution)
-		}
-	}
-	capability := NewPromiseCapabilityIntrinsic(c)
-	Call(c, capability.Resolve, value.Undefined(), resolution)
-	return capability.Promise
+	return PromiseResolve(c, c.realm.Intrinsic(PromiseConstructor), resolution)
 }
 
 // PerformPromiseThen returns the promise of resultCapability, and undefined when it is nil.
