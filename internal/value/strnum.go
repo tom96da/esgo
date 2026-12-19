@@ -22,6 +22,7 @@ const (
 	radixOctal   = 8
 	radixDecimal = 10
 	radixHex     = 16
+	radixLargest = 36
 	prefixLength = 2
 
 	byteOrderMark      = 0xFEFF
@@ -98,6 +99,110 @@ func StringToNumber(s String) float64 {
 	return f
 }
 
+// ParseFloat is the parseFloat function (19.2.4) on a string.
+func ParseFloat(s String) float64 {
+	s = s.Trim(true, false)
+	end := decimalPrefix(s)
+	if end == 0 {
+		return math.NaN()
+	}
+	// The error is only that of a magnitude out of range, for which num is the Infinity or zero that the
+	// specification rounds to.
+	num, _ := strconv.ParseFloat(s.Sub(0, end).ToWTF8(), float64Bits)
+	return num
+}
+
+// decimalPrefix returns the length of the longest prefix of s that is a StrDecimalLiteral, and 0 for none.
+func decimalPrefix(s String) int {
+	start := 0
+	if c := s.CharCodeAt(0); c == '+' || c == '-' {
+		start = 1
+	}
+	const infinity = "Infinity"
+	if s.Len() >= start+len(infinity) && s.Sub(start, start+len(infinity)).ToWTF8() == infinity {
+		return start + len(infinity)
+	}
+	end := skipDigits(s, start)
+	digits := end - start
+	if s.CharCodeAt(end) == '.' {
+		fractionEnd := skipDigits(s, end+1)
+		digits += fractionEnd - (end + 1)
+		end = fractionEnd
+	}
+	if digits == 0 {
+		return 0
+	}
+	if c := s.CharCodeAt(end); c == 'e' || c == 'E' {
+		exponent := end + 1
+		if sign := s.CharCodeAt(exponent); sign == '+' || sign == '-' {
+			exponent++
+		}
+		if exponentEnd := skipDigits(s, exponent); exponentEnd > exponent {
+			end = exponentEnd
+		}
+	}
+	return end
+}
+
+// skipDigits returns the first index from i on at which s has no decimal digit.
+func skipDigits(s String, i int) int {
+	for c := s.CharCodeAt(i); c >= '0' && c <= '9'; c = s.CharCodeAt(i) {
+		i++
+	}
+	return i
+}
+
+// maxIntegerBits is how many bits the largest finite number has.
+const maxIntegerBits = 1024
+
+// ParseInt is the parseInt function (19.2.5) on a string, with a radix of 0 for none.
+//
+//nolint:cyclop // the specification's steps in order, to be checked against it
+func ParseInt(s String, radix int) float64 {
+	if radix != 0 && (radix < radixBinary || radix > radixLargest) {
+		return math.NaN()
+	}
+	s = s.Trim(true, false)
+	sign, start := float64(1), 0
+	switch s.CharCodeAt(0) {
+	case '-':
+		sign, start = -1, 1
+	case '+':
+		start = 1
+	}
+	mark := s.CharCodeAt(start + 1)
+	if (radix == 0 || radix == radixHex) && s.CharCodeAt(start) == '0' && (mark == 'x' || mark == 'X') {
+		start, radix = start+prefixLength, radixHex
+	}
+	if radix == 0 {
+		radix = radixDecimal
+	}
+	end := start
+	for DigitAt(s, end) < radix {
+		end++
+	}
+	if end == start {
+		return math.NaN()
+	}
+	digits := strings.TrimLeft(s.Sub(start, end).ToWTF8(), "0")
+	switch {
+	case digits == "":
+		return sign * 0
+	case len(digits) > maxIntegerBits:
+		return sign * math.Inf(1) // Avoids reading more digits than a finite number can have in any radix.
+	}
+	return sign * parseRadix(digits, radix)
+}
+
+// DigitAt returns the value of the digit or letter at i, and chars.NotDigit when there is none or i is out of range.
+func DigitAt(s String, i int) int {
+	unit := s.CharCodeAt(i)
+	if unit < 0 || unit >= latin1Units {
+		return chars.NotDigit
+	}
+	return chars.DigitValue(byte(unit & byteMask))
+}
+
 // decimalSyntax reports whether text holds only the characters of a decimal literal. It rejects what ParseFloat
 // accepts beyond the grammar, such as "inf" and "0x1p3".
 func decimalSyntax(text string) bool {
@@ -166,7 +271,7 @@ func legacyOctal(literal string) bool {
 	return true
 }
 
-// parseRadix parses unsigned digits in radix 2, 8 or 16, rounding correctly beyond 2^53.
+// parseRadix parses unsigned digits in a radix from 2 to 36, rounding correctly beyond 2^53.
 func parseRadix(digits string, radix int) float64 {
 	for i := range len(digits) {
 		if chars.DigitValue(digits[i]) >= radix {

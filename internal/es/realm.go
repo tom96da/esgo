@@ -36,6 +36,7 @@ const (
 	FunctionPrototype
 	GeneratorFunctionPrototype
 	GeneratorPrototype
+	IsFinite
 	IsNaN
 	IteratorPrototype
 	MapConstructor
@@ -46,6 +47,8 @@ const (
 	NumberPrototype
 	ObjectConstructor
 	ObjectPrototype
+	ParseFloat
+	ParseInt
 	PromiseConstructor
 	PromisePrototype
 	RangeErrorConstructor

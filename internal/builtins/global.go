@@ -19,7 +19,10 @@ var globalBuiltin = es.BuiltinObject[struct{}]{
 		{Name: "NaN", Value: es.NaNValue, Attrs: es.ConstantAttrs},
 		{Name: "undefined", Value: es.UndefinedValue, Attrs: es.ConstantAttrs},
 		{Name: "eval", Value: es.Eval},
+		{Name: "isFinite", Value: es.IsFinite},
 		{Name: "isNaN", Value: es.IsNaN},
+		{Name: "parseFloat", Value: es.ParseFloat},
+		{Name: "parseInt", Value: es.ParseInt},
 		{Name: "Array", Value: es.ArrayConstructor},
 		{Name: "BigInt", Value: es.BigIntConstructor},
 		{Name: "Boolean", Value: es.BooleanConstructor},
@@ -64,10 +67,39 @@ func (globalFunctions) eval(c *es.Agent, args []value.Value) value.Value {
 	return c.PerformEval(c, args[0])
 }
 
+var isFiniteBuiltin = es.BuiltinFunction[globalFunctions]{
+	Intrinsic: es.IsFinite, Name: "isFinite", Length: 1, Method: globalFunctions.isFinite,
+}
+
+func (globalFunctions) isFinite(c *es.Agent, args []value.Value) value.Value {
+	return value.Bool(isFinite(es.ToNumber(c, es.Argument(args, 0))))
+}
+
+// isFinite reports whether num is a finite Number.
+func isFinite(num float64) bool { return !math.IsInf(num, 0) && !math.IsNaN(num) }
+
 var isNaNBuiltin = es.BuiltinFunction[globalFunctions]{
 	Intrinsic: es.IsNaN, Name: "isNaN", Length: 1, Method: globalFunctions.isNaN,
 }
 
 func (globalFunctions) isNaN(c *es.Agent, args []value.Value) value.Value {
 	return value.Bool(math.IsNaN(es.ToNumber(c, es.Argument(args, 0))))
+}
+
+var parseFloatBuiltin = es.BuiltinFunction[globalFunctions]{
+	Intrinsic: es.ParseFloat, Name: "parseFloat", Length: 1, Method: globalFunctions.parseFloat,
+}
+
+func (globalFunctions) parseFloat(c *es.Agent, args []value.Value) value.Value {
+	return value.Number(value.ParseFloat(es.ToString(c, es.Argument(args, 0))))
+}
+
+var parseIntBuiltin = es.BuiltinFunction[globalFunctions]{
+	Intrinsic: es.ParseInt, Name: "parseInt", Length: 2, Method: globalFunctions.parseInt,
+}
+
+func (globalFunctions) parseInt(c *es.Agent, args []value.Value) value.Value {
+	s := es.ToString(c, es.Argument(args, 0))
+	radix := value.ToInt32(es.ToNumber(c, es.Argument(args, 1)))
+	return value.Number(value.ParseInt(s, int(radix)))
 }

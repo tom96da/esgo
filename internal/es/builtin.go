@@ -44,6 +44,7 @@ const (
 	UndefinedValue SpecialValue = iota
 	NaNValue
 	InfinityValue
+	NegativeInfinityValue
 	GlobalThis // The global object of the realm.
 )
 
@@ -467,6 +468,8 @@ func (v SpecialValue) content() content {
 		return content{v: value.NaN()}
 	case InfinityValue:
 		return content{v: value.Number(math.Inf(1))}
+	case NegativeInfinityValue:
+		return content{v: value.Number(math.Inf(-1))}
 	case GlobalThis:
 		return content{global: true}
 	}
