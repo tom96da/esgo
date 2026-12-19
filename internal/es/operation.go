@@ -81,7 +81,7 @@ func HasOwnProperty(c *Agent, o *Object, k value.Key) bool {
 	return ok
 }
 
-// IntegrityLevel is the level of SetIntegrityLevel.
+// IntegrityLevel is the level of SetIntegrityLevel and TestIntegrityLevel.
 type IntegrityLevel uint8
 
 const (
@@ -111,6 +111,27 @@ func SetIntegrityLevel(c *Agent, obj *Object, level IntegrityLevel) bool {
 			DefinePropertyOrThrow(c, obj, k, PropertyDescriptor{Has: HasConfigurable})
 		} else {
 			DefinePropertyOrThrow(c, obj, k, PropertyDescriptor{Has: HasConfigurable | HasWritable})
+		}
+	}
+	return true
+}
+
+// TestIntegrityLevel reports whether obj is at the level, or at a stricter one.
+func TestIntegrityLevel(c *Agent, obj *Object, level IntegrityLevel) bool {
+	if obj.IsExtensible(c) {
+		return false
+	}
+	for _, k := range obj.OwnPropertyKeys(c) {
+		c.Safepoint()
+		current, ok := obj.GetOwnProperty(c, k)
+		if !ok {
+			continue
+		}
+		if current.Attrs&AttrConfigurable != 0 {
+			return false
+		}
+		if level == Frozen && current.IsData() && current.Attrs&AttrWritable != 0 {
+			return false
 		}
 	}
 	return true
@@ -229,6 +250,31 @@ func CopyDataProperties(c *Agent, target *Object, source value.Value, excluded [
 		}
 		if desc, ok := from.GetOwnProperty(c, k); ok && desc.Attrs&AttrEnumerable != 0 {
 			CreateDataPropertyOrThrow(c, target, k, from.Get(c, k, from.Value()))
+		}
+	}
+}
+
+// GroupBy gives add each item with the key that callback returns for it. The function called name does the grouping.
+func GroupBy(c *Agent, items, callback value.Value, name string, add func(key, item value.Value)) {
+	RequireObjectCoercible(c, items, "")
+	if !IsCallable(callback) {
+		c.ThrowTypeError(NotA("the callback of "+name, callback, "a function"))
+	}
+	rec := GetIterator(c, items, IteratorSync, "")
+	for k := float64(0); ; k++ {
+		c.Safepoint()
+		if k >= value.MaxSafeInteger {
+			IteratorCloseOnThrow(c, rec)
+			c.ThrowTypeError("too many items to group")
+		}
+		item, ok := IteratorStepValue(c, rec)
+		if !ok {
+			return
+		}
+		thrown := c.Catch(func() { add(Call(c, callback, value.Undefined(), item, value.Number(k)), item) })
+		if thrown != nil {
+			IteratorCloseOnThrow(c, rec)
+			c.Throw(thrown.Value)
 		}
 	}
 }

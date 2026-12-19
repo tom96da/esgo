@@ -86,12 +86,12 @@ func (mapConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.O
 		return obj.Value()
 	}
 	adder := callable(c, obj.Get(c, keySet, obj.Value()), "the set method of the Map")
-	addEntriesFromIterable(c, &obj.Object, iterable, adder.Value())
+	addEntriesFromIterable(c, iterable, func(k, v value.Value) { es.Call(c, adder.Value(), obj.Value(), k, v) })
 	return obj.Value()
 }
 
-// addEntriesFromIterable is AddEntriesFromIterable.
-func addEntriesFromIterable(c *es.Agent, target *es.Object, iterable, adder value.Value) {
+// addEntriesFromIterable is AddEntriesFromIterable, which gives each key with its value to add.
+func addEntriesFromIterable(c *es.Agent, iterable value.Value, add func(k, v value.Value)) {
 	rec := es.GetIterator(c, iterable, es.IteratorSync, "")
 	for {
 		c.Safepoint()
@@ -99,23 +99,16 @@ func addEntriesFromIterable(c *es.Agent, target *es.Object, iterable, adder valu
 		if !ok {
 			return
 		}
-		if thrown := c.Catch(func() { addEntry(c, target, next, adder) }); thrown != nil {
+		thrown := c.Catch(func() {
+			entry := requireObject(c, next, "the entry")
+			k := entry.Get(c, value.IndexKey(0), next)
+			add(k, entry.Get(c, value.IndexKey(1), next))
+		})
+		if thrown != nil {
 			es.IteratorCloseOnThrow(c, rec)
 			c.Throw(thrown.Value)
 		}
 	}
-}
-
-// addEntry adds the entry next of an iterable to target through adder, as the steps of AddEntriesFromIterable that
-// close the iterator on a throw do.
-func addEntry(c *es.Agent, target *es.Object, next, adder value.Value) {
-	entry := es.ObjectOf(next)
-	if entry == nil {
-		c.ThrowTypeError(es.NotA("the entry", next, "an object"))
-	}
-	k := entry.Get(c, value.IndexKey(0), next)
-	v := entry.Get(c, value.IndexKey(1), next)
-	es.Call(c, adder, target.Value(), k, v)
 }
 
 // normalizedKey returns the Go map key of k, which is the same for keys that SameValueZero equates.
