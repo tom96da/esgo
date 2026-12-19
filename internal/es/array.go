@@ -63,7 +63,7 @@ func newArray(c *Agent, proto *Object, length float64) *Object {
 // ArraySpeciesCreate returns a new array of length that the constructor of originalArray makes, which is an Array
 // of the current realm when originalArray is not an Array or its constructor gives no other.
 func ArraySpeciesCreate(c *Agent, originalArray *Object, length float64) *Object {
-	if !IsArray(originalArray.Value()) {
+	if !IsArray(c, originalArray.Value()) {
 		return ArrayCreate(c, length, nil)
 	}
 	ctor := originalArray.Get(c, keyConstructor, originalArray.Value())
@@ -152,8 +152,11 @@ func CreateArrayFromList(c *Agent, list []value.Value) *Object {
 	return a
 }
 
-// IsArray reports whether v is an Array.
-func IsArray(v value.Value) bool {
+// IsArray reports whether v is an Array or a proxy for one, and throws TypeError for a proxy that was revoked.
+func IsArray(c *Agent, v value.Value) bool {
 	o := ObjectOf(v)
+	for o != nil && o.shape.kind.proxy {
+		o = validateNonRevokedProxy(c, o).target
+	}
 	return o != nil && o.shape.kind == arrayKind
 }

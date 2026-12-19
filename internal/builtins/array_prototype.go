@@ -61,7 +61,7 @@ func isConcatSpreadable(c *es.Agent, v value.Value) bool {
 	if spreadable := obj.Get(c, keyIsConcatSpreadable, v); !spreadable.IsUndefined() {
 		return es.ToBoolean(spreadable)
 	}
-	return es.IsArray(v)
+	return es.IsArray(c, v)
 }
 
 func (obj arrayPrototype) copyWithin(c *es.Agent, args []value.Value) value.Value {
@@ -219,7 +219,7 @@ func flattenIntoArray(c *es.Agent, target, source *es.Object, length, targetInde
 		if mapped != nil {
 			element = mapped(element, k)
 		}
-		if depth > 0 && es.IsArray(element) {
+		if depth > 0 && es.IsArray(c, element) {
 			nested := es.ObjectOf(element)
 			targetIndex = flattenIntoArray(c, target, nested, es.LengthOfArrayLike(c, nested), targetIndex, depth-1, nil)
 			continue

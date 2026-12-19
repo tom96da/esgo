@@ -21,6 +21,11 @@ var (
 // goValue returns a short Go text of the engine as a string value.
 func goValue(g string) value.Value { return es.GoString(g).Value() }
 
+// newAnonymousFunction is CreateBuiltinFunction for a function without a name, which a built-in makes while it runs.
+func newAnonymousFunction(c *es.Agent, length int, steps es.Native) value.Value {
+	return es.NewNative(c, c.Realm(), value.Empty().Value(), length, steps).Value()
+}
+
 // primitiveOf returns v when it is a primitive of the kind k, or the primitive of that kind that v wraps.
 func primitiveOf(v value.Value, k value.Kind) (value.Value, bool) {
 	if v.Kind() == k {

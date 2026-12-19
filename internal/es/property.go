@@ -186,9 +186,18 @@ func (o *Object) OrdinaryDefineOwnProperty(c *Agent, k value.Key, desc PropertyD
 	return o.validateAndApply(k, extensible, desc, current, found)
 }
 
+// isCompatiblePropertyDescriptor is IsCompatiblePropertyDescriptor, where found tells whether there is a current
+// property.
+func isCompatiblePropertyDescriptor(extensible bool, desc, current PropertyDescriptor, found bool) bool {
+	if !found {
+		return extensible
+	}
+	return compatible(desc, current)
+}
+
 // validateAndApply is ValidateAndApplyPropertyDescriptor on o.
 func (o *Object) validateAndApply(k value.Key, extensible bool, desc, current PropertyDescriptor, found bool) bool {
-	if !found {
+	if !found { // Avoids passing both descriptors on for a new property.
 		if !extensible {
 			return false
 		}
@@ -396,7 +405,7 @@ func getFrom(c *Agent, desc PropertyDescriptor, receiver value.Value) value.Valu
 		return value.Undefined()
 	}
 	result := Call(c, desc.Get, receiver)
-	c.GetterRan = true
+	c.CodeRan = true
 	return result
 }
 

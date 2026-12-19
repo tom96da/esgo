@@ -30,6 +30,7 @@ type ObjectKind struct {
 	OrdinaryAsPrototype bool
 
 	bound bool // Whether the objects are bound functions.
+	proxy bool // Whether the objects are proxies.
 }
 
 //nolint:gochecknoglobals // a kind is a fixed table that every agent shares

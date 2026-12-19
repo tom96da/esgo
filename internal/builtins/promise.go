@@ -348,11 +348,6 @@ func (promise promiseInstance) then(c *es.Agent, args []value.Value) value.Value
 // unchanged is the Go function that gives its argument back.
 func unchanged(_ *es.Agent, v value.Value) value.Value { return v }
 
-// newAnonymousFunction is CreateBuiltinFunction for a function without a name, which a built-in makes while it runs.
-func newAnonymousFunction(c *es.Agent, length int, steps es.Native) value.Value {
-	return es.NewNative(c, c.Realm(), value.Empty().Value(), length, steps).Value()
-}
-
 // awaitValue is Await for a built-in, which goes on in onFulfilled or onRejected.
 func awaitValue(c *es.Agent, v value.Value, onFulfilled, onRejected func(c *es.Agent, v value.Value)) {
 	es.PerformPromiseThenNative(c, es.PromiseResolveIntrinsic(c, v), onFulfilled, onRejected)

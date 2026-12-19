@@ -21,7 +21,7 @@ func (jsonFunctions) stringify(c *es.Agent, args []value.Value) value.Value {
 	state := jsonSerializationRecord{agent: c}
 	if es.IsCallable(replacer) {
 		state.replacer = es.ObjectOf(replacer)
-	} else if es.IsArray(replacer) {
+	} else if es.IsArray(c, replacer) {
 		state.hasPropertyList = true
 		state.propertyList = jsonPropertyList(c, es.ObjectOf(replacer))
 	}
@@ -75,7 +75,7 @@ type jsonSerializationRecord struct {
 	propertyList    []value.Key
 	gap             value.String
 
-	hasRun  bool // Whether code of the program ran since the innermost object was opened.
+	hasRun  bool // Whether code of the program ran since the innermost object began to open.
 	stack   []jsonSerializedObject
 	onStack map[*es.Object]bool    // The objects of a long stack, and nil for a short one.
 	keys    *es.EnumerableKeyCache // Nil before the second object.
@@ -144,7 +144,7 @@ func (state *jsonSerializationRecord) serializePart(key value.Key) {
 // as a primitive when it is an object that wraps one.
 func (state *jsonSerializationRecord) prepare(holder *es.Object, key value.Key) value.Value {
 	c := state.agent
-	c.GetterRan = false
+	c.CodeRan = false
 	part := holder.Get(c, key, holder.Value())
 	if part.IsObject() || part.IsBigInt() {
 		if toJSON := es.GetV(c, part, keyToJSON, ""); es.IsCallable(toJSON) {
@@ -152,7 +152,7 @@ func (state *jsonSerializationRecord) prepare(holder *es.Object, key value.Key) 
 			state.hasRun = true
 		}
 	}
-	state.hasRun = state.hasRun || c.GetterRan || state.replacer != nil
+	state.hasRun = state.hasRun || c.CodeRan || state.replacer != nil
 	if state.replacer != nil {
 		part = es.Call(c, state.replacer.Value(), holder.Value(), key.Value(), part)
 	}
@@ -285,11 +285,13 @@ func (state *jsonSerializationRecord) openObject(obj *es.Object) {
 	if state.isOnStack(obj) {
 		c.ThrowTypeError("an object that contains itself has no JSON text")
 	}
-	entry := jsonSerializedObject{walk: jsonWalk{object: obj, isArray: es.IsArray(obj.Value())}, isCounted: state.hasRun}
+	entry := jsonSerializedObject{
+		walk: jsonWalk{object: obj, isArray: es.IsArray(c, obj.Value())}, isCounted: state.hasRun,
+	}
 	if entry.isCounted {
 		c.Enter(c.Realm(), 1) // Counts the level as a call, as a program that runs at each can make them without end.
 	}
-	state.hasRun = false
+	c.CodeRan = false
 	switch {
 	case entry.walk.isArray:
 		state.text.AddUnit('[')
@@ -308,6 +310,7 @@ func (state *jsonSerializationRecord) openObject(obj *es.Object) {
 		}
 		entry.walk.keys = state.keys.Keys(c, obj)
 	}
+	state.hasRun = c.CodeRan // Reading the keys or the length runs the traps of a proxy.
 	state.stack = appendDoubling(state.stack, entry)
 	if state.onStack != nil {
 		state.onStack[obj] = true

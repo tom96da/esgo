@@ -58,6 +58,7 @@ const (
 	ParseInt
 	PromiseConstructor
 	PromisePrototype
+	ProxyConstructor
 	RangeErrorConstructor
 	RangeErrorPrototype
 	ReferenceErrorConstructor

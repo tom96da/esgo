@@ -337,18 +337,19 @@ func (recv objectPrototype) toString(c *es.Agent, _ []value.Value) value.Value {
 		return goValue("[object Null]")
 	}
 	obj := es.ToObject(c, recv.this)
+	isArray := es.IsArray(c, obj.Value()) // Throws for a revoked proxy before the tag is read.
 	tag := obj.Get(c, keyToStringTag, obj.Value())
 	if !tag.IsString() {
-		tag = goValue(builtinTag(obj))
+		tag = goValue(builtinTag(obj, isArray))
 	}
 	return es.Concat(c, es.GoString("[object "), tag.Str(), es.GoString("]")).Value()
 }
 
 // builtinTag is the tag that Object.prototype.toString gives obj by its internal slots.
-func builtinTag(obj *es.Object) string {
+func builtinTag(obj *es.Object, isArray bool) string {
 	p, wrapped := es.PrimitiveOf(obj)
 	switch {
-	case es.IsArray(obj.Value()):
+	case isArray:
 		return "Array"
 	case es.IsArguments(obj):
 		return "Arguments"

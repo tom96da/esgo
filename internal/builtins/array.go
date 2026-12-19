@@ -344,8 +344,8 @@ func (run *arrayFromAsync) abandon(c *es.Agent, reason value.Value) {
 	}
 }
 
-func (arrayConstructor) isArray(_ *es.Agent, args []value.Value) value.Value {
-	return value.Bool(es.IsArray(es.Argument(args, 0)))
+func (arrayConstructor) isArray(c *es.Agent, args []value.Value) value.Value {
+	return value.Bool(es.IsArray(c, es.Argument(args, 0)))
 }
 
 func (ctor arrayConstructor) of(c *es.Agent, args []value.Value) value.Value {

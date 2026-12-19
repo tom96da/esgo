@@ -522,7 +522,7 @@ func (r *jsonReviver) start(holder *es.Object, name value.Key, record *jsonParse
 		}
 		return r.call(&call, current), false
 	}
-	call.walk = jsonWalk{object: obj, isArray: es.IsArray(current)}
+	call.walk = jsonWalk{object: obj, isArray: es.IsArray(r.agent, current)}
 	if call.walk.isArray {
 		call.walk.length = es.LengthOfArrayLike(r.agent, obj)
 	} else {

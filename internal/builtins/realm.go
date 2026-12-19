@@ -64,6 +64,7 @@ func CreateIntrinsics(c *es.Agent, r *es.Realm) {
 		&asyncGeneratorPrototypeBuiltin,
 		&asyncFunctionPrototypeBuiltin,
 		&reflectBuiltin,
+		&proxyBuiltin,
 	} {
 		builtin.Create(c, r)
 	}

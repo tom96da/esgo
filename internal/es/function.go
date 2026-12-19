@@ -167,16 +167,22 @@ func defineLengthAndName(c *Agent, o *Object, name value.Value, length int) {
 	o.DefineOwnProperty(c, keyName, DataDescriptor(name, AttrConfigurable))
 }
 
-// GetFunctionRealm returns the realm of the function object o, and the current realm for a function object that has
-// none of its own.
-func GetFunctionRealm(c *Agent, o *Object) *Realm {
-	for bound := boundOf(o); bound != nil; bound = boundOf(o) {
-		o = bound.target
+// GetFunctionRealm returns the realm of a function object, and the current realm for a function object that has
+// none of its own. It throws TypeError for a proxy that was revoked.
+func GetFunctionRealm(c *Agent, function *Object) *Realm {
+	for {
+		switch kind := function.shape.kind; {
+		case kind.bound:
+			function = As[boundFunction](function).target
+		case kind.proxy:
+			function = validateNonRevokedProxy(c, function).target
+		default:
+			if f := FunctionOf(function); f != nil {
+				return f.Realm
+			}
+			return c.realm
+		}
 	}
-	if f := FunctionOf(o); f != nil {
-		return f.Realm
-	}
-	return c.realm
 }
 
 // Argument returns the argument at i, and undefined when the call passed fewer.
