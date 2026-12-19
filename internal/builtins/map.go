@@ -4,28 +4,17 @@
 package builtins
 
 import (
-	"hash/maphash"
-	"math"
-
 	"github.com/tom96da/esgo/internal/es"
 	"github.com/tom96da/esgo/internal/value"
 )
 
 // Map Objects (24.1).
 
-// mapObject is a Map with its [[MapData]], the entries in insertion order. An entry is found through the hash of a key
-// that has contents, a string or a BigInt, and through the normalized key of any other.
+// mapObject is a Map with its [[MapData]].
 type mapObject struct {
 	es.Object
 
-	data   []mapEntry
-	index  map[any]int
-	hashes map[uint32]int // The last entry of each hash, counted from 1.
-}
-
-type mapEntry struct {
-	key, value value.Value
-	before     int // The entry before with the same hash, counted from 1, and 0 for none.
+	data keyedCollection[value.Value]
 }
 
 var keySet = value.KeyFromGo("set")
@@ -37,26 +26,23 @@ func asMap(_ *es.Agent, v value.Value) (*mapObject, bool) {
 	return es.OfKind[mapObject](v, mapKind)
 }
 
-// Go map keys for the values that SameValueZero equates, apart from those that Go compares as SameValueZero does.
-type (
-	nanKey       struct{}
-	undefinedKey struct{}
-	nullKey      struct{}
-)
+// mapConstructor is the Map constructor. Its methods are the functions of Map, with the this value that they need.
+type mapConstructor struct{ this value.Value }
 
-// bigintSeed keeps a program from choosing BigInts whose hashes collide.
-var bigintSeed = maphash.MakeSeed()
-
-// mapConstructor is the Map constructor. Its methods are the functions of Map.
-type mapConstructor struct{}
+func asMapConstructor(_ *es.Agent, v value.Value) (mapConstructor, bool) {
+	return mapConstructor{v}, true
+}
 
 var mapBuiltin = es.BuiltinClass{
 	Name: "Map",
 	Constructor: &es.BuiltinConstructor[mapConstructor]{
 		Intrinsic: es.MapConstructor,
+		This:      asMapConstructor,
 		Construct: mapConstructor.construct,
 		Properties: []es.Property[mapConstructor]{
+			{Name: "groupBy", Length: 2, Method: mapConstructor.groupBy},
 			{Name: "prototype", Value: es.MapPrototype, Attrs: es.ConstantAttrs},
+			{Symbol: value.SymbolSpecies, Getter: mapConstructor.species},
 		},
 	},
 	Prototype: &es.BuiltinObject[*mapObject]{
@@ -64,11 +50,19 @@ var mapBuiltin = es.BuiltinClass{
 		This:      asMap,
 		What:      "a Map",
 		Properties: []es.Property[*mapObject]{
+			{Name: "clear", Method: (*mapObject).clear},
 			{Name: "constructor", Value: es.MapConstructor},
+			{Name: "delete", Length: 1, Method: (*mapObject).delete},
 			{Name: "entries", Method: (*mapObject).entries},
+			{Name: "forEach", Length: 1, Method: (*mapObject).forEach},
 			{Name: "get", Length: 1, Method: (*mapObject).get},
+			{Name: "getOrInsert", Length: 2, Method: (*mapObject).getOrInsert},
+			{Name: "getOrInsertComputed", Length: 2, Method: (*mapObject).getOrInsertComputed},
+			{Name: "has", Length: 1, Method: (*mapObject).has},
+			{Name: "keys", Method: (*mapObject).keys},
 			{Name: "set", Length: 2, Method: (*mapObject).set},
 			{Name: "size", Getter: (*mapObject).size},
+			{Name: "values", Method: (*mapObject).values},
 			{Symbol: value.SymbolIterator, Value: es.SameAs("entries")},
 			{Symbol: value.SymbolToStringTag, Value: "Map", Attrs: es.ConfigurableOnly},
 		},
@@ -80,7 +74,7 @@ func (mapConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.O
 		c.ThrowTypeError(es.QuoteName("Map") + " cannot be called without new")
 	}
 	proto := es.GetPrototypeFromConstructor(c, newTarget, es.MapPrototype)
-	obj := es.Create(c, proto, mapKind, &mapObject{index: map[any]int{}, hashes: map[uint32]int{}})
+	obj := es.Create(c, proto, mapKind, &mapObject{})
 	iterable := es.Argument(args, 0)
 	if iterable.IsNullish() {
 		return obj.Value()
@@ -111,105 +105,111 @@ func addEntriesFromIterable(c *es.Agent, iterable value.Value, add func(k, v val
 	}
 }
 
-// normalizedKey returns the Go map key of k, which is the same for keys that SameValueZero equates.
-func normalizedKey(k value.Value) any {
-	switch k.Kind() {
-	case value.KindNumber:
-		if math.IsNaN(k.Float()) {
-			return nanKey{}
+func (mapConstructor) groupBy(c *es.Agent, args []value.Value) value.Value {
+	var groups keyedCollection[[]value.Value]
+	es.GroupBy(c, es.Argument(args, 0), es.Argument(args, 1), "Map.groupBy", func(k, v value.Value) {
+		if i, hash := groups.find(k); i >= 0 {
+			groups.entries[i].value = append(groups.entries[i].value, v)
+		} else {
+			groups.add(k, hash, []value.Value{v})
 		}
-		return k.Float() + 0
-	case value.KindSymbol:
-		return k.Symbol()
-	case value.KindObject:
-		return es.ObjectOf(k)
-	case value.KindBoolean:
-		return k.IsTrue()
-	case value.KindNull:
-		return nullKey{}
-	case value.KindUndefined, value.KindString, value.KindBigInt, value.KindHole, value.KindUninitialized,
-		value.KindInternal:
+	})
+	obj := es.Create(c, c.Realm().Intrinsic(es.MapPrototype), mapKind, &mapObject{})
+	for _, group := range groups.entries {
+		obj.data.set(group.key, es.CreateArrayFromList(c, group.value).Value())
 	}
-	return undefinedKey{}
+	return obj.Value()
 }
 
-// contentHash returns the hash of a string or a BigInt, and false for any other value.
-func contentHash(k value.Value) (uint32, bool) {
-	switch {
-	case k.IsString():
-		return k.Str().Hash(), true
-	case k.IsBigInt():
-		var hash maphash.Hash
-		hash.SetSeed(bigintSeed)
-		for _, word := range k.BigInt().Bits() {
-			maphash.WriteComparable(&hash, word)
-		}
-		return uint32(hash.Sum64() & math.MaxUint32), true
-	}
-	return 0, false
+func (ctor mapConstructor) species(*es.Agent) value.Value { return ctor.this }
+
+func (obj *mapObject) clear(*es.Agent, []value.Value) value.Value {
+	obj.data.clear()
+	return value.Undefined()
 }
 
-// find returns the index of the entry with the key k, and -1 when there is none.
-func (obj *mapObject) find(k value.Value) int {
-	hash, ok := contentHash(k)
-	if !ok {
-		if i, ok := obj.index[normalizedKey(k)]; ok {
-			return i
-		}
-		return -1
-	}
-	i := obj.hashes[hash] - 1
-	for i >= 0 && !value.SameValueZero(obj.data[i].key, k) {
-		i = obj.data[i].before - 1
-	}
-	return i
+func (obj *mapObject) delete(_ *es.Agent, args []value.Value) value.Value {
+	return value.Bool(obj.data.remove(es.Argument(args, 0)))
 }
 
 func (obj *mapObject) entries(c *es.Agent, _ []value.Value) value.Value {
-	proto := c.Realm().Intrinsic(es.MapIteratorPrototype)
-	iter := es.Create(c, proto, mapIteratorKind, &mapIteratorObject{source: obj})
-	return iter.Value()
+	return createMapIterator(c, obj, iterateEntries)
+}
+
+func (obj *mapObject) forEach(c *es.Agent, args []value.Value) value.Value {
+	callback := callable(c, es.Argument(args, 0), "the callback of Map.prototype.forEach").Value()
+	cursor := obj.data.cursor()
+	for {
+		c.Safepoint()
+		entry := cursor.next()
+		if entry == nil {
+			return value.Undefined()
+		}
+		es.Call(c, callback, es.Argument(args, 1), entry.value, entry.key, obj.Value())
+	}
 }
 
 func (obj *mapObject) get(_ *es.Agent, args []value.Value) value.Value {
-	if i := obj.find(es.Argument(args, 0)); i >= 0 {
-		return obj.data[i].value
+	if i, _ := obj.data.find(es.Argument(args, 0)); i >= 0 {
+		return obj.data.entries[i].value
 	}
 	return value.Undefined()
 }
 
+func (obj *mapObject) getOrInsert(_ *es.Agent, args []value.Value) value.Value {
+	k, v := es.Argument(args, 0), es.Argument(args, 1)
+	i, hash := obj.data.find(k)
+	if i >= 0 {
+		return obj.data.entries[i].value
+	}
+	obj.data.add(k, hash, v)
+	return v
+}
+
+func (obj *mapObject) getOrInsertComputed(c *es.Agent, args []value.Value) value.Value {
+	callback := callable(c, es.Argument(args, 1), "the callback of Map.prototype.getOrInsertComputed")
+	k := canonicalizeKeyedCollectionKey(es.Argument(args, 0))
+	if i, _ := obj.data.find(k); i >= 0 {
+		return obj.data.entries[i].value
+	}
+	v := es.Call(c, callback.Value(), value.Undefined(), k)
+	obj.data.set(k, v)
+	return v
+}
+
+func (obj *mapObject) has(_ *es.Agent, args []value.Value) value.Value {
+	return value.Bool(obj.data.has(es.Argument(args, 0)))
+}
+
+func (obj *mapObject) keys(c *es.Agent, _ []value.Value) value.Value {
+	return createMapIterator(c, obj, iterateKeys)
+}
+
 func (obj *mapObject) set(_ *es.Agent, args []value.Value) value.Value {
-	k, val := es.Argument(args, 0), es.Argument(args, 1)
-	if i := obj.find(k); i >= 0 {
-		obj.data[i].value = val
-		return obj.Value()
-	}
-	if k.IsNumber() {
-		k = value.Number(k.Float() + 0)
-	}
-	entry := mapEntry{key: k, value: val}
-	if hash, ok := contentHash(k); ok {
-		entry.before = obj.hashes[hash]
-		obj.hashes[hash] = len(obj.data) + 1
-	} else {
-		obj.index[normalizedKey(k)] = len(obj.data)
-	}
-	obj.data = append(obj.data, entry)
+	obj.data.set(es.Argument(args, 0), es.Argument(args, 1))
 	return obj.Value()
 }
 
-func (obj *mapObject) size(_ *es.Agent) value.Value {
-	return value.Number(float64(len(obj.data)))
+func (obj *mapObject) size(*es.Agent) value.Value { return value.Number(float64(obj.data.size)) }
+
+func (obj *mapObject) values(c *es.Agent, _ []value.Value) value.Value {
+	return createMapIterator(c, obj, iterateValues)
 }
 
 // Map Iterator Objects (24.1.5).
 
-// mapIteratorObject is a Map Iterator over the entries of source, which is nil once the iterator is done.
+// createMapIterator is CreateMapIterator.
+func createMapIterator(c *es.Agent, obj *mapObject, kind iterationKind) value.Value {
+	proto := c.Realm().Intrinsic(es.MapIteratorPrototype)
+	return es.Create(c, proto, mapIteratorKind, &mapIteratorObject{cursor: obj.data.cursor(), kind: kind}).Value()
+}
+
+// mapIteratorObject is a Map Iterator, whose cursor has no data once it is done.
 type mapIteratorObject struct {
 	es.Object
 
-	source *mapObject
-	index  int
+	cursor keyedCursor[value.Value]
+	kind   iterationKind
 }
 
 var mapIteratorKind = &es.ObjectKind{Name: "Map Iterator"}
@@ -232,12 +232,22 @@ var mapIteratorPrototypeBuiltin = es.BuiltinObject[*mapIteratorObject]{
 }
 
 func (iter *mapIteratorObject) next(c *es.Agent, _ []value.Value) value.Value {
-	if iter.source == nil || iter.index >= len(iter.source.data) {
-		iter.source = nil
+	var entry *keyedEntry[value.Value]
+	if iter.cursor.data != nil {
+		entry = iter.cursor.next()
+	}
+	if entry == nil {
+		iter.cursor.data = nil
 		return es.CreateIteratorResultObject(c, value.Undefined(), true).Value()
 	}
-	entry := iter.source.data[iter.index]
-	iter.index++
-	pair := es.CreateArrayFromList(c, []value.Value{entry.key, entry.value})
-	return es.CreateIteratorResultObject(c, pair.Value(), false).Value()
+	var result value.Value
+	switch iter.kind {
+	case iterateKeys:
+		result = entry.key
+	case iterateValues:
+		result = entry.value
+	case iterateEntries:
+		result = es.CreateArrayFromList(c, []value.Value{entry.key, entry.value}).Value()
+	}
+	return es.CreateIteratorResultObject(c, result, false).Value()
 }
