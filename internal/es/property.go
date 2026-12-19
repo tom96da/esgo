@@ -522,3 +522,27 @@ func (o *Object) enumerableKeys(c *Agent) []value.Key {
 	}
 	return keys
 }
+
+// EnumerableKeyCache gives the keys of EnumerableOwnProperties, and the same list for objects of one shape. The list
+// must not be changed.
+type EnumerableKeyCache [keyCacheSize]struct {
+	shape *Shape
+	keys  []value.Key
+}
+
+const keyCacheSize = 8
+
+// Keys returns the string keys of the enumerable own properties of obj.
+func (cache *EnumerableKeyCache) Keys(c *Agent, obj *Object) []value.Key {
+	shape := obj.shape
+	isOfShape := obj.flags&objectLazy == 0 && obj.elems.n == 0 && obj.ext == nil && !shape.dictionary()
+	if !isOfShape || !obj.hasOrdinaryProperties() {
+		keys, _ := EnumerableOwnProperties(c, obj, false)
+		return keys
+	}
+	entry := &cache[shape.id%keyCacheSize]
+	if entry.shape != shape {
+		entry.shape, entry.keys = shape, obj.enumerableKeys(c)
+	}
+	return entry.keys
+}

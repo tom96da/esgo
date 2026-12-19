@@ -77,7 +77,8 @@ type jsonSerializationRecord struct {
 
 	hasRun  bool // Whether code of the program ran since the innermost object was opened.
 	stack   []jsonSerializedObject
-	onStack map[*es.Object]bool // The objects of a long stack, and nil for a short one.
+	onStack map[*es.Object]bool    // The objects of a long stack, and nil for a short one.
+	keys    *es.EnumerableKeyCache // Nil before the second object.
 	text    value.Builder
 }
 
@@ -298,7 +299,14 @@ func (state *jsonSerializationRecord) openObject(obj *es.Object) {
 		entry.walk.keys = state.propertyList
 	default:
 		state.text.AddUnit('{')
-		entry.walk.keys, _ = es.EnumerableOwnProperties(c, obj, false)
+		if len(state.stack) == 0 {
+			entry.walk.keys, _ = es.EnumerableOwnProperties(c, obj, false) // Avoids the cache for a single object.
+			break
+		}
+		if state.keys == nil {
+			state.keys = new(es.EnumerableKeyCache)
+		}
+		entry.walk.keys = state.keys.Keys(c, obj)
 	}
 	state.stack = appendDoubling(state.stack, entry)
 	if state.onStack != nil {
