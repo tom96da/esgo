@@ -17,6 +17,9 @@ type ArrayBuffer struct {
 // FixedLength stands for a maximum byte length that is empty.
 const FixedLength = -1
 
+// AutoLength stands for the length of a view that is auto.
+const AutoLength = -1
+
 //nolint:gochecknoglobals // a kind is a fixed table that every agent shares
 var arrayBufferKind = &ObjectKind{Name: "ArrayBuffer"}
 
@@ -36,6 +39,14 @@ func AllocateArrayBuffer(c *Agent, ctor *Object, byteLength, maxByteLength float
 		throwBlockTooLarge(c)
 	}
 	return createArrayBuffer(c, proto, data, maxByteLength)
+}
+
+// NewArrayBuffer returns a fixed-length ArrayBuffer of the current realm with the bytes of block. Those past its length
+// are zero.
+func NewArrayBuffer(c *Agent, block []byte) *ArrayBuffer {
+	length := float64(len(block))
+	block, _ = resizeBlock(block, length, length) // Keeps a short result from holding a large block.
+	return createArrayBuffer(c, c.realm.Intrinsic(ArrayBufferPrototype), block, FixedLength)
 }
 
 func createArrayBuffer(c *Agent, proto *Object, data []byte, maxByteLength float64) *ArrayBuffer {
@@ -82,4 +93,20 @@ func (buf *ArrayBuffer) Resize(c *Agent, byteLength float64) {
 		throwBlockTooLarge(c)
 	}
 	buf.data = data
+}
+
+// viewed returns the bytes of a view of length elements, whose size has the logarithm shift, from byteOffset on. It
+// reports false when the view is out of bounds. Nothing is kept, so that no view reads bytes that the buffer gave up.
+func (buf *ArrayBuffer) viewed(byteOffset, length int, shift uint) ([]byte, bool) {
+	if buf.data == nil || byteOffset > len(buf.data) {
+		return nil, false
+	}
+	if length == AutoLength {
+		length = (len(buf.data) - byteOffset) >> shift
+	}
+	end := byteOffset + length<<shift
+	if end > len(buf.data) {
+		return nil, false
+	}
+	return buf.data[byteOffset:end], true
 }

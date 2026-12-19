@@ -143,22 +143,22 @@ func (obj arrayPrototype) filter(c *es.Agent, args []value.Value) value.Value {
 }
 
 func (obj arrayPrototype) find(c *es.Agent, args []value.Value) value.Value {
-	_, v := obj.findViaPredicate(c, args, ascending, "Array.prototype.find")
+	_, v := obj.findViaPredicate(c, args, es.LengthOfArrayLike(c, obj.Object), ascending, "Array.prototype.find")
 	return v
 }
 
 func (obj arrayPrototype) findIndex(c *es.Agent, args []value.Value) value.Value {
-	k, _ := obj.findViaPredicate(c, args, ascending, "Array.prototype.findIndex")
+	k, _ := obj.findViaPredicate(c, args, es.LengthOfArrayLike(c, obj.Object), ascending, "Array.prototype.findIndex")
 	return k
 }
 
 func (obj arrayPrototype) findLast(c *es.Agent, args []value.Value) value.Value {
-	_, v := obj.findViaPredicate(c, args, descending, "Array.prototype.findLast")
+	_, v := obj.findViaPredicate(c, args, es.LengthOfArrayLike(c, obj.Object), descending, "Array.prototype.findLast")
 	return v
 }
 
 func (obj arrayPrototype) findLastIndex(c *es.Agent, args []value.Value) value.Value {
-	k, _ := obj.findViaPredicate(c, args, descending, "Array.prototype.findLastIndex")
+	k, _ := obj.findViaPredicate(c, args, es.LengthOfArrayLike(c, obj.Object), descending, "Array.prototype.findLastIndex")
 	return k
 }
 
@@ -177,10 +177,9 @@ func firstIndex(length, direction float64) float64 {
 }
 
 // findViaPredicate is FindViaPredicate for the method name with args, which returns the index and the element.
-func (obj arrayPrototype) findViaPredicate(c *es.Agent, args []value.Value, direction float64,
+func (obj arrayPrototype) findViaPredicate(c *es.Agent, args []value.Value, length, direction float64,
 	name string,
 ) (value.Value, value.Value) {
-	length := es.LengthOfArrayLike(c, obj.Object)
 	predicate := callable(c, es.Argument(args, 0), "the predicate of "+name).Value()
 	for k := firstIndex(length, direction); k >= 0 && k < length; k += direction {
 		c.Safepoint()
@@ -533,6 +532,9 @@ func (obj arrayPrototype) sortIndexedProperties(c *es.Agent, length float64, com
 	return items
 }
 
+// throughHoles reports true for each element, also for an absent one.
+func throughHoles(*es.Agent, value.Key) bool { return true }
+
 // compareArrayElements is CompareArrayElements, which sorts undefined last.
 func compareArrayElements(c *es.Agent, x, y, comparator value.Value) int {
 	switch {
@@ -602,9 +604,11 @@ func spliceRange(c *es.Agent, args []value.Value, length float64) (float64, floa
 
 func (obj arrayPrototype) toLocaleString(c *es.Agent, _ []value.Value) value.Value {
 	length := es.LengthOfArrayLike(c, obj.Object)
-	return obj.joinIndexedProperties(c, length, value.FromUnit(','), func(c *es.Agent, v value.Value) value.Value {
-		return es.Invoke(c, v, keyToLocaleString)
-	})
+	return obj.joinIndexedProperties(c, length, value.FromUnit(','), toLocaleStringOf)
+}
+
+func toLocaleStringOf(c *es.Agent, v value.Value) value.Value {
+	return es.Invoke(c, v, keyToLocaleString)
 }
 
 func (obj arrayPrototype) toReversed(c *es.Agent, _ []value.Value) value.Value {
@@ -625,7 +629,7 @@ func (obj arrayPrototype) toSorted(c *es.Agent, args []value.Value) value.Value 
 	}
 	length := es.LengthOfArrayLike(c, obj.Object)
 	es.ArrayCreate(c, length, nil) // Throws for a length that no array can have before an element is read.
-	items := obj.sortIndexedProperties(c, length, comparator, func(*es.Agent, value.Key) bool { return true })
+	items := obj.sortIndexedProperties(c, length, comparator, throughHoles)
 	return es.CreateArrayFromList(c, items).Value()
 }
 

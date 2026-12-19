@@ -13,16 +13,19 @@ import (
 // createArrayIterator is CreateArrayIterator.
 func createArrayIterator(c *es.Agent, array *es.Object, kind iterationKind) value.Value {
 	proto := c.Realm().Intrinsic(es.ArrayIteratorPrototype)
-	return es.Create(c, proto, arrayIteratorKind, &arrayIteratorObject{source: array, kind: kind}).Value()
+	_, ofTypedArray := es.AsTypedArray(c, array.Value())
+	iter := &arrayIteratorObject{source: array, kind: kind, ofTypedArray: ofTypedArray}
+	return es.Create(c, proto, arrayIteratorKind, iter).Value()
 }
 
 // arrayIteratorObject is an Array Iterator over the elements of source, which is nil once the iterator is done.
 type arrayIteratorObject struct {
 	es.Object
 
-	source *es.Object
-	index  float64
-	kind   iterationKind
+	source       *es.Object
+	index        float64
+	kind         iterationKind
+	ofTypedArray bool // Avoids asking for the kind of the source at each step.
 }
 
 var arrayIteratorKind = &es.ObjectKind{Name: "Array Iterator"}
@@ -48,7 +51,7 @@ func (iter *arrayIteratorObject) next(c *es.Agent, _ []value.Value) value.Value 
 	if iter.source == nil {
 		return es.CreateIteratorResultObject(c, value.Undefined(), true).Value()
 	}
-	if iter.index >= es.LengthOfArrayLike(c, iter.source) {
+	if iter.index >= iter.sourceLength(c) {
 		iter.source = nil
 		return es.CreateIteratorResultObject(c, value.Undefined(), true).Value()
 	}
@@ -62,4 +65,12 @@ func (iter *arrayIteratorObject) next(c *es.Agent, _ []value.Value) value.Value 
 		v = es.CreateArrayFromList(c, []value.Value{value.Number(index), v}).Value()
 	}
 	return es.CreateIteratorResultObject(c, v, false).Value()
+}
+
+// sourceLength throws TypeError for a TypedArray that is out of bounds.
+func (iter *arrayIteratorObject) sourceLength(c *es.Agent) float64 {
+	if iter.ofTypedArray {
+		return float64(typedArray{es.As[es.TypedArray](iter.source)}.validate(c))
+	}
+	return es.LengthOfArrayLike(c, iter.source)
 }

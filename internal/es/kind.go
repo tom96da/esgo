@@ -25,12 +25,23 @@ type ObjectKind struct {
 	Call              func(c *Agent, o *Object, this value.Value, args []value.Value) value.Value
 	Construct         func(c *Agent, o *Object, args []value.Value, newTarget *Object) value.Value
 
-	// OrdinaryAsPrototype marks a kind whose Get and Set act as the ordinary ones on an object that is not the
-	// receiver, so a walk up the prototype chain goes on through it in a loop.
+	// OrdinaryAsPrototype marks a kind whose HasProperty, Get and Set act as the ordinary ones on an object that is not
+	// the receiver, so a walk up the prototype chain goes on through it in a loop.
 	OrdinaryAsPrototype bool
 
-	bound bool // Whether the objects are bound functions.
-	proxy bool // Whether the objects are proxies.
+	bound      bool // Whether the objects are bound functions.
+	proxy      bool // Whether the objects are proxies.
+	typedArray bool // Whether the objects are TypedArrays.
+}
+
+// ordinaryAsPrototype reports whether the internal methods of a kind that has its own act as the ordinary ones for k on
+// an object that is not the receiver.
+func (kind *ObjectKind) ordinaryAsPrototype(k value.Key) bool {
+	if !kind.typedArray || k.IsIndex() {
+		return kind.OrdinaryAsPrototype
+	}
+	_, numeric := k.Atom().CanonicalNumeric()
+	return !numeric
 }
 
 //nolint:gochecknoglobals // a kind is a fixed table that every agent shares

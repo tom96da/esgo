@@ -36,6 +36,7 @@ var arrayBufferBuiltin = es.BuiltinClass{
 		This:      asArrayBufferConstructor,
 		Construct: arrayBufferConstructor.construct,
 		Properties: []es.Property[arrayBufferConstructor]{
+			{Name: "isView", Length: 1, Method: arrayBufferConstructor.isView},
 			{Name: "prototype", Value: es.ArrayBufferPrototype, Attrs: es.ConstantAttrs},
 			{Symbol: value.SymbolSpecies, Getter: arrayBufferConstructor.species},
 		},
@@ -79,6 +80,10 @@ func maxByteLengthOption(c *es.Agent, options value.Value) float64 {
 		return es.FixedLength
 	}
 	return es.ToIndex(c, maxByteLength, "the maxByteLength option")
+}
+
+func (arrayBufferConstructor) isView(_ *es.Agent, args []value.Value) value.Value {
+	return value.Bool(es.HasViewedArrayBuffer(es.Argument(args, 0)))
 }
 
 func (ctor arrayBufferConstructor) species(*es.Agent) value.Value { return ctor.this }

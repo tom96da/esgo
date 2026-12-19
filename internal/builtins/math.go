@@ -162,24 +162,8 @@ func (mathFunctions) fround(c *es.Agent, args []value.Value) value.Value {
 	return value.Number(float64(float32(numberArgument(c, args))))
 }
 
-const (
-	float16Digits   = 11 // The bits of the mantissa of a binary16 number.
-	float16Smallest = -24
-	float16Overflow = 0x1p16
-)
-
 func (mathFunctions) f16round(c *es.Agent, args []value.Value) value.Value {
-	n := numberArgument(c, args)
-	if n == 0 || !isFinite(n) {
-		return value.Number(n)
-	}
-	_, exp := math.Frexp(n)
-	unit := math.Ldexp(1, max(exp-float16Digits, float16Smallest))
-	rounded := math.RoundToEven(n/unit) * unit
-	if math.Abs(rounded) >= float16Overflow {
-		return value.Number(math.Copysign(math.Inf(1), n))
-	}
-	return value.Number(math.Copysign(rounded, n))
+	return value.Number(value.Float16FromBits(value.Float16Bits(numberArgument(c, args))))
 }
 
 func (mathFunctions) hypot(c *es.Agent, args []value.Value) value.Value {

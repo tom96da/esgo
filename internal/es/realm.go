@@ -18,6 +18,7 @@ const (
 	ArrayBufferPrototype
 	ArrayIteratorPrototype
 	ArrayPrototype
+	ArrayPrototypeToString
 	ArrayPrototypeValues
 	AsyncFromSyncIteratorPrototype
 	AsyncFunctionPrototype
@@ -26,6 +27,10 @@ const (
 	AsyncIteratorPrototype
 	BigIntConstructor
 	BigIntPrototype
+	BigInt64ArrayConstructor
+	BigInt64ArrayPrototype
+	BigUint64ArrayConstructor
+	BigUint64ArrayPrototype
 	BooleanConstructor
 	BooleanPrototype
 	DateConstructor
@@ -39,11 +44,23 @@ const (
 	Eval
 	EvalErrorConstructor
 	EvalErrorPrototype
+	Float16ArrayConstructor
+	Float16ArrayPrototype
+	Float32ArrayConstructor
+	Float32ArrayPrototype
+	Float64ArrayConstructor
+	Float64ArrayPrototype
 	FunctionConstructor
 	FunctionPrototype
 	FunctionPrototypeHasInstance
 	GeneratorFunctionPrototype
 	GeneratorPrototype
+	Int8ArrayConstructor
+	Int8ArrayPrototype
+	Int16ArrayConstructor
+	Int16ArrayPrototype
+	Int32ArrayConstructor
+	Int32ArrayPrototype
 	IsFinite
 	IsNaN
 	IteratorPrototype
@@ -82,8 +99,18 @@ const (
 	SyntaxErrorConstructor
 	SyntaxErrorPrototype
 	ThrowTypeError
+	TypedArrayConstructor
+	TypedArrayPrototype
 	TypeErrorConstructor
 	TypeErrorPrototype
+	Uint8ArrayConstructor
+	Uint8ArrayPrototype
+	Uint8ClampedArrayConstructor
+	Uint8ClampedArrayPrototype
+	Uint16ArrayConstructor
+	Uint16ArrayPrototype
+	Uint32ArrayConstructor
+	Uint32ArrayPrototype
 	URIErrorConstructor
 	URIErrorPrototype
 	WeakMapConstructor

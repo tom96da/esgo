@@ -87,7 +87,7 @@ var arrayBuiltin = es.BuiltinClass{
 			{Name: "toReversed", Method: arrayPrototype.toReversed},
 			{Name: "toSorted", Length: 1, Method: arrayPrototype.toSorted},
 			{Name: "toSpliced", Length: 2, Method: arrayPrototype.toSpliced},
-			{Name: "toString", Method: arrayPrototype.toString},
+			{Name: "toString", Value: es.ArrayPrototypeToString},
 			{Name: "unshift", Length: 1, Method: arrayPrototype.unshift},
 			{Name: "values", Value: es.ArrayPrototypeValues},
 			{Name: "with", Length: 2, Method: arrayPrototype.with},
@@ -121,6 +121,14 @@ var arrayUnscopables = es.BuiltinObject[struct{}]{
 }
 
 func newArrayPrototype(c *es.Agent, proto *es.Object) *es.Object { return es.ArrayCreate(c, 0, proto) }
+
+var arrayPrototypeToStringBuiltin = es.BuiltinFunction[arrayPrototype]{
+	Object:    "Array.prototype",
+	Intrinsic: es.ArrayPrototypeToString,
+	Name:      "toString",
+	This:      asArrayPrototype,
+	Method:    arrayPrototype.toString,
+}
 
 var arrayPrototypeValuesBuiltin = es.BuiltinFunction[arrayPrototype]{
 	Object:    "Array.prototype",

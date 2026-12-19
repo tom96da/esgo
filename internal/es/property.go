@@ -350,7 +350,7 @@ func (o *Object) OrdinaryHasProperty(c *Agent, k value.Key) bool {
 		if parent == nil {
 			return false
 		}
-		if parent.shape.kind.HasProperty != nil {
+		if parent.shape.kind.HasProperty != nil && !parent.shape.kind.ordinaryAsPrototype(k) {
 			return parent.HasProperty(c, k)
 		}
 		obj = parent
@@ -371,7 +371,7 @@ func (o *Object) OrdinaryGet(c *Agent, k value.Key, receiver value.Value) value.
 		if parent == nil {
 			return value.Undefined()
 		}
-		if parent.shape.kind.Get != nil && !parent.shape.kind.OrdinaryAsPrototype {
+		if parent.shape.kind.Get != nil && !parent.shape.kind.ordinaryAsPrototype(k) {
 			return parent.Get(c, k, receiver)
 		}
 		obj = parent
@@ -420,7 +420,7 @@ func (o *Object) OrdinarySet(c *Agent, k value.Key, val, receiver value.Value) b
 		if parent == nil {
 			return setWithOwnDescriptor(c, k, val, receiver, DataDescriptor(value.Undefined(), AttrDefault))
 		}
-		if parent.shape.kind.Set != nil && !parent.shape.kind.OrdinaryAsPrototype {
+		if parent.shape.kind.Set != nil && !parent.shape.kind.ordinaryAsPrototype(k) {
 			return parent.Set(c, k, val, receiver)
 		}
 		obj = parent
