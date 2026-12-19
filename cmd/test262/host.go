@@ -22,6 +22,7 @@ var hostGlobals = es.BuiltinObject[*testHost]{
 				{Name: "global", Value: es.GlobalThis},
 				{Name: "evalScript", Length: 1, Method: (*testHost).evalScript},
 				{Name: "createRealm", Method: (*testHost).createRealm},
+				{Name: "detachArrayBuffer", Length: 1, Method: (*testHost).detachArrayBuffer},
 			},
 		}},
 	},
@@ -65,4 +66,13 @@ func (host *testHost) evalScript(c *es.Agent, args []value.Value) value.Value {
 
 func (host *testHost) createRealm(c *es.Agent, _ []value.Value) value.Value {
 	return host.initializeHostDefinedRealm().Global().Get(c, value.KeyFromGo("$262"), value.Undefined())
+}
+
+func (*testHost) detachArrayBuffer(c *es.Agent, args []value.Value) value.Value {
+	buf, ok := es.AsArrayBuffer(c, es.Argument(args, 0))
+	if !ok {
+		c.ThrowTypeError(es.NotA("the argument", es.Argument(args, 0), "an ArrayBuffer"))
+	}
+	buf.Detach()
+	return value.Null()
 }

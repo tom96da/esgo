@@ -14,6 +14,8 @@ const (
 	AggregateErrorConstructor
 	AggregateErrorPrototype
 	ArrayConstructor
+	ArrayBufferConstructor
+	ArrayBufferPrototype
 	ArrayIteratorPrototype
 	ArrayPrototype
 	ArrayPrototypeValues

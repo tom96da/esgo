@@ -29,6 +29,7 @@ var globalBuiltin = es.BuiltinObject[struct{}]{
 		{Name: "encodeURIComponent", Value: es.EncodeURIComponent},
 		{Name: "AggregateError", Value: es.AggregateErrorConstructor},
 		{Name: "Array", Value: es.ArrayConstructor},
+		{Name: "ArrayBuffer", Value: es.ArrayBufferConstructor},
 		{Name: "BigInt", Value: es.BigIntConstructor},
 		{Name: "Boolean", Value: es.BooleanConstructor},
 		{Name: "Date", Value: es.DateConstructor},

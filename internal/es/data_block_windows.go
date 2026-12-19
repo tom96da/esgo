@@ -1,0 +1,31 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+package es
+
+import "syscall"
+
+//nolint:gochecknoglobals // the functions of the system are looked up once
+var (
+	kernel32     = syscall.NewLazyDLL("kernel32.dll")
+	virtualAlloc = kernel32.NewProc("VirtualAlloc")
+	virtualFree  = kernel32.NewProc("VirtualFree")
+)
+
+// mappable reports whether the system has size addresses to give, with memory behind them when memory is set.
+func mappable(size int, memory bool) bool {
+	const (
+		memCommit, memReserve, memRelease = 0x1000, 0x2000, 0x8000
+		pageNoAccess, pageReadWrite       = 0x01, 0x04
+	)
+	kind, protection := uintptr(memReserve), uintptr(pageNoAccess)
+	if memory {
+		kind, protection = memReserve|memCommit, pageReadWrite
+	}
+	address, _, _ := virtualAlloc.Call(0, uintptr(size), kind, protection)
+	if address == 0 {
+		return false
+	}
+	freed, _, _ := virtualFree.Call(address, 0, memRelease)
+	return freed != 0
+}
