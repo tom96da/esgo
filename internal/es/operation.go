@@ -5,6 +5,7 @@ package es
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/tom96da/esgo/internal/value"
 )
@@ -284,4 +285,32 @@ func GroupBy(c *Agent, items, callback value.Value, name string, add func(key, i
 			c.Throw(thrown.Value)
 		}
 	}
+}
+
+// GetOptionsObject throws TypeError for options that are neither undefined nor an object.
+func GetOptionsObject(c *Agent, options value.Value) *Object {
+	if options.IsUndefined() {
+		return NewObject(c, nil)
+	}
+	obj := ObjectOf(options)
+	if obj == nil {
+		c.ThrowTypeError(NotA("the options argument", options, "an object"))
+	}
+	return obj
+}
+
+// GetStringOption returns the option k, which must be one of the allowed strings or undefined, where the first one
+// stands for undefined. It throws TypeError for another value.
+func GetStringOption(c *Agent, options *Object, k value.Key, allowed ...string) string {
+	option := options.Get(c, k, options.Value())
+	if option.IsUndefined() {
+		return allowed[0]
+	}
+	if option.IsString() {
+		if text := option.Str().ToGo(); slices.Contains(allowed, text) {
+			return text
+		}
+	}
+	c.ThrowTypeError("the option " + QuoteKey(k) + " must be one of " + strings.Join(allowed, ", "))
+	return ""
 }

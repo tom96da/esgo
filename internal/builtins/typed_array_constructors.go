@@ -65,6 +65,8 @@ var uint8ArrayBuiltin = es.BuiltinClass{
 		Construct: typedArrayConstructor.construct,
 		Properties: []es.Property[typedArrayConstructor]{
 			{Name: "BYTES_PER_ELEMENT", Value: 1.0, Attrs: es.ConstantAttrs},
+			{Name: "fromBase64", Length: 1, Method: typedArrayConstructor.fromBase64},
+			{Name: "fromHex", Length: 1, Method: typedArrayConstructor.fromHex},
 			{Name: "prototype", Value: es.Uint8ArrayPrototype, Attrs: es.ConstantAttrs},
 		},
 	},
@@ -75,6 +77,7 @@ var uint8ArrayBuiltin = es.BuiltinClass{
 			{Name: "BYTES_PER_ELEMENT", Value: 1.0, Attrs: es.ConstantAttrs},
 			{Name: "constructor", Value: es.Uint8ArrayConstructor},
 		},
+		Also: &uint8ArrayMethods,
 	},
 }
 
