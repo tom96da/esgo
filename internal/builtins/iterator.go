@@ -30,6 +30,7 @@ var iteratorBuiltin = es.BuiltinClass{
 		Intrinsic: es.IteratorConstructor,
 		Construct: iteratorConstructor.construct,
 		Properties: []es.Property[iteratorConstructor]{
+			{Name: "concat", Method: iteratorConstructor.concat},
 			{Name: "from", Length: 1, Method: iteratorConstructor.from},
 			{Name: "prototype", Value: es.IteratorPrototype, Attrs: es.ConstantAttrs},
 		},
@@ -39,14 +40,21 @@ var iteratorBuiltin = es.BuiltinClass{
 		This:      asAnyIterator,
 		What:      "an object",
 		Properties: []es.Property[*anyIterator]{
+			{Name: "chunks", Length: 1, Method: (*anyIterator).chunks},
+			{Name: "drop", Length: 1, Method: (*anyIterator).drop},
 			{Name: "every", Length: 1, Method: (*anyIterator).every},
+			{Name: "filter", Length: 1, Method: (*anyIterator).filter},
 			{Name: "find", Length: 1, Method: (*anyIterator).find},
+			{Name: "flatMap", Length: 1, Method: (*anyIterator).flatMap},
 			{Name: "forEach", Length: 1, Method: (*anyIterator).forEach},
 			{Name: "includes", Length: 1, Method: (*anyIterator).includes},
 			{Name: "join", Length: 1, Method: (*anyIterator).join},
+			{Name: "map", Length: 1, Method: (*anyIterator).mapValues},
 			{Name: "reduce", Length: 1, Method: (*anyIterator).reduce},
 			{Name: "some", Length: 1, Method: (*anyIterator).some},
+			{Name: "take", Length: 1, Method: (*anyIterator).take},
 			{Name: "toArray", Method: (*anyIterator).toArray},
+			{Name: "windows", Length: 1, Method: (*anyIterator).windows},
 		},
 		Also: &es.Methods[iteratorPrototype]{
 			This: asIteratorPrototype,
@@ -144,6 +152,33 @@ func (iter *anyIterator) readCallback(c *es.Agent, args []value.Value, role stri
 	}
 	iter.readNextMethod(c)
 	return f
+}
+
+// readLimit returns the first argument as the number of values to take or drop, and reads the next method after it.
+func (iter *anyIterator) readLimit(c *es.Agent, args []value.Value) float64 {
+	var limit float64
+	es.IfAbruptCloseIterator(c, &iter.IteratorRecord, func() {
+		limit = es.ToNumber(c, es.Argument(args, 0))
+		if !math.IsNaN(limit) {
+			limit = math.Trunc(limit)
+		}
+		if math.IsNaN(limit) || limit < 0 || limit > value.MaxSafeInteger && !math.IsInf(limit, 1) {
+			c.ThrowRangeError("the limit must be Infinity or an integer from 0 to 2^53 - 1")
+		}
+	})
+	iter.readNextMethod(c)
+	return limit
+}
+
+// requireSize returns v as the number of values in a chunk or a window. A message names it by role.
+func requireSize(c *es.Agent, v value.Value, role string) int {
+	if !isIntegralNumber(v) {
+		c.ThrowTypeError(es.NotA(role, v, "an integer"))
+	}
+	if size := v.Float(); size < 1 || size > math.MaxUint32 {
+		c.ThrowRangeError(role + " must be from 1 to 2^32 - 1")
+	}
+	return int(v.Float())
 }
 
 // eachValue calls visit with each value and its number, which counts from first on. It closes the iterator when visit

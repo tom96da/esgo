@@ -66,6 +66,7 @@ const (
 	IsFinite
 	IsNaN
 	IteratorConstructor
+	IteratorHelperPrototype
 	IteratorPrototype
 	JSON
 	MapConstructor

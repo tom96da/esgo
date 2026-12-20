@@ -3,7 +3,11 @@
 
 package es
 
-import "github.com/tom96da/esgo/internal/value"
+import (
+	"cmp"
+
+	"github.com/tom96da/esgo/internal/value"
+)
 
 // GeneratorState is the [[GeneratorState]] or [[AsyncGeneratorState]] of a generator. Only an async generator is
 // ever draining its queue.
@@ -91,7 +95,7 @@ func GeneratorValidate(c *Agent, v value.Value, brand string) *Generator {
 		c.ThrowTypeError(NotA("", v, "a generator"))
 	}
 	if g.State == GeneratorExecuting {
-		c.ThrowTypeError("the generator is already running")
+		c.ThrowTypeError("the " + cmp.Or(brand, "generator") + " is already running")
 	}
 	return g
 }

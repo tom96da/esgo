@@ -10,6 +10,7 @@ var libraryBuiltins = []interface {
 	Create(c *es.Agent, r *es.Realm)
 }{
 	&iteratorBuiltin,
+	&iteratorHelperPrototypeBuiltin,
 	&wrapForValidIteratorPrototypeBuiltin,
 	&asyncIteratorPrototypeBuiltin,
 	&es.AsyncFromSyncIteratorPrototypeBuiltin,
