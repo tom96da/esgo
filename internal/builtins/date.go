@@ -4,7 +4,6 @@
 package builtins
 
 import (
-	"math"
 	"time"
 
 	"github.com/tom96da/esgo/internal/datetime"
@@ -41,6 +40,7 @@ var dateBuiltin = es.BuiltinClass{
 		Construct: dateConstructor.construct,
 		Properties: []es.Property[dateConstructor]{
 			{Name: "now", Method: dateConstructor.now},
+			{Name: "parse", Length: 1, Method: dateConstructor.parse},
 			{Name: "prototype", Value: es.DatePrototype, Attrs: es.ConstantAttrs},
 			{Name: "UTC", Length: 7, Method: dateConstructor.utc},
 		},
@@ -50,7 +50,7 @@ var dateBuiltin = es.BuiltinClass{
 
 func (dateConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget == nil {
-		return toDateString(now()).Value()
+		return goValue(datetime.ToDateString(now()))
 	}
 	var dateValue float64
 	switch len(args) {
@@ -72,12 +72,26 @@ func dateValueOf(c *es.Agent, v value.Value) float64 {
 	}
 	primitive := es.ToPrimitive(c, v, es.HintDefault)
 	if primitive.IsString() {
-		c.ThrowTypeError("a Date cannot be made from a string")
+		return parseDate(c, primitive.Str())
 	}
 	return es.ToNumber(c, primitive)
 }
 
 func (dateConstructor) now(*es.Agent, []value.Value) value.Value { return value.Number(now()) }
+
+func (dateConstructor) parse(c *es.Agent, args []value.Value) value.Value {
+	return value.Number(parseDate(c, es.ToString(c, es.Argument(args, 0))))
+}
+
+// parseDate returns the time value of a date in a string.
+func parseDate(c *es.Agent, s value.String) float64 {
+	// Reading the string in place avoids a copy of a long one.
+	if text, ok := s.Latin1(); ok {
+		return datetime.Parse(text, c.SafepointFunc())
+	}
+	text, _ := s.UTF16()
+	return datetime.Parse(text, c.SafepointFunc())
+}
 
 func (dateConstructor) utc(c *es.Agent, args []value.Value) value.Value {
 	return value.Number(datetime.TimeClip(timeFromParts(c, args)))
@@ -97,17 +111,4 @@ func toNumbers(c *es.Agent, args []value.Value, parts []float64) {
 	for i := 1; i < min(len(args), len(parts)); i++ {
 		parts[i] = es.ToNumber(c, args[i])
 	}
-}
-
-// toDateString is ToDateString, in the local time zone of the host.
-func toDateString(tv float64) value.String {
-	if math.IsNaN(tv) {
-		return es.GoString("Invalid Date")
-	}
-	t := time.UnixMilli(int64(tv))
-	text := t.Format("Mon Jan 02 2006 15:04:05 GMT-0700")
-	if zone, _ := t.Zone(); zone != "" {
-		text += " (" + zone + ")"
-	}
-	return es.GoString(text)
 }

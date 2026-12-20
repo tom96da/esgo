@@ -52,7 +52,26 @@ var datePrototypeBuiltin = es.BuiltinObject[*dateObject]{
 		{Name: "setUTCMinutes", Length: 3, Method: (*dateObject).setUTCMinutes},
 		{Name: "setUTCMonth", Length: 2, Method: (*dateObject).setUTCMonth},
 		{Name: "setUTCSeconds", Length: 2, Method: (*dateObject).setUTCSeconds},
+		{Name: "toDateString", Method: (*dateObject).toDateString},
+		{Name: "toISOString", Method: (*dateObject).toISOString},
+		// Without a locale these three give what the methods of the same names without Locale give.
+		{Name: "toLocaleDateString", Method: (*dateObject).toDateString},
+		{Name: "toLocaleString", Method: (*dateObject).toString},
+		{Name: "toLocaleTimeString", Method: (*dateObject).toTimeString},
+		{Name: "toString", Method: (*dateObject).toString},
+		{Name: "toTimeString", Method: (*dateObject).toTimeString},
+		{Name: "toUTCString", Method: (*dateObject).toUTCString},
 		{Name: "valueOf", Method: (*dateObject).valueOf},
+	},
+	Also: &es.Methods[anyValue]{
+		This: asAnyValue,
+		Properties: []es.Property[anyValue]{
+			{Name: "toJSON", Length: 1, Method: anyValue.dateToJSON},
+			{
+				Symbol: value.SymbolToPrimitive, Length: 1, Method: anyValue.dateToPrimitive,
+				Attrs: es.ConfigurableOnly,
+			},
+		},
 	},
 }
 
@@ -268,6 +287,61 @@ func (date *dateObject) setUTCSeconds(c *es.Agent, args []value.Value) value.Val
 	return date.setClock(c, args, utcScale, secondPart)
 }
 
+func (date *dateObject) toDateString(*es.Agent, []value.Value) value.Value {
+	return date.text(func(tv float64) string { return datetime.DateString(datetime.FieldsOf(datetime.LocalTime(tv))) })
+}
+
+func (date *dateObject) toISOString(c *es.Agent, _ []value.Value) value.Value {
+	if math.IsNaN(date.value) {
+		c.ThrowRangeError("an invalid Date has no ISO string")
+	}
+	return goValue(datetime.ISOString(datetime.FieldsOf(date.value)))
+}
+
+func (v anyValue) dateToJSON(c *es.Agent, _ []value.Value) value.Value {
+	obj := es.ToObject(c, v.Value).Value()
+	if tv := es.ToPrimitive(c, obj, es.HintNumber); tv.IsNumber() && !isFinite(tv.Float()) {
+		return value.Null()
+	}
+	return es.Invoke(c, obj, keyToISOString)
+}
+
+var keyToISOString = value.KeyFromGo("toISOString")
+
+func (date *dateObject) toString(*es.Agent, []value.Value) value.Value {
+	return date.text(datetime.ToDateString)
+}
+
+func (date *dateObject) toTimeString(*es.Agent, []value.Value) value.Value {
+	return date.text(datetime.TimeAndZoneString)
+}
+
+func (date *dateObject) toUTCString(*es.Agent, []value.Value) value.Value {
+	return date.text(func(tv float64) string { return datetime.UTCString(datetime.FieldsOf(tv)) })
+}
+
+// text returns a string of a valid Date, and Invalid Date for one that is not.
+func (date *dateObject) text(of func(tv float64) string) value.Value {
+	if math.IsNaN(date.value) {
+		return goValue("Invalid Date")
+	}
+	return goValue(of(date.value))
+}
+
 func (date *dateObject) valueOf(*es.Agent, []value.Value) value.Value {
 	return value.Number(date.value)
+}
+
+func (v anyValue) dateToPrimitive(c *es.Agent, args []value.Value) value.Value {
+	obj := requireObject(c, v.Value, "the this value of Date.prototype[Symbol.toPrimitive]")
+	hint := es.HintString
+	switch name := es.Argument(args, 0); {
+	case !name.IsString():
+		c.ThrowTypeError(es.NotA("the hint", name, "string, number or default"))
+	case name.Str().ToGo() == "number":
+		hint = es.HintNumber
+	case name.Str().ToGo() != "string" && name.Str().ToGo() != "default":
+		c.ThrowTypeError(es.NotA("the hint", name, "string, number or default"))
+	}
+	return es.OrdinaryToPrimitive(c, obj, hint)
 }

@@ -24,37 +24,16 @@ const (
 	radixHex     = 16
 	radixLargest = 36
 	prefixLength = 2
-
-	byteOrderMark      = 0xFEFF
-	noBreakSpace       = 0xA0
-	oghamSpace         = 0x1680
-	enQuad             = 0x2000
-	hairSpace          = 0x200A
-	narrowNoBreakSpace = 0x202F
-	mathSpace          = 0x205F
-	ideographicSpace   = 0x3000
-	lineSeparator      = 0x2028
-	paragraphSeparator = 0x2029
 )
-
-// IsWhitespace reports whether the code unit c is WhiteSpace or a LineTerminator.
-func IsWhitespace(c uint16) bool {
-	switch c {
-	case '\t', '\v', '\f', byteOrderMark, ' ', noBreakSpace, oghamSpace, narrowNoBreakSpace, mathSpace,
-		ideographicSpace, '\n', '\r', lineSeparator, paragraphSeparator:
-		return true
-	}
-	return c >= enQuad && c <= hairSpace
-}
 
 // Trim returns s without WhiteSpace and LineTerminators at its start, at its end, or both.
 func (s String) Trim(start, end bool) String {
 	str := s.flat()
 	i, j := 0, str.Len()
-	for start && i < j && IsWhitespace(str.unit(i)) {
+	for start && i < j && chars.IsStrWhiteSpaceChar(str.unit(i)) {
 		i++
 	}
-	for end && j > i && IsWhitespace(str.unit(j-1)) {
+	for end && j > i && chars.IsStrWhiteSpaceChar(str.unit(j-1)) {
 		j--
 	}
 	return str.Sub(i, j)

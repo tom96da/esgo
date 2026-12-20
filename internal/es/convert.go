@@ -59,7 +59,7 @@ func ToPrimitive(c *Agent, val value.Value, hint Hint) value.Value {
 		if hint == HintDefault {
 			hint = HintNumber
 		}
-		return ordinaryToPrimitive(c, obj, hint)
+		return OrdinaryToPrimitive(c, obj, hint)
 	}
 	result := Call(c, exotic, val, GoString(hint.name()).Value())
 	if result.IsObject() {
@@ -68,7 +68,7 @@ func ToPrimitive(c *Agent, val value.Value, hint Hint) value.Value {
 	return result
 }
 
-func ordinaryToPrimitive(c *Agent, o *Object, hint Hint) value.Value {
+func OrdinaryToPrimitive(c *Agent, o *Object, hint Hint) value.Value {
 	order := [2]value.Key{keyValueOf, keyToString}
 	if hint == HintString {
 		order = [2]value.Key{keyToString, keyValueOf}

@@ -117,6 +117,29 @@ func DigitValue(c byte) int {
 	return NotDigit
 }
 
+const (
+	byteOrderMark      = 0xFEFF
+	noBreakSpace       = 0xA0
+	oghamSpace         = 0x1680
+	enQuad             = 0x2000
+	hairSpace          = 0x200A
+	narrowNoBreakSpace = 0x202F
+	mathSpace          = 0x205F
+	ideographicSpace   = 0x3000
+	lineSeparator      = 0x2028
+	paragraphSeparator = 0x2029
+)
+
+// IsStrWhiteSpaceChar reports whether the code unit c is WhiteSpace or a LineTerminator.
+func IsStrWhiteSpaceChar(c uint16) bool {
+	switch c {
+	case '\t', '\v', '\f', byteOrderMark, ' ', noBreakSpace, oghamSpace, narrowNoBreakSpace, mathSpace,
+		ideographicSpace, '\n', '\r', lineSeparator, paragraphSeparator:
+		return true
+	}
+	return c >= enQuad && c <= hairSpace
+}
+
 // MaxQuotedUnits is how many UTF-16 code units of a name or a string a message keeps, so that a quoted value fits in
 // one line of a traditional terminal of 80 columns.
 const MaxQuotedUnits = 75
