@@ -343,7 +343,7 @@ func (o *Object) store(k value.Key, desc PropertyDescriptor, exists bool) {
 
 func (o *Object) OrdinaryHasProperty(c *Agent, k value.Key) bool {
 	for obj := o; ; {
-		if _, ok := obj.GetOwnProperty(c, k); ok {
+		if HasOwnProperty(c, obj, k) {
 			return true
 		}
 		parent := obj.GetPrototypeOf(c)
@@ -357,15 +357,27 @@ func (o *Object) OrdinaryHasProperty(c *Agent, k value.Key) bool {
 	}
 }
 
-// OrdinaryGet walks the prototype chain in a loop while the prototypes act as the ordinary [[Get]] does, so a long
-// chain of them cannot overflow the Go stack, which would end the process.
+// OrdinaryGet walks the prototypes in a loop, which keeps a long chain of them from overflowing the Go stack.
+//
+//nolint:gocognit // avoids a call for each object of the chain
 func (o *Object) OrdinaryGet(c *Agent, k value.Key, receiver value.Value) value.Value {
 	for obj := o; ; {
-		if v, ok := obj.ownData(k); ok {
-			return v
-		}
-		if desc, ok := obj.GetOwnProperty(c, k); ok {
-			return getFrom(c, desc, receiver)
+		switch { // Avoids a descriptor for the most common reads.
+		case !obj.plain():
+			if desc, ok := obj.GetOwnProperty(c, k); ok {
+				return getFrom(c, desc, receiver)
+			}
+		case k.IsIndex():
+			if dense := obj.elems.slice(); int64(k.Index()) < int64(len(dense)) && !dense[k.Index()].IsHole() {
+				return dense[k.Index()] // Avoids the attributes, which a dense element does not need.
+			}
+			if stored, ok := obj.getIndexed(k.Index()); ok {
+				return readStored(c, stored.v, stored.attrs, receiver)
+			}
+		default:
+			if i := obj.shape.find(k.Atom()); i >= 0 {
+				return readStored(c, obj.slots[i], obj.shape.props[i].attrs, receiver)
+			}
 		}
 		parent := obj.GetPrototypeOf(c)
 		if parent == nil {
@@ -378,22 +390,14 @@ func (o *Object) OrdinaryGet(c *Agent, k value.Key, receiver value.Value) value.
 	}
 }
 
-// ownData returns an own data property that is a dense element or found through the shape alone. It avoids building a
-// descriptor for the most common reads.
-func (o *Object) ownData(k value.Key) (value.Value, bool) {
-	if o.flags&objectLazy != 0 || o.shape.kind.GetOwnProperty != nil {
-		return value.Value{}, false
+// plain reports whether the shape and the elements of o tell all its own properties.
+func (o *Object) plain() bool { return o.flags&objectLazy == 0 && o.shape.kind.GetOwnProperty == nil }
+
+func readStored(c *Agent, v value.Value, attrs uint8, receiver value.Value) value.Value {
+	if attrs&AttrAccessor == 0 {
+		return v
 	}
-	if k.IsIndex() {
-		if dense := o.elems.slice(); int64(k.Index()) < int64(len(dense)) && !dense[k.Index()].IsHole() {
-			return dense[k.Index()], true
-		}
-		return value.Value{}, false
-	}
-	if i := o.shape.find(k.Atom()); i >= 0 && o.shape.props[i].attrs&AttrAccessor == 0 {
-		return o.slots[i], true
-	}
-	return value.Value{}, false
+	return getFrom(c, describe(v, attrs), receiver)
 }
 
 // getFrom returns the value that the complete descriptor desc gives a read with the receiver.
@@ -409,8 +413,7 @@ func getFrom(c *Agent, desc PropertyDescriptor, receiver value.Value) value.Valu
 	return result
 }
 
-// OrdinarySet walks the prototype chain in a loop while the prototypes act as the ordinary [[Set]] does, so a long
-// chain of them cannot overflow the Go stack, which would end the process.
+// OrdinarySet walks the prototypes in a loop, which keeps a long chain of them from overflowing the Go stack.
 func (o *Object) OrdinarySet(c *Agent, k value.Key, val, receiver value.Value) bool {
 	for obj := o; ; {
 		if own, ok := obj.GetOwnProperty(c, k); ok {

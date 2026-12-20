@@ -5,8 +5,7 @@ package es
 
 import "github.com/tom96da/esgo/internal/value"
 
-// The global environment of a realm is its global object, the object record, and the let, const and class
-// declarations of its scripts, the declarative record. Its this value is the global object.
+// The global environment of a realm is its global object and the let, const and class declarations of its scripts.
 
 // GlobalLexical is a binding of the declarative record of a global environment.
 type GlobalLexical struct {
@@ -64,6 +63,11 @@ func (r *Realm) GetGlobalBindingValue(c *Agent, name *value.Atom, strict bool) v
 			ThrowUninitialized(c, value.AtomKey(name))
 		}
 		return b.V
+	}
+	if r.global.plain() { // Avoids searching twice for most variables.
+		if i := r.global.shape.find(name); i >= 0 {
+			return readStored(c, r.global.slots[i], r.global.shape.props[i].attrs, r.global.Value())
+		}
 	}
 	k := value.AtomKey(name)
 	if !r.global.HasProperty(c, k) {

@@ -80,9 +80,16 @@ func GetMethod(c *Agent, val value.Value, k value.Key) value.Value {
 	return f
 }
 
-// HasOwnProperty reports whether o has the own property k, which [[GetOwnProperty]] of o decides.
-func HasOwnProperty(c *Agent, o *Object, k value.Key) bool {
-	_, ok := o.GetOwnProperty(c, k)
+// HasOwnProperty reports whether obj has the own property k, which [[GetOwnProperty]] of obj decides.
+func HasOwnProperty(c *Agent, obj *Object, k value.Key) bool {
+	if !obj.plain() {
+		_, ok := obj.GetOwnProperty(c, k)
+		return ok
+	}
+	if !k.IsIndex() {
+		return obj.shape.find(k.Atom()) >= 0 // Avoids a descriptor.
+	}
+	_, ok := obj.getIndexed(k.Index())
 	return ok
 }
 

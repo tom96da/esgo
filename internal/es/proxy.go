@@ -297,7 +297,7 @@ func (o *Object) nonConfigurableProperty(c *Agent, k value.Key) (PropertyDescrip
 // mayHaveNonConfigurable is false when the shape or the dense elements of o show that it has no own property k, or a
 // configurable one.
 func (o *Object) mayHaveNonConfigurable(k value.Key) bool {
-	if o.flags&objectLazy != 0 || o.shape.kind.GetOwnProperty != nil {
+	if !o.plain() {
 		return true
 	}
 	if k.IsIndex() {
