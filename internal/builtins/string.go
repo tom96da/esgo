@@ -6,9 +6,9 @@ package builtins
 import (
 	"math"
 	"unicode"
-	"unicode/utf16"
 
 	"github.com/tom96da/esgo/internal/es"
+	"github.com/tom96da/esgo/internal/ucd"
 	"github.com/tom96da/esgo/internal/value"
 )
 
@@ -68,12 +68,18 @@ var stringBuiltin = es.BuiltinClass{
 			{Name: "indexOf", Length: 1, Method: stringPrototype.indexOf},
 			{Name: "isWellFormed", Method: stringPrototype.isWellFormed},
 			{Name: "lastIndexOf", Length: 1, Method: stringPrototype.lastIndexOf},
+			{Name: "localeCompare", Length: 1, Method: stringPrototype.localeCompare},
+			{Name: "normalize", Method: stringPrototype.normalize},
 			{Name: "padEnd", Length: 1, Method: stringPrototype.padEnd},
 			{Name: "padStart", Length: 1, Method: stringPrototype.padStart},
 			{Name: "repeat", Length: 1, Method: stringPrototype.repeat},
 			{Name: "slice", Length: 2, Method: stringPrototype.slice},
 			{Name: "startsWith", Length: 1, Method: stringPrototype.startsWith},
 			{Name: "substring", Length: 2, Method: stringPrototype.substring},
+			// Without a locale these two convert as the ones after them.
+			{Name: "toLocaleLowerCase", Method: stringPrototype.toLowerCase},
+			{Name: "toLocaleUpperCase", Method: stringPrototype.toUpperCase},
+			{Name: "toLowerCase", Method: stringPrototype.toLowerCase},
 			{Name: "toUpperCase", Method: stringPrototype.toUpperCase},
 			{Name: "toWellFormed", Method: stringPrototype.toWellFormed},
 			{Name: "trim", Method: stringPrototype.trim},
@@ -247,6 +253,40 @@ func (s stringPrototype) lastIndexOf(c *es.Agent, args []value.Value) value.Valu
 	return value.Number(float64(s.LastIndexOf(searchStr, int(start))))
 }
 
+// localeCompare orders strings by the code units of their canonical forms, as there is no locale.
+func (s stringPrototype) localeCompare(c *es.Agent, args []value.Value) value.Value {
+	that := normalized(c, es.ToString(c, es.Argument(args, 0)), ucd.NFC)
+	return value.Number(float64(value.Compare(normalized(c, s.String, ucd.NFC), that)))
+}
+
+func (s stringPrototype) normalize(c *es.Agent, args []value.Value) value.Value {
+	form := ucd.NFC
+	if f := es.Argument(args, 0); !f.IsUndefined() {
+		name := es.ToString(c, f).ToGo()
+		switch name {
+		case "NFC":
+		case "NFD":
+			form = ucd.NFD
+		case "NFKC":
+			form = ucd.NFKC
+		case "NFKD":
+			form = ucd.NFKD
+		default:
+			c.ThrowRangeError("the normalization form must be NFC, NFD, NFKC or NFKD")
+		}
+	}
+	return normalized(c, s.String, form).Value()
+}
+
+// normalized throws RangeError past the maximum length.
+func normalized(c *es.Agent, s value.String, form ucd.Form) value.String {
+	out, ok := s.Normalize(form, c.SafepointFunc())
+	if !ok {
+		es.ThrowInvalidStringLength(c)
+	}
+	return out
+}
+
 func (s stringPrototype) padEnd(c *es.Agent, args []value.Value) value.Value {
 	copies, rest := s.filler(c, args)
 	if copies.Len()+rest.Len() == 0 {
@@ -328,25 +368,20 @@ func (s stringPrototype) substring(c *es.Agent, args []value.Value) value.Value 
 	return s.Sub(int(min(start, end)), int(max(start, end))).Value()
 }
 
-// toUpperCase maps each code point by the simple mappings of the Unicode Character Database.
-func (s stringPrototype) toUpperCase(c *es.Agent, _ []value.Value) value.Value {
-	units := s.ToUTF16()
-	var builder value.Builder
-	for i := 0; i < len(units); i++ {
-		c.Safepoint()
-		r := rune(units[i])
-		if utf16.IsSurrogate(r) && i+1 < len(units) {
-			if pair := utf16.DecodeRune(r, rune(units[i+1])); pair != unicode.ReplacementChar {
-				r = pair
-				i++
-			}
-		}
-		if !utf16.IsSurrogate(r) {
-			r = unicode.ToUpper(r)
-		}
-		builder.AddRune(r)
+func (s stringPrototype) toLowerCase(c *es.Agent, _ []value.Value) value.Value {
+	lowercase, ok := s.ToLower(c.SafepointFunc())
+	if !ok {
+		es.ThrowInvalidStringLength(c)
 	}
-	return buildString(c, &builder).Value()
+	return lowercase.Value()
+}
+
+func (s stringPrototype) toUpperCase(c *es.Agent, _ []value.Value) value.Value {
+	uppercase, ok := s.ToUpper(c.SafepointFunc())
+	if !ok {
+		es.ThrowInvalidStringLength(c)
+	}
+	return uppercase.Value()
 }
 
 func (s stringPrototype) toWellFormed(*es.Agent, []value.Value) value.Value {
