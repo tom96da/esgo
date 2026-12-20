@@ -60,21 +60,6 @@ func (rec *setRecord) callKeys(c *es.Agent) *es.IteratorRecord {
 	return es.GetIteratorFromMethod(c, rec.setObject, rec.keys)
 }
 
-// eachKey gives visit the values of keys, and closes the iterator once visit returns false.
-func eachKey(c *es.Agent, keys *es.IteratorRecord, visit func(k value.Value) bool) {
-	for {
-		c.Safepoint()
-		next, ok := es.IteratorStepValue(c, keys)
-		if !ok {
-			return
-		}
-		if !visit(next) {
-			es.IteratorClose(c, keys)
-			return
-		}
-	}
-}
-
 // setObject is a Set with its [[SetData]].
 type setObject struct {
 	es.Object
@@ -157,17 +142,10 @@ func (setConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.O
 // addValuesFromIterable gives add each value of iterable, and closes the iterator when add throws.
 func addValuesFromIterable(c *es.Agent, iterable value.Value, add func(v value.Value)) {
 	rec := es.GetIterator(c, iterable, es.IteratorSync, "")
-	for {
-		c.Safepoint()
-		next, ok := es.IteratorStepValue(c, rec)
-		if !ok {
-			return
-		}
-		if thrown := c.Catch(func() { add(next) }); thrown != nil {
-			es.IteratorCloseOnThrow(c, rec)
-			c.Throw(thrown.Value)
-		}
-	}
+	es.EachIteratorValue(c, rec, func(next value.Value, _ float64) bool {
+		add(next)
+		return true
+	})
 }
 
 func (ctor setConstructor) species(*es.Agent) value.Value { return ctor.this }
@@ -198,7 +176,7 @@ func (obj *setObject) difference(c *es.Agent, args []value.Value) value.Value {
 		}
 		result.forgetPlaces()
 	} else {
-		eachKey(c, other.callKeys(c), func(k value.Value) bool {
+		es.EachIteratorValue(c, other.callKeys(c), func(k value.Value, _ float64) bool {
 			result.remove(k)
 			return true
 		})
@@ -238,7 +216,7 @@ func (obj *setObject) intersection(c *es.Agent, args []value.Value) value.Value 
 			}
 		}
 	} else {
-		eachKey(c, other.callKeys(c), func(k value.Value) bool {
+		es.EachIteratorValue(c, other.callKeys(c), func(k value.Value, _ float64) bool {
 			if obj.data.has(k) {
 				result.set(k, noValue{})
 			}
@@ -259,12 +237,8 @@ func (obj *setObject) isDisjointFrom(c *es.Agent, args []value.Value) value.Valu
 		}
 		return value.True()
 	}
-	disjoint := true
-	eachKey(c, other.callKeys(c), func(k value.Value) bool {
-		disjoint = !obj.data.has(k)
-		return disjoint
-	})
-	return value.Bool(disjoint)
+	common := es.EachIteratorValue(c, other.callKeys(c), func(k value.Value, _ float64) bool { return !obj.data.has(k) })
+	return value.Bool(!common)
 }
 
 func (obj *setObject) isSubsetOf(c *es.Agent, args []value.Value) value.Value {
@@ -286,12 +260,8 @@ func (obj *setObject) isSupersetOf(c *es.Agent, args []value.Value) value.Value 
 	if float64(obj.data.size) < other.size {
 		return value.False()
 	}
-	superset := true
-	eachKey(c, other.callKeys(c), func(k value.Value) bool {
-		superset = obj.data.has(k)
-		return superset
-	})
-	return value.Bool(superset)
+	missing := es.EachIteratorValue(c, other.callKeys(c), func(k value.Value, _ float64) bool { return obj.data.has(k) })
+	return value.Bool(!missing)
 }
 
 func (obj *setObject) size(*es.Agent) value.Value { return value.Number(float64(obj.data.size)) }
@@ -300,7 +270,7 @@ func (obj *setObject) symmetricDifference(c *es.Agent, args []value.Value) value
 	other := getSetRecord(c, es.Argument(args, 0), "Set.prototype.symmetricDifference")
 	keys := other.callKeys(c)
 	result := obj.data.clone()
-	eachKey(c, keys, func(k value.Value) bool {
+	es.EachIteratorValue(c, keys, func(k value.Value, _ float64) bool {
 		if obj.data.has(k) {
 			result.remove(k)
 		} else {
@@ -315,7 +285,7 @@ func (obj *setObject) union(c *es.Agent, args []value.Value) value.Value {
 	other := getSetRecord(c, es.Argument(args, 0), "Set.prototype.union")
 	keys := other.callKeys(c)
 	result := obj.data.clone()
-	eachKey(c, keys, func(k value.Value) bool {
+	es.EachIteratorValue(c, keys, func(k value.Value, _ float64) bool {
 		result.set(k, noValue{})
 		return true
 	})

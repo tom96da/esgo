@@ -269,22 +269,13 @@ func GroupBy(c *Agent, items, callback value.Value, name string, add func(key, i
 		c.ThrowTypeError(NotA("the callback of "+name, callback, "a function"))
 	}
 	rec := GetIterator(c, items, IteratorSync, "")
-	for k := float64(0); ; k++ {
-		c.Safepoint()
-		if k >= value.MaxSafeInteger {
-			IteratorCloseOnThrow(c, rec)
+	EachIteratorValue(c, rec, func(item value.Value, k float64) bool {
+		add(Call(c, callback, value.Undefined(), item, value.Number(k)), item)
+		if k+1 >= value.MaxSafeInteger {
 			c.ThrowTypeError("too many items to group")
 		}
-		item, ok := IteratorStepValue(c, rec)
-		if !ok {
-			return
-		}
-		thrown := c.Catch(func() { add(Call(c, callback, value.Undefined(), item, value.Number(k)), item) })
-		if thrown != nil {
-			IteratorCloseOnThrow(c, rec)
-			c.Throw(thrown.Value)
-		}
-	}
+		return true
+	})
 }
 
 // GetOptionsObject throws TypeError for options that are neither undefined nor an object.

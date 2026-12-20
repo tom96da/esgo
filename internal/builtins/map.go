@@ -87,22 +87,12 @@ func (mapConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.O
 // addEntriesFromIterable is AddEntriesFromIterable, which gives each key with its value to add.
 func addEntriesFromIterable(c *es.Agent, iterable value.Value, add func(k, v value.Value)) {
 	rec := es.GetIterator(c, iterable, es.IteratorSync, "")
-	for {
-		c.Safepoint()
-		next, ok := es.IteratorStepValue(c, rec)
-		if !ok {
-			return
-		}
-		thrown := c.Catch(func() {
-			entry := requireObject(c, next, "the entry")
-			k := entry.Get(c, value.IndexKey(0), next)
-			add(k, entry.Get(c, value.IndexKey(1), next))
-		})
-		if thrown != nil {
-			es.IteratorCloseOnThrow(c, rec)
-			c.Throw(thrown.Value)
-		}
-	}
+	es.EachIteratorValue(c, rec, func(next value.Value, _ float64) bool {
+		entry := requireObject(c, next, "the entry")
+		k := entry.Get(c, value.IndexKey(0), next)
+		add(k, entry.Get(c, value.IndexKey(1), next))
+		return true
+	})
 }
 
 func (mapConstructor) groupBy(c *es.Agent, args []value.Value) value.Value {

@@ -134,17 +134,12 @@ func IteratorValue(c *Agent, result *Object) value.Value {
 
 // IteratorStep returns the next result, and nil when the iterator is done. A throw marks the record done.
 func IteratorStep(c *Agent, rec *IteratorRecord) *Object {
-	ok := false
-	defer func() {
-		if !ok {
-			rec.Done = true
-		}
-	}()
+	rec.Done = true // Avoids a defer to set it after a throw.
 	result := IteratorNext(c, rec, nil)
 	if IteratorComplete(c, result) {
 		return nil
 	}
-	ok = true
+	rec.Done = false
 	return result
 }
 
@@ -154,14 +149,9 @@ func IteratorStepValue(c *Agent, rec *IteratorRecord) (value.Value, bool) {
 	if result == nil {
 		return value.Undefined(), false
 	}
-	ok := false
-	defer func() {
-		if !ok {
-			rec.Done = true
-		}
-	}()
+	rec.Done = true // Avoids a defer to set it after a throw.
 	v := IteratorValue(c, result)
-	ok = true
+	rec.Done = false
 	return v, true
 }
 
@@ -220,6 +210,26 @@ func IfAbruptCloseIterator(c *Agent, rec *IteratorRecord, steps func()) {
 	if thrown := c.Catch(steps); thrown != nil {
 		IteratorCloseAll(c, []*IteratorRecord{rec}, thrown)
 	}
+}
+
+// EachIteratorValue calls visit with each value that is left and its number, counted from 0. It closes the iterator
+// when visit throws or returns false, and returns true in the second case.
+func EachIteratorValue(c *Agent, rec *IteratorRecord, visit func(v value.Value, counter float64) bool) bool {
+	stopped := false
+	IfAbruptCloseIterator(c, rec, func() { // Avoids a Catch for each value.
+		for counter := float64(0); !stopped; counter++ {
+			c.Safepoint()
+			v, ok := IteratorStepValue(c, rec)
+			if !ok {
+				return
+			}
+			stopped = !visit(v, counter)
+		}
+	})
+	if stopped {
+		IteratorClose(c, rec)
+	}
+	return stopped
 }
 
 // CreateIteratorResultObject returns a new object whose value and done properties hold v and done.

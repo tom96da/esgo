@@ -183,31 +183,9 @@ func requireSize(c *es.Agent, v value.Value, role string) int {
 	return int(v.Float())
 }
 
-// eachValue calls visit with each value and its number, which counts from first on. It closes the iterator when visit
-// throws or returns false, and reports the latter.
-func (iter *anyIterator) eachValue(
-	c *es.Agent, first float64, visit func(v value.Value, counter float64) bool,
-) bool {
-	stopped := false
-	es.IfAbruptCloseIterator(c, &iter.IteratorRecord, func() {
-		for counter := first; !stopped; counter++ {
-			c.Safepoint()
-			v, ok := es.IteratorStepValue(c, &iter.IteratorRecord)
-			if !ok {
-				return
-			}
-			stopped = !visit(v, counter)
-		}
-	})
-	if stopped {
-		es.IteratorClose(c, &iter.IteratorRecord)
-	}
-	return stopped
-}
-
 func (iter *anyIterator) every(c *es.Agent, args []value.Value) value.Value {
 	predicate := iter.readCallback(c, args, "the callback of Iterator.prototype.every")
-	failed := iter.eachValue(c, 0, func(v value.Value, counter float64) bool {
+	failed := es.EachIteratorValue(c, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
 		return es.ToBoolean(es.Call(c, predicate, value.Undefined(), v, value.Number(counter)))
 	})
 	return value.Bool(!failed)
@@ -216,7 +194,7 @@ func (iter *anyIterator) every(c *es.Agent, args []value.Value) value.Value {
 func (iter *anyIterator) find(c *es.Agent, args []value.Value) value.Value {
 	predicate := iter.readCallback(c, args, "the callback of Iterator.prototype.find")
 	found := value.Undefined()
-	iter.eachValue(c, 0, func(v value.Value, counter float64) bool {
+	es.EachIteratorValue(c, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
 		if !es.ToBoolean(es.Call(c, predicate, value.Undefined(), v, value.Number(counter))) {
 			return true
 		}
@@ -228,7 +206,7 @@ func (iter *anyIterator) find(c *es.Agent, args []value.Value) value.Value {
 
 func (iter *anyIterator) forEach(c *es.Agent, args []value.Value) value.Value {
 	procedure := iter.readCallback(c, args, "the callback of Iterator.prototype.forEach")
-	iter.eachValue(c, 0, func(v value.Value, counter float64) bool {
+	es.EachIteratorValue(c, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
 		es.Call(c, procedure, value.Undefined(), v, value.Number(counter))
 		return true
 	})
@@ -251,7 +229,7 @@ func (iter *anyIterator) includes(c *es.Agent, args []value.Value) value.Value {
 		}
 	})
 	iter.readNextMethod(c)
-	return value.Bool(iter.eachValue(c, 0, func(v value.Value, counter float64) bool {
+	return value.Bool(es.EachIteratorValue(c, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
 		return counter < toSkip || !value.SameValueZero(v, searchElement)
 	}))
 }
@@ -263,7 +241,7 @@ func (iter *anyIterator) join(c *es.Agent, args []value.Value) value.Value {
 	}
 	iter.readNextMethod(c)
 	var builder value.Builder
-	iter.eachValue(c, 0, func(v value.Value, counter float64) bool {
+	es.EachIteratorValue(c, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
 		if counter > 0 {
 			addString(c, &builder, separator)
 		}
@@ -285,8 +263,8 @@ func (iter *anyIterator) reduce(c *es.Agent, args []value.Value) value.Value {
 		}
 		accumulator, first = v, 1
 	}
-	iter.eachValue(c, first, func(v value.Value, counter float64) bool {
-		accumulator = es.Call(c, reducer, value.Undefined(), accumulator, v, value.Number(counter))
+	es.EachIteratorValue(c, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
+		accumulator = es.Call(c, reducer, value.Undefined(), accumulator, v, value.Number(first+counter))
 		return true
 	})
 	return accumulator
@@ -294,7 +272,7 @@ func (iter *anyIterator) reduce(c *es.Agent, args []value.Value) value.Value {
 
 func (iter *anyIterator) some(c *es.Agent, args []value.Value) value.Value {
 	predicate := iter.readCallback(c, args, "the callback of Iterator.prototype.some")
-	return value.Bool(iter.eachValue(c, 0, func(v value.Value, counter float64) bool {
+	return value.Bool(es.EachIteratorValue(c, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
 		return !es.ToBoolean(es.Call(c, predicate, value.Undefined(), v, value.Number(counter)))
 	}))
 }

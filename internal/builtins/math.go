@@ -282,21 +282,17 @@ func (mathFunctions) sumPrecise(c *es.Agent, args []value.Value) value.Value {
 	items := es.RequireObjectCoercible(c, es.Argument(args, 0), "")
 	rec := es.GetIterator(c, items, es.IteratorSync, "")
 	var sum value.ExactSum
-	for count := float64(0); ; count++ {
-		c.Safepoint()
-		next, ok := es.IteratorStepValue(c, rec)
-		switch {
-		case !ok:
-			return value.Number(sum.Float64())
-		case count >= value.MaxSafeInteger:
-			es.IteratorCloseOnThrow(c, rec)
+	es.EachIteratorValue(c, rec, func(next value.Value, count float64) bool {
+		if count >= value.MaxSafeInteger {
 			c.ThrowRangeError("too many numbers to add")
-		case !next.IsNumber():
-			es.IteratorCloseOnThrow(c, rec)
+		}
+		if !next.IsNumber() {
 			c.ThrowTypeError(es.NotA("the item to add", next, "a Number"))
 		}
 		sum.Add(next.Float())
-	}
+		return true
+	})
+	return value.Number(sum.Float64())
 }
 
 func (mathFunctions) tan(c *es.Agent, args []value.Value) value.Value {

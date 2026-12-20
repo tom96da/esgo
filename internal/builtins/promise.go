@@ -193,24 +193,11 @@ func (ctor promiseConstructor) combine(c *es.Agent, iterable value.Value,
 		promiseResolve := getPromiseResolve(c, es.ObjectOf(ctor.this))
 		rec := es.GetIterator(c, iterable, es.IteratorSync, "")
 		combination := start(capability)
-		thrown := c.Catch(func() {
-			for {
-				c.Safepoint()
-				next, ok := es.IteratorStepValue(c, rec)
-				if !ok {
-					break
-				}
-				combination.each(es.Call(c, promiseResolve, ctor.this, next))
-			}
-			combination.done()
+		es.EachIteratorValue(c, rec, func(next value.Value, _ float64) bool {
+			combination.each(es.Call(c, promiseResolve, ctor.this, next))
+			return true
 		})
-		if thrown == nil {
-			return
-		}
-		if !rec.Done {
-			es.IteratorCloseOnThrow(c, rec)
-		}
-		c.Throw(thrown.Value)
+		combination.done()
 	})
 	return capability.Promise.Value()
 }

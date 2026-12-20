@@ -198,25 +198,17 @@ func (ctor arrayConstructor) from(c *es.Agent, args []value.Value) value.Value {
 func arrayFromIterator(c *es.Agent, array *es.Object, rec *es.IteratorRecord,
 	mapped func(v value.Value, k float64) value.Value,
 ) value.Value {
-	for k := float64(0); ; k++ {
-		c.Safepoint()
-		if k >= value.MaxSafeInteger {
-			es.IteratorCloseOnThrow(c, rec)
+	length := float64(0)
+	es.EachIteratorValue(c, rec, func(next value.Value, k float64) bool {
+		es.CreateDataPropertyOrThrow(c, array, value.KeyFromNumber(k), mapped(next, k))
+		length = k + 1
+		if length >= value.MaxSafeInteger {
 			throwTooManyElements(c)
 		}
-		next, ok := es.IteratorStepValue(c, rec)
-		if !ok {
-			es.Set(c, array, keyLength, value.Number(k), true)
-			return array.Value()
-		}
-		thrown := c.Catch(func() {
-			es.CreateDataPropertyOrThrow(c, array, value.KeyFromNumber(k), mapped(next, k))
-		})
-		if thrown != nil {
-			es.IteratorCloseOnThrow(c, rec)
-			c.Throw(thrown.Value)
-		}
-	}
+		return true
+	})
+	es.Set(c, array, keyLength, value.Number(length), true)
+	return array.Value()
 }
 
 // constructOrArray constructs ctor with args when it is a constructor, and makes an Array otherwise.
