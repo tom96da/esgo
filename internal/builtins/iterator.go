@@ -33,6 +33,8 @@ var iteratorBuiltin = es.BuiltinClass{
 			{Name: "concat", Method: iteratorConstructor.concat},
 			{Name: "from", Length: 1, Method: iteratorConstructor.from},
 			{Name: "prototype", Value: es.IteratorPrototype, Attrs: es.ConstantAttrs},
+			{Name: "zip", Length: 1, Method: iteratorConstructor.zip},
+			{Name: "zipKeyed", Length: 1, Method: iteratorConstructor.zipKeyed},
 		},
 	},
 	Prototype: &es.BuiltinObject[*anyIterator]{
