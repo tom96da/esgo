@@ -72,6 +72,7 @@ var datePrototypeBuiltin = es.BuiltinObject[*dateObject]{
 				Attrs: es.ConfigurableOnly,
 			},
 		},
+		Also: &dateAdditionalMethods,
 	},
 }
 
