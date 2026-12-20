@@ -45,6 +45,7 @@ var globalBuiltin = es.BuiltinObject[struct{}]{
 		{Name: "Int8Array", Value: es.Int8ArrayConstructor},
 		{Name: "Int16Array", Value: es.Int16ArrayConstructor},
 		{Name: "Int32Array", Value: es.Int32ArrayConstructor},
+		{Name: "Iterator", Value: es.IteratorConstructor},
 		{Name: "Map", Value: es.MapConstructor},
 		{Name: "Number", Value: es.NumberConstructor},
 		{Name: "Object", Value: es.ObjectConstructor},

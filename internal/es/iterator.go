@@ -3,7 +3,11 @@
 
 package es
 
-import "github.com/tom96da/esgo/internal/value"
+import (
+	"slices"
+
+	"github.com/tom96da/esgo/internal/value"
+)
 
 //nolint:gochecknoglobals // keys that the iterator protocol uses, interned once for the process
 var (
@@ -31,6 +35,11 @@ const (
 
 // The operations on iterator objects, in the order of their section (7.4).
 
+// GetIteratorDirect returns the record of an object that is an iterator.
+func GetIteratorDirect(c *Agent, obj *Object) *IteratorRecord {
+	return &IteratorRecord{Iterator: obj, NextMethod: obj.Get(c, keyNext, obj.Value())}
+}
+
 // GetIteratorFromMethod calls method on obj and checks that it returns an object.
 func GetIteratorFromMethod(c *Agent, obj, method value.Value) *IteratorRecord {
 	result := Call(c, method, obj)
@@ -38,7 +47,7 @@ func GetIteratorFromMethod(c *Agent, obj, method value.Value) *IteratorRecord {
 	if iterator == nil {
 		c.ThrowTypeError(NotA("the iterator", result, "an object"))
 	}
-	return &IteratorRecord{Iterator: iterator, NextMethod: iterator.Get(c, keyNext, iterator.Value())}
+	return GetIteratorDirect(c, iterator)
 }
 
 // GetIterator returns the iterator of obj, an async one made from a sync one if obj has no async iterator. The source
@@ -68,6 +77,28 @@ func throwNotIterable(c *Agent, obj value.Value, kind IteratorKind, name string)
 		c.ThrowTypeError(NotA(NameOr(name, ""), obj, "async iterable"))
 	}
 	c.ThrowTypeError(NotA(NameOr(name, ""), obj, "iterable"))
+}
+
+type PrimitiveHandling uint8
+
+const (
+	IterateStringPrimitives PrimitiveHandling = iota
+	RejectPrimitives
+)
+
+// GetIteratorFlattenable returns the iterator of obj, or obj itself as an iterator when it has no iterator method.
+func GetIteratorFlattenable(c *Agent, obj value.Value, primitiveHandling PrimitiveHandling) *IteratorRecord {
+	if !obj.IsObject() && (primitiveHandling == RejectPrimitives || !obj.IsString()) {
+		c.ThrowTypeError(NotA("", obj, "an iterator or iterable"))
+	}
+	method := GetMethod(c, obj, keyIterator)
+	if method.IsUndefined() && obj.IsObject() {
+		return GetIteratorDirect(c, ObjectOf(obj))
+	}
+	if method.IsUndefined() {
+		c.ThrowTypeError(NotA("", obj, "an iterator or iterable"))
+	}
+	return GetIteratorFromMethod(c, obj, method)
 }
 
 // IteratorNext calls the next method, with v as its argument unless v is nil, and checks that it returns an object.
@@ -165,6 +196,30 @@ func IteratorCloseOnThrow(c *Agent, rec *IteratorRecord) {
 			Call(c, ret, iterator)
 		}
 	})
+}
+
+// IteratorCloseAll closes the iterators that are not done yet, from the last to the first, and then throws thrown again
+// unless it is nil.
+func IteratorCloseAll(c *Agent, iterators []*IteratorRecord, thrown *Throw) {
+	for _, rec := range slices.Backward(iterators) {
+		switch {
+		case rec.Done:
+		case thrown != nil:
+			IteratorCloseOnThrow(c, rec)
+		default:
+			thrown = c.Catch(func() { IteratorClose(c, rec) })
+		}
+	}
+	if thrown != nil {
+		c.Throw(thrown.Value)
+	}
+}
+
+// IfAbruptCloseIterator is IfAbruptCloseIterator for what steps throw, unless it is the iterator that throws.
+func IfAbruptCloseIterator(c *Agent, rec *IteratorRecord, steps func()) {
+	if thrown := c.Catch(steps); thrown != nil {
+		IteratorCloseAll(c, []*IteratorRecord{rec}, thrown)
+	}
 }
 
 // CreateIteratorResultObject returns a new object whose value and done properties hold v and done.

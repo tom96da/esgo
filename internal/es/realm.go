@@ -65,6 +65,7 @@ const (
 	Int32ArrayPrototype
 	IsFinite
 	IsNaN
+	IteratorConstructor
 	IteratorPrototype
 	JSON
 	MapConstructor
@@ -119,6 +120,7 @@ const (
 	WeakMapPrototype
 	WeakSetConstructor
 	WeakSetPrototype
+	WrapForValidIteratorPrototype
 	intrinsicCount
 )
 

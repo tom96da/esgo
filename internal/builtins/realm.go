@@ -9,7 +9,8 @@ import "github.com/tom96da/esgo/internal/es"
 var libraryBuiltins = []interface {
 	Create(c *es.Agent, r *es.Realm)
 }{
-	&iteratorPrototypeBuiltin,
+	&iteratorBuiltin,
+	&wrapForValidIteratorPrototypeBuiltin,
 	&asyncIteratorPrototypeBuiltin,
 	&es.AsyncFromSyncIteratorPrototypeBuiltin,
 	&evalBuiltin,
