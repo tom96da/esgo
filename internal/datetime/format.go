@@ -94,10 +94,7 @@ func appendTimeZoneString(text []byte, tv float64) []byte {
 	minutes := offset / secondsPerMinute
 	text = appendPadded(append(text, sign), minutes/minutesPerHour, twoDigits)
 	text = appendPadded(text, minutes%minutesPerHour, twoDigits)
-	if name, _ := t.Zone(); name != "" {
-		text = append(append(append(text, " ("...), name...), ')')
-	}
-	return text
+	return append(append(append(text, " ("...), zoneName(t)...), ')')
 }
 
 // ToDateString is ToDateString for a Date that is valid.

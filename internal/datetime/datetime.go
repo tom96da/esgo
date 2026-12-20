@@ -15,6 +15,7 @@ const (
 	minutesPerHour        = 60
 	secondsPerMinute      = 60
 	millisecondsPerSecond = 1000
+	secondsPerHour        = secondsPerMinute * minutesPerHour
 	MillisecondsPerMinute = millisecondsPerSecond * secondsPerMinute
 	millisecondsPerHour   = MillisecondsPerMinute * minutesPerHour
 	millisecondsPerDay    = millisecondsPerHour * hoursPerDay
