@@ -3,10 +3,7 @@
 
 package ucd
 
-import (
-	"sync"
-	"unicode"
-)
+import "sync"
 
 const (
 	unitCount   = 1 << 16
@@ -47,6 +44,12 @@ func (s *stableSet) set(r rune, stable bool) {
 	}
 }
 
+func (s *stableSet) fill() {
+	for i := range s {
+		s[i] = ^uint64(0)
+	}
+}
+
 func (s *stableSet) remove(first, last rune) {
 	for r := first; r <= last; r++ {
 		s.set(r, false)
@@ -74,19 +77,9 @@ func (s *stableSet) removeMapped(singles, severals []row) {
 	}
 }
 
-// removeCased removes the characters that mapping changes.
-func (s *stableSet) removeCased(mapping func(r rune) rune) {
-	for _, x := range unicode.CaseRanges {
-		for r := rune(x.Lo); r <= rune(x.Hi); r++ { //nolint:gosec // a character
-			if mapping(r) != r {
-				s.set(r, false)
-			}
-		}
-	}
-}
-
 // removeUnstable removes the characters that the form changes or joins to what is before them.
 func (s *stableSet) removeUnstable(form Form) {
+	s.remove(surrogateFirst, surrogateLast) // A pair is looked up as a whole.
 	s.removeMapped(canonicalSingle, canonicalSeveral)
 	if form.composes() {
 		s.allowComposites()
@@ -126,24 +119,15 @@ type lazyStableSet struct {
 	set  stableSet
 }
 
-// get returns the set, for which fill removes the characters that do not belong in it.
-func (l *lazyStableSet) get(fill func(s *stableSet)) *stableSet {
+//nolint:gochecknoglobals // made from the tables on first use, as they depend on nothing else
+var stableInForms [NFKD + 1]lazyStableSet
+
+// stableIn returns the characters that are stable in the form.
+func stableIn(form Form) *stableSet {
+	l := &stableInForms[form]
 	l.once.Do(func() {
-		for i := range l.set {
-			l.set[i] = ^uint64(0)
-		}
-		l.set.remove(surrogateFirst, surrogateLast) // A pair is looked up as a whole.
-		fill(&l.set)
+		l.set.fill()
+		l.set.removeUnstable(form)
 	})
 	return &l.set
 }
-
-// These are the stable characters of each conversion, and those whose uppercase is one character.
-//
-//nolint:gochecknoglobals // made from the tables on first use, as they depend on nothing else
-var (
-	stableInForms [NFKD + 1]lazyStableSet
-	stableInLower lazyStableSet
-	stableInUpper lazyStableSet
-	simpleInUpper lazyStableSet
-)

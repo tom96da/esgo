@@ -33,7 +33,7 @@ type classRange struct {
 // Normalize returns the text in the form, which is the text itself when none of it can change. It calls checkpoint all
 // along, and reports false once the result is longer than limit.
 func Normalize(form Form, text []uint16, limit int, checkpoint func()) ([]uint16, bool) {
-	stable := stableInForms[form].get(func(s *stableSet) { s.removeUnstable(form) })
+	stable := stableIn(form)
 	end := stable.prefix(text, checkpoint)
 	if end == len(text) {
 		return text, len(text) <= limit

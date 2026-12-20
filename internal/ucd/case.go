@@ -3,7 +3,14 @@
 
 package ucd
 
-import "unicode"
+import (
+	"strings"
+	"sync"
+	"unicode"
+	"unicode/utf16"
+
+	"github.com/tom96da/esgo/internal/chars"
+)
 
 const (
 	capitalSigma    = '\u03A3'
@@ -15,52 +22,80 @@ const (
 // ToLower returns the text in lowercase, by the mappings that do not depend on a language. This is the text itself when
 // nothing changes. It calls checkpoint all along, and reports false once the result is longer than limit.
 func ToLower(text []uint16, limit int, checkpoint func()) ([]uint16, bool) {
-	stable := stableInLower.get(func(s *stableSet) { s.removeCased(unicode.ToLower) })
-	i := stable.prefix(text, checkpoint)
-	if i == len(text) {
-		return text, len(text) <= limit
-	}
-	out := append(make([]uint16, 0, len(text)), text[:i]...)
-	for i < len(text) && len(out) <= limit {
-		if stable.has(text[i]) { // Avoids the lookups for a character that stays as it is.
-			out = append(out, text[i])
-			i++
-			if i%checkpointEvery == 0 {
-				checkpoint()
-			}
-			continue
-		}
-		checkpoint()
-		r, size := codePointAt(text, i)
-		switch {
-		case r == capitalSigma && finalSigma(text, i, checkpoint):
-			out = append(out, smallFinalSigma)
-		case r == capitalDottedI:
-			out = appendString(out, dottedI)
-		default:
-			out = appendCodePoint(out, unicode.ToLower(r))
-		}
-		i += size
-	}
-	return out, len(out) <= limit
+	lowerMapping.once.Do(func() { lowerMapping.fill(unicode.LowerCase, []row{{capitalDottedI, dottedI}}) })
+	return lowerMapping.convert(text, limit, checkpoint)
 }
 
 // ToUpper returns the text in uppercase, by the mappings that do not depend on a language. This is the text itself when
 // nothing changes. It calls checkpoint all along, and reports false once the result is longer than limit.
 func ToUpper(text []uint16, limit int, checkpoint func()) ([]uint16, bool) {
-	simple := simpleInUpper.get(func(s *stableSet) { s.removeMapped(nil, uppercase) })
-	stable := stableInUpper.get(func(s *stableSet) {
-		s.removeCased(unicode.ToUpper)
-		s.removeMapped(nil, uppercase)
-	})
-	i := stable.prefix(text, checkpoint)
+	upperMapping.once.Do(func() { upperMapping.fill(unicode.UpperCase, uppercase) })
+	return upperMapping.convert(text, limit, checkpoint)
+}
+
+// pageUnits is the number of units in a page. Letters that change are in few pages of this size.
+const pageUnits = 1 << 8
+
+// caseMapping is the conversion to one case, made on first use. It avoids a search of the tables for each letter.
+type caseMapping struct {
+	once   sync.Once
+	to     int       // The case, as in the unicode package.
+	stable stableSet // With the surrogates that begin no letter that changes.
+
+	// What the units that are not stable map to. A unit that maps to several characters has the first surrogate plus its
+	// index in severals.
+	pages    [unitCount / pageUnits]*[pageUnits]uint16
+	severals [][]uint16
+}
+
+//nolint:gochecknoglobals // made from the tables on first use, as they depend on nothing else
+var lowerMapping, upperMapping caseMapping
+
+// fill takes the mappings to one character from the unicode package, and those to several characters from rows.
+func (m *caseMapping) fill(to int, rows []row) {
+	m.to = to
+	m.stable.fill()
+	for _, x := range unicode.CaseRanges {
+		for r := rune(x.Lo); r <= rune(x.Hi); r++ { //nolint:gosec // a character
+			mapped := unicode.To(to, r)
+			if mapped == r {
+				continue
+			}
+			if r >= unitCount {
+				lead, _ := utf16.EncodeRune(r)
+				m.stable.set(lead, false)
+				continue
+			}
+			m.set(r, uint16(mapped)) //nolint:gosec // no character of one unit maps to one of two
+		}
+	}
+	for _, x := range rows {
+		for i, mapping := range strings.Split(x.text, separator) {
+			m.set(x.first+rune(i), uint16(surrogateFirst+len(m.severals))) //nolint:gosec // there are few of them
+			m.severals = append(m.severals, appendString(nil, mapping))
+		}
+	}
+}
+
+func (m *caseMapping) set(r rune, to uint16) {
+	page := &m.pages[r/pageUnits]
+	if *page == nil {
+		*page = new([pageUnits]uint16)
+	}
+	(*page)[r%pageUnits] = to
+	m.stable.set(r, false)
+}
+
+func (m *caseMapping) convert(text []uint16, limit int, checkpoint func()) ([]uint16, bool) {
+	i := m.stable.prefix(text, checkpoint)
 	if i == len(text) {
 		return text, len(text) <= limit
 	}
 	out := append(make([]uint16, 0, len(text)), text[:i]...)
 	for i < len(text) && len(out) <= limit {
-		if stable.has(text[i]) { // Avoids the lookups for a character that stays as it is.
-			out = append(out, text[i])
+		unit := text[i]
+		if m.stable.has(unit) { // Avoids the lookups for a character that stays as it is.
+			out = append(out, unit)
 			i++
 			if i%checkpointEvery == 0 {
 				checkpoint()
@@ -68,17 +103,22 @@ func ToUpper(text []uint16, limit int, checkpoint func()) ([]uint16, bool) {
 			continue
 		}
 		checkpoint()
-		r, size := codePointAt(text, i)
-		mapping := ""
-		if size == 1 && !simple.has(text[i]) { // Avoids a search of the table, which has no pair, for each letter.
-			mapping = several(uppercase, r)
+		if chars.IsSurrogate(unit) {
+			r, size := codePointAt(text, i)
+			out = appendCodePoint(out, unicode.To(m.to, r))
+			i += size
+			continue
 		}
-		if mapping != "" {
-			out = appendString(out, mapping)
-		} else {
-			out = appendCodePoint(out, unicode.ToUpper(r))
+		to := m.pages[unit/pageUnits][unit%pageUnits]
+		switch {
+		case unit == capitalSigma && finalSigma(text, i, checkpoint): // It is stable in uppercase.
+			out = append(out, smallFinalSigma)
+		case chars.IsSurrogate(to):
+			out = append(out, m.severals[to-surrogateFirst]...)
+		default:
+			out = append(out, to)
 		}
-		i += size
+		i++
 	}
 	return out, len(out) <= limit
 }
