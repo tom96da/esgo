@@ -48,19 +48,19 @@ var arrayIteratorPrototypeBuiltin = es.BuiltinObject[*arrayIteratorObject]{
 }
 
 func (iter *arrayIteratorObject) next(c *es.Agent, _ []value.Value) value.Value {
-	if iter.source == nil {
+	source, index := iter.source, iter.index // Getting the length may call next again, which changes both.
+	if source == nil {
 		return es.CreateIteratorResultObject(c, value.Undefined(), true).Value()
 	}
-	if iter.index >= iter.sourceLength(c) {
+	if index >= iter.sourceLength(c) {
 		iter.source = nil
 		return es.CreateIteratorResultObject(c, value.Undefined(), true).Value()
 	}
-	index := iter.index
-	iter.index++
+	iter.index = index + 1
 	if iter.kind == iterateKeys {
 		return es.CreateIteratorResultObject(c, value.Number(index), false).Value()
 	}
-	v := iter.source.Get(c, value.KeyFromNumber(index), iter.source.Value())
+	v := source.Get(c, value.KeyFromNumber(index), source.Value())
 	if iter.kind == iterateEntries {
 		v = es.CreateArrayFromList(c, []value.Value{value.Number(index), v}).Value()
 	}
