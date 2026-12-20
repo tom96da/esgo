@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
+	_ "time/tzdata" // Windows has no database of time zones.
 	"unsafe"
 )
 
@@ -30,13 +32,23 @@ type dynamicTimeZoneInformation struct {
 
 const timeZoneIDInvalid = 0xFFFFFFFF
 
-// systemTimeZoneIdentifier returns the identifier of the zone of the time zone of Windows.
-func systemTimeZoneIdentifier() string {
+// loadSystemTimeZone returns the time zone of Windows from the database of time zones, with its identifier, and no
+// time zone when it finds none to load.
+func loadSystemTimeZone() (*time.Location, string) {
 	info, ok := timeZoneInformation()
 	if !ok {
-		return ""
+		return nil, ""
 	}
-	return zoneIDOf(info)
+	id := zoneIDOf(info)
+	// Go's own local time zone keeps to the setting that turns daylight time off.
+	if id == "" || info.DynamicDaylightTimeDisabled != 0 {
+		return nil, id
+	}
+	location, err := time.LoadLocation(id)
+	if err != nil {
+		return nil, id
+	}
+	return location, id
 }
 
 // timeZoneInformation returns the time zone of Windows, and false when the system gives none.

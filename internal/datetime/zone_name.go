@@ -40,7 +40,7 @@ const (
 //
 //nolint:gochecknoglobals // found once
 var localPeriods = sync.OnceValue(func() []zonePeriod {
-	id := systemTimeZoneIdentifier()
+	_, id := systemTimeZone()
 	i, found := slices.BinarySearchFunc(zones[:], id, func(z zone, id string) int { return strings.Compare(z.id, id) })
 	if !found {
 		return nil

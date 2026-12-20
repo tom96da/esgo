@@ -5,5 +5,7 @@
 
 package datetime
 
-// systemTimeZoneIdentifier returns no identifier where Go has no name for the local time zone.
-func systemTimeZoneIdentifier() string { return "" }
+import "time"
+
+// loadSystemTimeZone returns no time zone and no identifier where Go has no name for the local time zone.
+func loadSystemTimeZone() (*time.Location, string) { return nil, "" }

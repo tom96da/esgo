@@ -5,7 +5,6 @@ package datetime
 
 import (
 	"strconv"
-	"time"
 )
 
 //nolint:gochecknoglobals // fixed tables
@@ -85,7 +84,7 @@ func appendDateString(text []byte, fields Fields) []byte {
 }
 
 func appendTimeZoneString(text []byte, tv float64) []byte {
-	t := time.UnixMilli(int64(tv))
+	t := timeAt(tv)
 	_, offset := t.Zone()
 	sign := byte('+')
 	if offset < 0 {

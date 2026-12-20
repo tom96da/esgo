@@ -5,14 +5,32 @@ package datetime
 
 import (
 	"math"
+	"sync"
 	"time"
 )
 
 // The time zone of the system.
 
+// systemTimeZone returns the time zone of the system with its identifier. Finding it once keeps the search out of every
+// date.
+//
+//nolint:gochecknoglobals // found once
+var systemTimeZone = sync.OnceValues(func() (*time.Location, string) {
+	location, id := loadSystemTimeZone()
+	if location == nil {
+		location = time.Local //nolint:gosmopolitan // the local time zone of Go is the only one left
+	}
+	return location, id
+})
+
+func timeAt(tv float64) time.Time {
+	location, _ := systemTimeZone()
+	return time.UnixMilli(int64(tv)).In(location)
+}
+
 // offsetAt returns the offset from UTC at an instant, in milliseconds.
 func offsetAt(tv float64) float64 {
-	_, offset := time.UnixMilli(int64(tv)).Zone()
+	_, offset := timeAt(tv).Zone()
 	return float64(offset * millisecondsPerSecond)
 }
 
