@@ -473,7 +473,7 @@ func (o *Object) OrdinaryDelete(c *Agent, k value.Key) bool {
 	if s := o.shape; s.dictionary() {
 		o.slots[i] = value.Undefined() // Keeps the deleted value from staying reachable.
 		// Keeps props within twice the live properties, and each compaction is paid for by as many deletions.
-		if s.holes > len(s.props)/2 {
+		if s.holes() > len(s.props)/2 {
 			o.compact()
 		}
 		return true
@@ -494,13 +494,13 @@ func (o *Object) compact() {
 	}
 	clear(s.props[n:])
 	clear(o.slots[n:])
-	s.props, o.slots, s.holes = s.props[:n], o.slots[:n], 0
+	s.props, o.slots = s.props[:n], o.slots[:n]
 }
 
 func (o *Object) OrdinaryOwnPropertyKeys(c *Agent) []value.Key {
 	o.materialize(c)
 	indexes := o.indexKeys()
-	keys := make([]value.Key, 0, len(indexes)+len(o.shape.props)-o.shape.holes)
+	keys := make([]value.Key, 0, len(indexes)+len(o.shape.props)-o.shape.holes())
 	for _, i := range indexes {
 		keys = append(keys, value.IndexKey(i))
 	}
@@ -521,7 +521,7 @@ func (o *Object) OrdinaryOwnPropertyKeys(c *Agent) []value.Key {
 func (o *Object) enumerableKeys(c *Agent) []value.Key {
 	o.materialize(c)
 	indexes := o.indexKeys()
-	keys := make([]value.Key, 0, len(indexes)+len(o.shape.props)-o.shape.holes)
+	keys := make([]value.Key, 0, len(indexes)+len(o.shape.props)-o.shape.holes())
 	for _, i := range indexes {
 		if p, _ := o.getIndexed(i); p.attrs&AttrEnumerable != 0 {
 			keys = append(keys, value.IndexKey(i))

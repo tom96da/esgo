@@ -170,8 +170,8 @@ func (b *BuiltinFunction[T]) Create(c *Agent, r *Realm) {
 	r.SetIntrinsic(b.Intrinsic, function)
 }
 
-// createPrototype makes the object of the realm r, and leaves its properties to the first operation that observes
-// them. The realm has the first objects already, as no object can be made without them.
+// createPrototype makes the object of the realm r, unless the realm has it already, and leaves its properties to the
+// first operation that observes them.
 func (b *BuiltinObject[T]) createPrototype(c *Agent, r *Realm, name string) {
 	obj, proto := r.Intrinsic(b.Intrinsic), b.proto(r)
 	switch {
@@ -335,7 +335,7 @@ type contents struct {
 	once   sync.Once
 	props  []property
 	values []content
-	index  map[*value.Atom]int
+	places placeTable
 }
 
 // content is the value of a property. It is what the first of the fields after v that is set says, and v when none is.
@@ -388,12 +388,7 @@ func prepare[T any](t *contents, object string, props []Property[T], this func(*
 		}
 		t.add(shared.key, attrs, has)
 	}
-	if n > linearFindMax {
-		t.index = make(map[*value.Atom]int, n)
-		for i, p := range t.props {
-			t.index[p.key] = i
-		}
-	}
+	t.places = newPlaceTable(t.props)
 }
 
 // functions returns the function or the accessor that p is, with code of its own made from shared.
@@ -486,9 +481,8 @@ func (t *contents) sameAs(name *value.Atom) content {
 	return content{}
 }
 
-// fill gives obj the properties of t. An object without any of its own takes them at once, with a shape that shares
-// the keys and the index of t. Any other, such as a global object that a host extends, gets them one by one, as what
-// it has differs between realms.
+// fill gives obj the properties of t. An object without any shares the keys and the table of t. Another one, such as a
+// global object that a host extends, gets them one by one.
 func (t *contents) fill(c *Agent, r *Realm, obj *Object) {
 	slots := make([]value.Value, len(t.values))
 	for i := range t.values {
@@ -496,7 +490,7 @@ func (t *contents) fill(c *Agent, r *Realm, obj *Object) {
 	}
 	if len(obj.shape.props) == 0 && !obj.shape.dictionary() {
 		obj.shape = newShape(obj.shape.proto, obj.shape.kind, t.props, obj.shape.flags|shapeUnique)
-		obj.shape.index = t.index
+		obj.shape.places = t.places
 		obj.slots = slots
 		return
 	}
