@@ -37,9 +37,35 @@ var datePrototypeBuiltin = es.BuiltinObject[*dateObject]{
 		{Name: "getUTCMinutes", Method: (*dateObject).getUTCMinutes},
 		{Name: "getUTCMonth", Method: (*dateObject).getUTCMonth},
 		{Name: "getUTCSeconds", Method: (*dateObject).getUTCSeconds},
+		{Name: "setDate", Length: 1, Method: (*dateObject).setDate},
+		{Name: "setFullYear", Length: 3, Method: (*dateObject).setFullYear},
+		{Name: "setHours", Length: 4, Method: (*dateObject).setHours},
+		{Name: "setMilliseconds", Length: 1, Method: (*dateObject).setMilliseconds},
+		{Name: "setMinutes", Length: 3, Method: (*dateObject).setMinutes},
+		{Name: "setMonth", Length: 2, Method: (*dateObject).setMonth},
+		{Name: "setSeconds", Length: 2, Method: (*dateObject).setSeconds},
+		{Name: "setTime", Length: 1, Method: (*dateObject).setTime},
+		{Name: "setUTCDate", Length: 1, Method: (*dateObject).setUTCDate},
+		{Name: "setUTCFullYear", Length: 3, Method: (*dateObject).setUTCFullYear},
+		{Name: "setUTCHours", Length: 4, Method: (*dateObject).setUTCHours},
+		{Name: "setUTCMilliseconds", Length: 1, Method: (*dateObject).setUTCMilliseconds},
+		{Name: "setUTCMinutes", Length: 3, Method: (*dateObject).setUTCMinutes},
+		{Name: "setUTCMonth", Length: 2, Method: (*dateObject).setUTCMonth},
+		{Name: "setUTCSeconds", Length: 2, Method: (*dateObject).setUTCSeconds},
 		{Name: "valueOf", Method: (*dateObject).valueOf},
 	},
 }
+
+// timeScale is local time or UTC.
+type timeScale struct {
+	fromUTC func(tv float64) float64
+	toUTC   func(t float64) float64
+}
+
+var (
+	localScale = timeScale{datetime.LocalTime, datetime.UTC}
+	utcScale   = timeScale{sameTime, sameTime}
+)
 
 func sameTime(t float64) float64 { return t }
 
@@ -49,6 +75,65 @@ func (date *dateObject) part(fromUTC func(tv float64) float64, choose func(f dat
 		return value.Number(date.value)
 	}
 	return value.Number(float64(choose(datetime.FieldsOf(fromUTC(date.value)))))
+}
+
+// The places of the parts of a day, counted from the largest.
+const (
+	yearPart = iota
+	monthPart
+	datePart
+	dayParts
+)
+
+// The places of the parts of a time of day, counted from the largest.
+const (
+	hourPart = iota
+	minutePart
+	secondPart
+	millisecondPart
+	clockParts
+)
+
+// setDay sets the parts of the day from first on that args has. Setting the year makes an invalid Date valid.
+func (date *dateObject) setDay(c *es.Agent, args []value.Value, scale timeScale, first int) value.Value {
+	t := scale.fromUTC(date.value)
+	if math.IsNaN(t) && first == yearPart {
+		t = 0
+	}
+	f := fieldsOrZero(t)
+	parts := [dayParts]float64{float64(f.Year), float64(f.Month), float64(f.Date)}
+	toNumbers(c, args, parts[first:])
+	if math.IsNaN(t) {
+		return value.Number(t)
+	}
+	day := datetime.MakeDay(parts[yearPart], parts[monthPart], parts[datePart])
+	return date.store(scale.toUTC(datetime.MakeDate(day, datetime.TimeWithinDay(t))))
+}
+
+// setClock sets the parts of the time of day from first on that args has.
+func (date *dateObject) setClock(c *es.Agent, args []value.Value, scale timeScale, first int) value.Value {
+	t := scale.fromUTC(date.value)
+	f := fieldsOrZero(t)
+	parts := [clockParts]float64{float64(f.Hour), float64(f.Minute), float64(f.Second), float64(f.Millisecond)}
+	toNumbers(c, args, parts[first:])
+	if math.IsNaN(t) {
+		return value.Number(t)
+	}
+	time := datetime.MakeTime(parts[hourPart], parts[minutePart], parts[secondPart], parts[millisecondPart])
+	return date.store(scale.toUTC(datetime.MakeDate(datetime.Day(t), time)))
+}
+
+func fieldsOrZero(t float64) datetime.Fields {
+	if math.IsNaN(t) {
+		return datetime.Fields{}
+	}
+	return datetime.FieldsOf(t)
+}
+
+// store keeps a time, cut to the range of time values, and returns it.
+func (date *dateObject) store(tv float64) value.Value {
+	date.value = datetime.TimeClip(tv)
+	return value.Number(date.value)
 }
 
 func (date *dateObject) getDate(*es.Agent, []value.Value) value.Value {
@@ -120,6 +205,67 @@ func (date *dateObject) getUTCMonth(*es.Agent, []value.Value) value.Value {
 
 func (date *dateObject) getUTCSeconds(*es.Agent, []value.Value) value.Value {
 	return date.part(sameTime, func(f datetime.Fields) int { return f.Second })
+}
+
+func (date *dateObject) setDate(c *es.Agent, args []value.Value) value.Value {
+	return date.setDay(c, args, localScale, datePart)
+}
+
+func (date *dateObject) setFullYear(c *es.Agent, args []value.Value) value.Value {
+	return date.setDay(c, args, localScale, yearPart)
+}
+
+func (date *dateObject) setHours(c *es.Agent, args []value.Value) value.Value {
+	return date.setClock(c, args, localScale, hourPart)
+}
+
+func (date *dateObject) setMilliseconds(c *es.Agent, args []value.Value) value.Value {
+	return date.setClock(c, args, localScale, millisecondPart)
+}
+
+func (date *dateObject) setMinutes(c *es.Agent, args []value.Value) value.Value {
+	return date.setClock(c, args, localScale, minutePart)
+}
+
+func (date *dateObject) setMonth(c *es.Agent, args []value.Value) value.Value {
+	return date.setDay(c, args, localScale, monthPart)
+}
+
+func (date *dateObject) setSeconds(c *es.Agent, args []value.Value) value.Value {
+	return date.setClock(c, args, localScale, secondPart)
+}
+
+func (date *dateObject) setTime(c *es.Agent, args []value.Value) value.Value {
+	date.value = datetime.TimeClip(es.ToNumber(c, es.Argument(args, 0)))
+	return value.Number(date.value)
+}
+
+func (date *dateObject) setUTCDate(c *es.Agent, args []value.Value) value.Value {
+	return date.setDay(c, args, utcScale, datePart)
+}
+
+func (date *dateObject) setUTCFullYear(c *es.Agent, args []value.Value) value.Value {
+	return date.setDay(c, args, utcScale, yearPart)
+}
+
+func (date *dateObject) setUTCHours(c *es.Agent, args []value.Value) value.Value {
+	return date.setClock(c, args, utcScale, hourPart)
+}
+
+func (date *dateObject) setUTCMilliseconds(c *es.Agent, args []value.Value) value.Value {
+	return date.setClock(c, args, utcScale, millisecondPart)
+}
+
+func (date *dateObject) setUTCMinutes(c *es.Agent, args []value.Value) value.Value {
+	return date.setClock(c, args, utcScale, minutePart)
+}
+
+func (date *dateObject) setUTCMonth(c *es.Agent, args []value.Value) value.Value {
+	return date.setDay(c, args, utcScale, monthPart)
+}
+
+func (date *dateObject) setUTCSeconds(c *es.Agent, args []value.Value) value.Value {
+	return date.setClock(c, args, utcScale, secondPart)
 }
 
 func (date *dateObject) valueOf(*es.Agent, []value.Value) value.Value {
