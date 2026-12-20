@@ -14,6 +14,8 @@ import (
 
 // String Objects (22.1).
 
+var keyRaw = value.KeyFromGo("raw")
+
 // stringConstructor is the String constructor. Its methods are the functions of String.
 type stringConstructor struct{}
 
@@ -46,6 +48,7 @@ var stringBuiltin = es.BuiltinClass{
 			{Name: "fromCharCode", Length: 1, Method: stringConstructor.fromCharCode},
 			{Name: "fromCodePoint", Length: 1, Method: stringConstructor.fromCodePoint},
 			{Name: "prototype", Value: es.StringPrototype, Attrs: es.ConstantAttrs},
+			{Name: "raw", Length: 1, Method: stringConstructor.raw},
 		},
 	},
 	Prototype: &es.BuiltinObject[stringPrototype]{
@@ -54,16 +57,28 @@ var stringBuiltin = es.BuiltinClass{
 		This:      asStringPrototype,
 		What:      "a value that converts to an object",
 		Properties: []es.Property[stringPrototype]{
+			{Name: "at", Length: 1, Method: stringPrototype.at},
 			{Name: "charAt", Length: 1, Method: stringPrototype.charAt},
 			{Name: "charCodeAt", Length: 1, Method: stringPrototype.charCodeAt},
 			{Name: "codePointAt", Length: 1, Method: stringPrototype.codePointAt},
+			{Name: "concat", Length: 1, Method: stringPrototype.concat},
 			{Name: "constructor", Value: es.StringConstructor},
+			{Name: "endsWith", Length: 1, Method: stringPrototype.endsWith},
+			{Name: "includes", Length: 1, Method: stringPrototype.includes},
 			{Name: "indexOf", Length: 1, Method: stringPrototype.indexOf},
+			{Name: "isWellFormed", Method: stringPrototype.isWellFormed},
 			{Name: "lastIndexOf", Length: 1, Method: stringPrototype.lastIndexOf},
+			{Name: "padEnd", Length: 1, Method: stringPrototype.padEnd},
 			{Name: "padStart", Length: 1, Method: stringPrototype.padStart},
+			{Name: "repeat", Length: 1, Method: stringPrototype.repeat},
 			{Name: "slice", Length: 2, Method: stringPrototype.slice},
+			{Name: "startsWith", Length: 1, Method: stringPrototype.startsWith},
 			{Name: "substring", Length: 2, Method: stringPrototype.substring},
 			{Name: "toUpperCase", Method: stringPrototype.toUpperCase},
+			{Name: "toWellFormed", Method: stringPrototype.toWellFormed},
+			{Name: "trim", Method: stringPrototype.trim},
+			{Name: "trimEnd", Method: stringPrototype.trimEnd},
+			{Name: "trimStart", Method: stringPrototype.trimStart},
 			{Symbol: value.SymbolIterator, Method: stringPrototype.iterator},
 		},
 		Also: &es.Methods[stringValue]{
@@ -84,6 +99,7 @@ var stringBuiltin = es.BuiltinClass{
 					{Name: "search", Length: 1, Method: stringCoercible.search},
 					{Name: "split", Length: 2, Method: stringCoercible.split},
 				},
+				Also: &stringAdditionalMethods,
 			},
 		},
 	},
@@ -130,6 +146,30 @@ func (stringConstructor) fromCodePoint(c *es.Agent, args []value.Value) value.Va
 	return buildString(c, &builder).Value()
 }
 
+func (stringConstructor) raw(c *es.Agent, args []value.Value) value.Value {
+	cooked := es.ToObject(c, es.Argument(args, 0))
+	literals := es.ToObject(c, cooked.Get(c, keyRaw, cooked.Value()))
+	literalCount := es.LengthOfArrayLike(c, literals)
+	var builder value.Builder
+	for nextIndex := 0; float64(nextIndex) < literalCount; nextIndex++ {
+		c.Safepoint()
+		literal := literals.Get(c, value.KeyFromNumber(float64(nextIndex)), literals.Value())
+		addString(c, &builder, es.ToString(c, literal))
+		if float64(nextIndex+1) < literalCount && nextIndex+1 < len(args) {
+			addString(c, &builder, es.ToString(c, args[nextIndex+1]))
+		}
+	}
+	return buildString(c, &builder).Value()
+}
+
+func (s stringPrototype) at(c *es.Agent, args []value.Value) value.Value {
+	k := es.ToAbsoluteIndex(c, es.Argument(args, 0), float64(s.Len()))
+	if k < 0 || k >= float64(s.Len()) {
+		return value.Undefined()
+	}
+	return s.Sub(int(k), int(k)+1).Value()
+}
+
 func (s stringPrototype) charAt(c *es.Agent, args []value.Value) value.Value {
 	pos := es.ToIntegerOrInfinity(c, es.Argument(args, 0))
 	if pos < 0 || pos >= float64(s.Len()) {
@@ -154,10 +194,47 @@ func (s stringPrototype) codePointAt(c *es.Agent, args []value.Value) value.Valu
 	return value.Number(float64(s.CodePointAt(int(pos))))
 }
 
+func (s stringPrototype) concat(c *es.Agent, args []value.Value) value.Value {
+	parts := make([]value.String, 1, len(args)+1)
+	parts[0] = s.String
+	for _, next := range args {
+		c.Safepoint()
+		parts = append(parts, es.ToString(c, next))
+	}
+	return es.Concat(c, parts...).Value()
+}
+
+func (s stringPrototype) endsWith(c *es.Agent, args []value.Value) value.Value {
+	searchString := requireNoRegExp(c, es.Argument(args, 0))
+	end := float64(s.Len())
+	if endPosition := es.Argument(args, 1); !endPosition.IsUndefined() {
+		end = clamp(es.ToIntegerOrInfinity(c, endPosition), end)
+	}
+	return value.Bool(s.HasAt(searchString, int(end)-searchString.Len()))
+}
+
+// requireNoRegExp returns the string of a search value, and throws TypeError for a regular expression.
+func requireNoRegExp(c *es.Agent, searchValue value.Value) value.String {
+	if isRegExp(c, searchValue) {
+		c.ThrowTypeError("the string to search for must not be a regular expression")
+	}
+	return es.ToString(c, searchValue)
+}
+
+func (s stringPrototype) includes(c *es.Agent, args []value.Value) value.Value {
+	searchString := requireNoRegExp(c, es.Argument(args, 0))
+	start := clamp(es.ToIntegerOrInfinity(c, es.Argument(args, 1)), float64(s.Len()))
+	return value.Bool(s.IndexOf(searchString, int(start)) >= 0)
+}
+
 func (s stringPrototype) indexOf(c *es.Agent, args []value.Value) value.Value {
 	searchStr := es.ToString(c, es.Argument(args, 0))
 	start := clamp(es.ToIntegerOrInfinity(c, es.Argument(args, 1)), float64(s.Len()))
 	return value.Number(float64(s.IndexOf(searchStr, int(start))))
+}
+
+func (s stringPrototype) isWellFormed(*es.Agent, []value.Value) value.Value {
+	return value.Bool(s.IsWellFormed())
 }
 
 func (s stringPrototype) lastIndexOf(c *es.Agent, args []value.Value) value.Value {
@@ -170,28 +247,59 @@ func (s stringPrototype) lastIndexOf(c *es.Agent, args []value.Value) value.Valu
 	return value.Number(float64(s.LastIndexOf(searchStr, int(start))))
 }
 
+func (s stringPrototype) padEnd(c *es.Agent, args []value.Value) value.Value {
+	copies, rest := s.filler(c, args)
+	if copies.Len()+rest.Len() == 0 {
+		return s.Value()
+	}
+	return es.Concat(c, s.String, copies, rest).Value()
+}
+
 func (s stringPrototype) padStart(c *es.Agent, args []value.Value) value.Value {
+	copies, rest := s.filler(c, args)
+	if copies.Len()+rest.Len() == 0 {
+		return s.Value()
+	}
+	return es.Concat(c, copies, rest, s.String).Value()
+}
+
+// filler is the part of StringPaddingBuiltinsImpl that makes what is added to the string. This is whole copies of the
+// fill string and the start of another one.
+func (s stringPrototype) filler(c *es.Agent, args []value.Value) (value.String, value.String) {
 	maxLength := es.ToLength(c, es.Argument(args, 0))
 	if maxLength <= float64(s.Len()) {
-		return s.Value()
+		return value.Empty(), value.Empty()
 	}
-	filler := value.FromUnit(' ')
+	fillString := value.FromUnit(' ')
 	if f := es.Argument(args, 1); !f.IsUndefined() {
-		filler = es.ToString(c, f)
+		fillString = es.ToString(c, f)
 	}
-	if filler.Len() == 0 {
-		return s.Value()
+	if fillString.Len() == 0 {
+		return fillString, fillString
 	}
 	if maxLength > value.MaxLength {
 		es.ThrowInvalidStringLength(c)
 	}
-	var builder value.Builder
-	for fill := int(maxLength) - s.Len(); fill > 0; fill -= filler.Len() {
-		c.Safepoint()
-		addSubstring(c, &builder, filler, 0, min(fill, filler.Len()))
+	fillLength := int(maxLength) - s.Len()
+	copies := fillLength / fillString.Len()
+	return repeatString(c, fillString, float64(copies)), fillString.Sub(0, fillLength-copies*fillString.Len())
+}
+
+// repeatString throws RangeError past the maximum length.
+func repeatString(c *es.Agent, s value.String, n float64) value.String {
+	out, ok := s.Repeat(int(min(n, value.MaxLength+1)))
+	if !ok {
+		es.ThrowInvalidStringLength(c)
 	}
-	addString(c, &builder, s.String)
-	return buildString(c, &builder).Value()
+	return out
+}
+
+func (s stringPrototype) repeat(c *es.Agent, args []value.Value) value.Value {
+	n := es.ToIntegerOrInfinity(c, es.Argument(args, 0))
+	if n < 0 || math.IsInf(n, 1) {
+		c.ThrowRangeError("the count of String.prototype.repeat must be a finite number that is not negative")
+	}
+	return repeatString(c, s.String, n).Value()
 }
 
 func (s stringPrototype) slice(c *es.Agent, args []value.Value) value.Value {
@@ -202,6 +310,12 @@ func (s stringPrototype) slice(c *es.Agent, args []value.Value) value.Value {
 		return value.Empty().Value()
 	}
 	return s.Sub(int(from), int(to)).Value()
+}
+
+func (s stringPrototype) startsWith(c *es.Agent, args []value.Value) value.Value {
+	searchString := requireNoRegExp(c, es.Argument(args, 0))
+	start := clamp(es.ToIntegerOrInfinity(c, es.Argument(args, 1)), float64(s.Len()))
+	return value.Bool(s.HasAt(searchString, int(start)))
 }
 
 func (s stringPrototype) substring(c *es.Agent, args []value.Value) value.Value {
@@ -233,6 +347,22 @@ func (s stringPrototype) toUpperCase(c *es.Agent, _ []value.Value) value.Value {
 		builder.AddRune(r)
 	}
 	return buildString(c, &builder).Value()
+}
+
+func (s stringPrototype) toWellFormed(*es.Agent, []value.Value) value.Value {
+	return s.ToWellFormed().Value()
+}
+
+func (s stringPrototype) trim(*es.Agent, []value.Value) value.Value {
+	return s.Trim(true, true).Value()
+}
+
+func (s stringPrototype) trimEnd(*es.Agent, []value.Value) value.Value {
+	return s.Trim(false, true).Value()
+}
+
+func (s stringPrototype) trimStart(*es.Agent, []value.Value) value.Value {
+	return s.Trim(true, false).Value()
 }
 
 func (s stringValue) valueOf(_ *es.Agent, _ []value.Value) value.Value {

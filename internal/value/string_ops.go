@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"hash/maphash"
 	"sync/atomic"
+	"unicode"
 	"unsafe"
 
 	"github.com/tom96da/esgo/internal/chars"
@@ -223,6 +224,82 @@ func (s String) LastIndexOf(t String, from int) int {
 		}
 		end = k + len(needle) - 1
 	}
+}
+
+// HasAt reports whether t occurs in s at the index i.
+func (s String) HasAt(t String, i int) bool {
+	str, t := s.flat(), t.flat()
+	if i < 0 || t.Len() > str.Len()-i {
+		return false
+	}
+	end := i + t.Len()
+	if str.isLatin1() && t.isLatin1() {
+		return bytes.Equal(str.bytes()[i:end], t.bytes()) // Avoids a string for the part.
+	}
+	return Equal(str.Sub(i, end), t)
+}
+
+// Repeat returns n copies of s in a row. It reports false if the result would be longer than MaxLength.
+func (s String) Repeat(n int) (String, bool) {
+	str := s.flat()
+	switch {
+	case n == 0 || str.Len() == 0:
+		return emptyString, true
+	case n == 1:
+		return str, true
+	case n > MaxLength/str.Len():
+		return String{}, false
+	}
+	if str.isLatin1() {
+		out, b := allocLatin1(n * str.Len())
+		fillRepeating(b, str.bytes())
+		out.w |= str.w & flagASCII
+		return out, true
+	}
+	out, units := allocUTF16(n * str.Len())
+	fillRepeating(units, str.units())
+	out.w |= str.w & flagWide
+	return out, true
+}
+
+// fillRepeating fills out with copies of unit, whose length divides that of out.
+func fillRepeating[T byte | uint16](out, unit []T) {
+	for done := copy(out, unit); done < len(out); done *= 2 { // Avoids a step for each copy.
+		copy(out[done:], out[:done])
+	}
+}
+
+// IsWellFormed reports whether s has no lone surrogate.
+func (s String) IsWellFormed() bool {
+	units, ok := s.UTF16()
+	return !ok || nextLone(units, 0) == len(units)
+}
+
+// ToWellFormed returns s with U+FFFD in the place of each lone surrogate.
+func (s String) ToWellFormed() String {
+	if s.IsWellFormed() {
+		return s
+	}
+	units := s.ToUTF16()
+	for i := nextLone(units, 0); i < len(units); i = nextLone(units, i+1) {
+		units[i] = unicode.ReplacementChar
+	}
+	out, _ := FromUTF16(units)
+	return out
+}
+
+// nextLone returns the index of the first lone surrogate from i on, where no pair ends, and the length when there is
+// none.
+func nextLone(units []uint16, i int) int {
+	for ; i < len(units); i++ {
+		switch {
+		case chars.IsLead(units[i]) && i+1 < len(units) && chars.IsTrail(units[i+1]):
+			i++
+		case chars.IsLead(units[i]) || chars.IsTrail(units[i]):
+			return i
+		}
+	}
+	return len(units)
 }
 
 func unitBytes(u []uint16) []byte {
