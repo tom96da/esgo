@@ -12,12 +12,8 @@ const (
 	tab                = '\t'
 	lineTabulation     = '\v'
 	formFeed           = '\f'
-	noBreakSpace       = 0xA0
-	zeroWidthNoBreak   = 0xFEFF
 	zeroWidthNonJoiner = 0x200C
 	zeroWidthJoiner    = 0x200D
-	lineSeparator      = 0x2028
-	paragraphSeparator = 0x2029
 	maxBMP             = 0xFFFF
 	maxCodePoint       = 0x10FFFF
 )
@@ -31,21 +27,9 @@ func isLSOrPSAt(text string, i int) bool {
 		(text[i+2] == lineSeparatorUTF8[2] || text[i+2] == lineSeparatorUTF8[2]+1)
 }
 
-func isLineTerminator(r rune) bool {
-	return r == '\n' || r == '\r' || r == lineSeparator || r == paragraphSeparator
-}
-
 // isLineTerminatorAt reports whether a line terminator starts at text[i].
 func isLineTerminatorAt(text string, i int) bool {
 	return text[i] == '\n' || text[i] == '\r' || isLSOrPSAt(text, i)
-}
-
-func isWhiteSpace(r rune) bool {
-	switch r {
-	case tab, lineTabulation, formFeed, ' ', noBreakSpace, zeroWidthNoBreak:
-		return true
-	}
-	return r >= utf8.RuneSelf && unicode.Is(unicode.Zs, r)
 }
 
 func isASCIIIDStart[C byte | rune](c C) bool {

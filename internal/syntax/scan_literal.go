@@ -146,7 +146,7 @@ func (s *scanner) characterEscape(buf []byte, i int) ([]byte, int) {
 		return append(buf, c), i + 1
 	}
 	r, size := utf8.DecodeRuneInString(s.text[i:])
-	if r == lineSeparator || r == paragraphSeparator {
+	if chars.IsLineTerminator(r) {
 		return buf, i + size
 	}
 	return utf8.AppendRune(buf, r), i + size

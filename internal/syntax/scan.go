@@ -169,8 +169,8 @@ func (s *scanner) skipOne(newline bool) (bool, bool) {
 // and whether it skipped one.
 func (s *scanner) skipUnicodeSpace() (bool, bool) {
 	r, size := utf8.DecodeRuneInString(s.text[s.pos:])
-	terminator := isLineTerminator(r)
-	if !terminator && !isWhiteSpace(r) {
+	terminator := chars.IsLineTerminator(r)
+	if !terminator && !chars.IsWhiteSpace(r) {
 		return false, false
 	}
 	s.pos += size

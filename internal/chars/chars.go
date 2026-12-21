@@ -118,27 +118,34 @@ func DigitValue(c byte) int {
 }
 
 const (
-	byteOrderMark      = 0xFEFF
-	noBreakSpace       = 0xA0
-	oghamSpace         = 0x1680
-	enQuad             = 0x2000
-	hairSpace          = 0x200A
-	narrowNoBreakSpace = 0x202F
-	mathSpace          = 0x205F
-	ideographicSpace   = 0x3000
-	lineSeparator      = 0x2028
-	paragraphSeparator = 0x2029
+	zeroWidthNoBreakSpace = 0xFEFF
+	noBreakSpace          = 0xA0
+	oghamSpace            = 0x1680
+	enQuad                = 0x2000
+	hairSpace             = 0x200A
+	narrowNoBreakSpace    = 0x202F
+	mathSpace             = 0x205F
+	ideographicSpace      = 0x3000
+	lineSeparator         = 0x2028
+	paragraphSeparator    = 0x2029
 )
 
-// IsStrWhiteSpaceChar reports whether the code unit c is WhiteSpace or a LineTerminator.
-func IsStrWhiteSpaceChar(c uint16) bool {
-	switch c {
-	case '\t', '\v', '\f', byteOrderMark, ' ', noBreakSpace, oghamSpace, narrowNoBreakSpace, mathSpace,
-		ideographicSpace, '\n', '\r', lineSeparator, paragraphSeparator:
+func IsWhiteSpace(r rune) bool {
+	// The characters of Zs, from the space on, are written out, as Go's tables follow the Unicode version of Go and esgo
+	// picks its own.
+	switch r {
+	case '\t', '\v', '\f', zeroWidthNoBreakSpace,
+		' ', noBreakSpace, oghamSpace, narrowNoBreakSpace, mathSpace, ideographicSpace:
 		return true
 	}
-	return c >= enQuad && c <= hairSpace
+	return r >= enQuad && r <= hairSpace
 }
+
+func IsLineTerminator(r rune) bool {
+	return r == '\n' || r == '\r' || r == lineSeparator || r == paragraphSeparator
+}
+
+func IsStrWhiteSpaceChar(r rune) bool { return IsWhiteSpace(r) || IsLineTerminator(r) }
 
 // MaxQuotedUnits is how many UTF-16 code units of a name or a string a message keeps, so that a quoted value fits in
 // one line of a traditional terminal of 80 columns.

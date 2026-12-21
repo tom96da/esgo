@@ -30,10 +30,10 @@ const (
 func (s String) Trim(start, end bool) String {
 	str := s.flat()
 	i, j := 0, str.Len()
-	for start && i < j && chars.IsStrWhiteSpaceChar(str.unit(i)) {
+	for start && i < j && chars.IsStrWhiteSpaceChar(rune(str.unit(i))) {
 		i++
 	}
-	for end && j > i && chars.IsStrWhiteSpaceChar(str.unit(j-1)) {
+	for end && j > i && chars.IsStrWhiteSpaceChar(rune(str.unit(j-1))) {
 		j--
 	}
 	return str.Sub(i, j)

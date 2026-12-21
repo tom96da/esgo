@@ -28,7 +28,7 @@ type reader[T byte | uint16] struct {
 }
 
 // at returns the code unit at i.
-func (r *reader[T]) at(i int) uint16 { return uint16(r.text[i]) }
+func (r *reader[T]) at(i int) rune { return rune(r.text[i]) }
 
 func newReader[T byte | uint16](text []T, poll func()) reader[T] {
 	return reader[T]{text: text, end: len(text), poll: poll}
@@ -50,7 +50,7 @@ func (r *reader[T]) pace() {
 func (r *reader[T]) done() bool { return r.pos == r.end }
 
 // peek returns the next code unit, and 0 at the end.
-func (r *reader[T]) peek() uint16 {
+func (r *reader[T]) peek() rune {
 	if r.done() {
 		return 0
 	}
@@ -61,7 +61,7 @@ func (r *reader[T]) peek() uint16 {
 func (r *reader[T]) skip(set string) bool {
 	c := r.peek()
 	for i := range len(set) {
-		if uint16(set[i]) == c && c != 0 {
+		if rune(set[i]) == c && c != 0 {
 			r.pos++
 			return true
 		}
@@ -277,11 +277,11 @@ func parseWords[T byte | uint16](text []T, poll func()) float64 {
 
 // trim moves the start and the end of the reader past white space and line terminators.
 func (r *reader[T]) trim() {
-	for !r.done() && isSpace(r.peek()) {
+	for !r.done() && chars.IsStrWhiteSpaceChar(r.peek()) {
 		r.pace()
 		r.pos++
 	}
-	for read := 0; r.end > r.pos && isSpace(r.at(r.end-1)); read++ {
+	for read := 0; r.end > r.pos && chars.IsStrWhiteSpaceChar(r.at(r.end-1)); read++ {
 		if read%pollBlock == 0 {
 			r.poll()
 		}
@@ -289,12 +289,10 @@ func (r *reader[T]) trim() {
 	}
 }
 
-func isSpace(c uint16) bool { return chars.IsStrWhiteSpaceChar(c) }
-
 // word reads the next part of a string, and reports false when it has no place in a date.
 func (r *reader[T]) word(w *words) bool {
 	switch c := r.peek(); {
-	case c == ',' || isSpace(c):
+	case c == ',' || chars.IsStrWhiteSpaceChar(c):
 		r.pos++
 		return true
 	case c == '(':
@@ -308,7 +306,7 @@ func (r *reader[T]) word(w *words) bool {
 			return r.zoneOffset(w)
 		}
 		if r.pos > 0 {
-			if before := r.at(r.pos - 1); before != ',' && !isSpace(before) {
+			if before := r.at(r.pos - 1); before != ',' && !chars.IsStrWhiteSpaceChar(before) {
 				return false
 			}
 		}
@@ -380,7 +378,7 @@ func (r *reader[T]) endsAfterPeriods() bool {
 	for i < r.end && r.at(i) == '.' {
 		i++
 	}
-	return i > r.pos && (i == r.end || isSpace(r.at(i)))
+	return i > r.pos && (i == r.end || chars.IsStrWhiteSpaceChar(r.at(i)))
 }
 
 // separate reads what is between two numbers, or between a number and the name of a month.
@@ -390,7 +388,7 @@ func (r *reader[T]) separate(w *words, c int) bool {
 		return false
 	}
 	w.separator = c
-	return !r.done() && !isSpace(r.peek())
+	return !r.done() && !chars.IsStrWhiteSpaceChar(r.peek())
 }
 
 // periods goes over periods that end a word, which white space or the end of the string follows.
@@ -441,7 +439,7 @@ func (r *reader[T]) name(w *words) bool {
 
 // letters is a word of ASCII letters in lower case, which is no longer than the longest name.
 type letters struct {
-	text [len("September")]uint16
+	text [len("September")]rune
 	n    int
 }
 
@@ -451,7 +449,7 @@ func (word *letters) is(name string) bool {
 		return false
 	}
 	for i := range word.n {
-		if word.text[i] != uint16(name[i]|('a'-'A')) {
+		if word.text[i] != rune(name[i]|('a'-'A')) {
 			return false
 		}
 	}
