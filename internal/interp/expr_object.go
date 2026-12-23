@@ -16,7 +16,7 @@ func (cp *compiler) propKey(e ir.Expr) func(frm *frame) value.Key {
 		return func(*frame) value.Key { return k }
 	}
 	x := cp.expr(e)
-	return func(frm *frame) value.Key { return es.ToPropertyKey(frm.c, x(frm)) }
+	return func(frm *frame) value.Key { return es.ToPropertyKey(frm.agent, x(frm)) }
 }
 
 // propValue compiles the value of a property, which a method or an anonymous function takes its name from.
@@ -38,7 +38,7 @@ func (cp *compiler) propValue(p *ir.Prop) func(frm *frame, obj *es.Object, k val
 				home = obj
 			}
 			f := frm.closure(src, home)
-			exec.FinishFunction(frm.c, f, src, k.Value(), prefix)
+			exec.FinishFunction(frm.agent, f, src, k.Value(), prefix)
 			return f.Value()
 		}
 	}
@@ -56,7 +56,7 @@ func (cp *compiler) objectLit(node *ir.ObjectLit) expr {
 		props[i] = cp.prop(&node.Props[i])
 	}
 	return func(frm *frame) value.Value {
-		obj := es.NewObject(frm.c, frm.c.Realm().Intrinsic(es.ObjectPrototype))
+		obj := es.NewObject(frm.agent, frm.agent.Realm().Intrinsic(es.ObjectPrototype))
 		for _, p := range props {
 			p(frm, obj)
 		}
@@ -68,13 +68,13 @@ func (cp *compiler) prop(p *ir.Prop) func(frm *frame, obj *es.Object) {
 	switch p.Kind {
 	case ir.PropSpread:
 		x := cp.expr(p.Value)
-		return func(frm *frame, obj *es.Object) { es.CopyDataProperties(frm.c, obj, x(frm), nil) }
+		return func(frm *frame, obj *es.Object) { es.CopyDataProperties(frm.agent, obj, x(frm), nil) }
 	case ir.PropProto:
 		x := cp.expr(p.Value)
 		return func(frm *frame, obj *es.Object) {
 			v := x(frm)
 			if v.IsObject() || v.IsNull() {
-				obj.SetPrototypeOf(frm.c, es.ObjectOf(v))
+				obj.SetPrototypeOf(frm.agent, es.ObjectOf(v))
 			}
 		}
 	case ir.PropGetter, ir.PropSetter:
@@ -90,14 +90,14 @@ func (cp *compiler) prop(p *ir.Prop) func(frm *frame, obj *es.Object) {
 			} else {
 				desc.Set, desc.Has = f, desc.Has|es.HasSet
 			}
-			es.DefinePropertyOrThrow(frm.c, obj, k, desc)
+			es.DefinePropertyOrThrow(frm.agent, obj, k, desc)
 		}
 	case ir.PropInit:
 	}
 	key, val := cp.propKey(p.Key), cp.propValue(p)
 	return func(frm *frame, obj *es.Object) {
 		k := key(frm)
-		es.CreateDataPropertyOrThrow(frm.c, obj, k, val(frm, obj, k))
+		es.CreateDataPropertyOrThrow(frm.agent, obj, k, val(frm, obj, k))
 	}
 }
 
@@ -109,18 +109,18 @@ func (cp *compiler) arrayLit(node *ir.ArrayLit) expr {
 	}
 	if !holes {
 		elems.plain = false // The array keeps the list, which the value stack must not hold.
-		return func(frm *frame) value.Value { return es.CreateArrayFromList(frm.c, elems.eval(frm)).Value() }
+		return func(frm *frame) value.Value { return es.CreateArrayFromList(frm.agent, elems.eval(frm)).Value() }
 	}
 	return func(frm *frame) value.Value { return elems.withHoles(frm).Value() }
 }
 
 // withHoles evaluates the elements of an array literal with elisions.
 func (args *argList) withHoles(frm *frame) *es.Object {
-	c := frm.c
-	array := es.ArrayCreate(c, 0, nil)
+	a := frm.agent
+	array := es.ArrayCreate(a, 0, nil)
 	index := uint32(0)
 	add := func(v value.Value) {
-		es.CreateDataPropertyOrThrow(c, array, value.IndexKey(index), v)
+		es.CreateDataPropertyOrThrow(a, array, value.IndexKey(index), v)
 		index++
 	}
 	for i, elem := range args.exprs {
@@ -128,9 +128,9 @@ func (args *argList) withHoles(frm *frame) *es.Object {
 		case elem == nil:
 			index++
 		case args.spread[i] == spreadIterate:
-			rec := es.GetIterator(c, elem(frm), es.IteratorSync, args.names[i])
+			rec := es.GetIterator(a, elem(frm), es.IteratorSync, args.names[i])
 			for {
-				v, ok := es.IteratorStepValue(c, rec)
+				v, ok := es.IteratorStepValue(a, rec)
 				if !ok {
 					break
 				}
@@ -144,7 +144,7 @@ func (args *argList) withHoles(frm *frame) *es.Object {
 			add(elem(frm))
 		}
 	}
-	es.Set(c, array, value.KeyFromGo("length"), value.Number(float64(index)), true)
+	es.Set(a, array, value.KeyFromGo("length"), value.Number(float64(index)), true)
 	return array
 }
 
@@ -153,7 +153,7 @@ func (*compiler) closure(node *ir.Closure) expr {
 	name := nameValue(src.Name)
 	return func(frm *frame) value.Value {
 		f := frm.closure(src, nil)
-		exec.FinishFunction(frm.c, f, src, name, "")
+		exec.FinishFunction(frm.agent, f, src, name, "")
 		return f.Value()
 	}
 }

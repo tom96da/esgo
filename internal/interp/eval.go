@@ -70,21 +70,21 @@ func (site *directEvalSite) calleeAndThis(frm *frame) (value.Value, value.Value)
 }
 
 func (site *directEvalSite) run(frm *frame) value.Value {
-	c := frm.c
+	a := frm.agent
 	callee, this := site.calleeAndThis(frm)
-	mark := c.Stack.Mark()
+	mark := a.Stack.Mark()
 	list := site.args.eval(frm)
-	if eval := c.Realm().Intrinsic(es.Eval); eval == nil || !value.SameValue(callee, eval.Value()) {
+	if eval := a.Realm().Intrinsic(es.Eval); eval == nil || !value.SameValue(callee, eval.Value()) {
 		o := es.ObjectOf(callee)
 		if o == nil || !o.IsCallable() {
-			es.ThrowNotCallable(c, "eval", callee)
+			es.ThrowNotCallable(a, "eval", callee)
 		}
-		result := es.Call(c, callee, this, list...)
-		c.Stack.Release(mark)
+		result := es.Call(a, callee, this, list...)
+		a.Stack.Release(mark)
 		return result
 	}
 	if len(list) == 0 {
-		c.Stack.Release(mark)
+		a.Stack.Release(mark)
 		return value.Undefined()
 	}
 	call := &evalCall{
@@ -97,7 +97,7 @@ func (site *directEvalSite) run(frm *frame) value.Value {
 		call.varEnv = es.ObjectOf(site.varEnv.read(frm))
 	}
 	x := list[0]
-	c.Stack.Release(mark)
+	a.Stack.Release(mark)
 	return frm.fn.in.performEval(x, call)
 }
 
@@ -123,11 +123,11 @@ func (in *Interp) performEval(x value.Value, call *evalCall) value.Value {
 	if !x.IsString() {
 		return x
 	}
-	c := in.agent
-	r := c.Realm()
+	a := in.agent
+	r := a.Realm()
 	code, err := frontend.Eval("eval", x.Str().ToWTF8(), call.ctx, in.features)
 	if err != nil {
-		c.Throw(EarlyError(c, err).Value())
+		a.Throw(EarlyError(a, err).Value())
 	}
 	rec := in.prepare(code.File, code.Templates, code.Body, false)
 	rec.referrer = call.referrer
@@ -147,11 +147,11 @@ func (in *Interp) performEval(x value.Value, call *evalCall) value.Value {
 
 // EarlyError returns the error object of the current realm that an error of the frontend becomes, which is a
 // SyntaxError, or a RangeError for code that nests deeper than the parser allows.
-func EarlyError(c *es.Agent, err error) *es.Object {
+func EarlyError(a *es.Agent, err error) *es.Object {
 	if errors.Is(err, syntax.ErrNesting) {
-		return es.NewError(c, es.RangeError, syntaxMessage(err))
+		return es.NewError(a, es.RangeError, syntaxMessage(err))
 	}
-	return es.NewError(c, es.SyntaxError, syntaxMessage(err))
+	return es.NewError(a, es.SyntaxError, syntaxMessage(err))
 }
 
 // syntaxMessage returns the message of an early error without its position.
@@ -166,11 +166,11 @@ func syntaxMessage(err error) string {
 // as vars (B.3.2).
 func evalDeclarationInstantiation(frm *frame, code *ir.Eval, call *evalCall) map[string]bool {
 	global := !code.Strict && call.varEnv == nil
-	checkEvalDeclarations(frm.c, code, call, global)
+	checkEvalDeclarations(frm.agent, code, call, global)
 	defs := map[string]bool{}
 	if !code.Strict {
 		for _, n := range code.AnnexBNames {
-			defs[n] = annexBDefinable(frm.c, call, global, n)
+			defs[n] = annexBDefinable(frm.agent, call, global, n)
 			if defs[n] {
 				declareEvalVar(frm, call, global, n)
 			}
@@ -190,22 +190,22 @@ func evalDeclarationInstantiation(frm *frame, code *ir.Eval, call *evalCall) map
 }
 
 // checkEvalDeclarations throws when a var of eval code conflicts with a lexical declaration or cannot be created.
-func checkEvalDeclarations(c *es.Agent, code *ir.Eval, call *evalCall, global bool) {
-	r := c.Realm()
+func checkEvalDeclarations(a *es.Agent, code *ir.Eval, call *evalCall, global bool) {
+	r := a.Realm()
 	if !code.Strict {
 		for _, n := range code.VarNames {
 			if global && r.HasLexicalDeclaration(value.Intern(n)) || lexicallyVisible(call, n) {
-				c.ThrowSyntaxError("the variable " + es.QuoteName(n) + " of eval code conflicts with a lexical declaration")
+				a.ThrowSyntaxError("the variable " + es.QuoteName(n) + " of eval code conflicts with a lexical declaration")
 			}
 		}
 	}
 	if global {
-		exec.CheckGlobalDefinable(c, r, code.Funcs, code.VarNames)
+		exec.CheckGlobalDefinable(a, r, code.Funcs, code.VarNames)
 	}
 }
 
 // annexBDefinable reports whether a function in a block of non-strict eval code gets a var of its name.
-func annexBDefinable(c *es.Agent, call *evalCall, global bool, n string) bool {
+func annexBDefinable(a *es.Agent, call *evalCall, global bool, n string) bool {
 	if lexicallyVisible(call, n) {
 		return false
 	}
@@ -213,23 +213,23 @@ func annexBDefinable(c *es.Agent, call *evalCall, global bool, n string) bool {
 		return true
 	}
 	name := value.Intern(n)
-	return !c.Realm().HasLexicalDeclaration(name) && c.Realm().CanDeclareGlobalVar(c, name)
+	return !a.Realm().HasLexicalDeclaration(name) && a.Realm().CanDeclareGlobalVar(a, name)
 }
 
 // declareEvalFunction creates a function declaration of eval code in its variable environment.
 func declareEvalFunction(frm *frame, code *ir.Eval, call *evalCall, global bool, init ir.FuncInit) {
-	c := frm.c
+	a := frm.agent
 	fobj := frm.closure(init.Fn, nil)
-	exec.FinishFunction(c, fobj, init.Fn, nameValue(init.Fn.Name), "")
+	exec.FinishFunction(a, fobj, init.Fn, nameValue(init.Fn.Name), "")
 	k := value.KeyFromGo(init.Target.Name)
 	switch {
 	case global:
-		c.Realm().CreateGlobalFunctionBinding(c, k.Atom(), fobj.Value(), true)
+		a.Realm().CreateGlobalFunctionBinding(a, k.Atom(), fobj.Value(), true)
 	case init.Target.Kind == ir.RefDynamic && call.varEnv != nil:
-		if es.HasOwnProperty(c, call.varEnv, k) {
-			es.Set(c, call.varEnv, k, fobj.Value(), false)
+		if es.HasOwnProperty(a, call.varEnv, k) {
+			es.Set(a, call.varEnv, k, fobj.Value(), false)
 		} else {
-			es.CreateDataPropertyOrThrow(c, call.varEnv, k, fobj.Value())
+			es.CreateDataPropertyOrThrow(a, call.varEnv, k, fobj.Value())
 		}
 	default:
 		comp := &compiler{in: frm.fn.in, fn: frm.fn, src: code.Body, unit: frm.fn.unit}
@@ -249,13 +249,13 @@ func lexicallyVisible(call *evalCall, n string) bool {
 
 // declareEvalVar creates a var of non-strict eval code in its variable environment unless it has the binding.
 func declareEvalVar(frm *frame, call *evalCall, global bool, n string) {
-	c := frm.c
+	a := frm.agent
 	name := value.Intern(n)
 	if global {
-		c.Realm().CreateGlobalVarBinding(c, name, true)
+		a.Realm().CreateGlobalVarBinding(a, name, true)
 		return
 	}
-	if call.varEnv == nil || es.HasOwnProperty(c, call.varEnv, value.AtomKey(name)) {
+	if call.varEnv == nil || es.HasOwnProperty(a, call.varEnv, value.AtomKey(name)) {
 		return
 	}
 	for _, b := range call.ctx.Visible {
@@ -263,5 +263,5 @@ func declareEvalVar(frm *frame, call *evalCall, global bool, n string) {
 			return
 		}
 	}
-	es.CreateDataPropertyOrThrow(c, call.varEnv, value.AtomKey(name), value.Undefined())
+	es.CreateDataPropertyOrThrow(a, call.varEnv, value.AtomKey(name), value.Undefined())
 }

@@ -86,7 +86,7 @@ func (b *binding) isStatic() bool { return b.read != nil }
 func (b *binding) resolve(frm *frame) place {
 	switch b.ref.Kind {
 	case ir.RefGlobal:
-		if frm.c.Realm().HasGlobalBinding(frm.c, b.name) {
+		if frm.agent.Realm().HasGlobalBinding(frm.agent, b.name) {
 			return place{kind: placeGlobal}
 		}
 		return place{kind: placeUnresolvable}
@@ -102,10 +102,10 @@ func (b *binding) resolveDynamic(frm *frame) place {
 	for i, s := range b.scopes {
 		obj := es.ObjectOf(s.read(frm))
 		if b.with[i] {
-			if hasWithBinding(frm.c, obj, k) {
+			if hasWithBinding(frm.agent, obj, k) {
 				return place{kind: placeObject, obj: obj}
 			}
-		} else if es.HasOwnProperty(frm.c, obj, k) {
+		} else if es.HasOwnProperty(frm.agent, obj, k) {
 			return place{kind: placeEvalVars, obj: obj}
 		}
 	}
@@ -113,12 +113,12 @@ func (b *binding) resolveDynamic(frm *frame) place {
 }
 
 // hasWithBinding is HasBinding of an object environment record of a with statement.
-func hasWithBinding(c *es.Agent, obj *es.Object, k value.Key) bool {
-	if !obj.HasProperty(c, k) {
+func hasWithBinding(a *es.Agent, obj *es.Object, k value.Key) bool {
+	if !obj.HasProperty(a, k) {
 		return false
 	}
-	unscopables := es.ObjectOf(obj.Get(c, value.AtomKey(value.SymbolUnscopables.Symbol()), obj.Value()))
-	return unscopables == nil || !es.ToBoolean(unscopables.Get(c, k, unscopables.Value()))
+	unscopables := es.ObjectOf(obj.Get(a, value.AtomKey(value.SymbolUnscopables.Symbol()), obj.Value()))
+	return unscopables == nil || !es.ToBoolean(unscopables.Get(a, k, unscopables.Value()))
 }
 
 // get is GetValue of the binding.
@@ -138,23 +138,23 @@ func (b *binding) getStatic(frm *frame) value.Value {
 }
 
 func (b *binding) getAt(frm *frame, p place) value.Value {
-	c := frm.c
+	a := frm.agent
 	switch p.kind {
 	case placeStatic:
 		return p.b.getStatic(frm)
 	case placeGlobal:
-		return c.Realm().GetGlobalBindingValue(c, b.name, b.strict)
+		return a.Realm().GetGlobalBindingValue(a, b.name, b.strict)
 	case placeObject:
 		k := value.AtomKey(b.name)
-		if !p.obj.HasProperty(c, k) {
+		if !p.obj.HasProperty(a, k) {
 			if b.strict {
 				b.throwUndefined(frm)
 			}
 			return value.Undefined()
 		}
-		return p.obj.Get(c, k, p.obj.Value())
+		return p.obj.Get(a, k, p.obj.Value())
 	case placeEvalVars:
-		return p.obj.Get(c, value.AtomKey(b.name), p.obj.Value())
+		return p.obj.Get(a, value.AtomKey(b.name), p.obj.Value())
 	case placeUnresolvable:
 	}
 	b.throwUndefined(frm)
@@ -178,38 +178,38 @@ func (b *binding) putStatic(frm *frame, val value.Value) {
 		if b.kind == ir.LocalFuncName && !b.strict {
 			return
 		}
-		es.ThrowAssignToConstant(frm.c, value.AtomKey(b.name))
+		es.ThrowAssignToConstant(frm.agent, value.AtomKey(b.name))
 	}
 	b.write(frm, val)
 }
 
 func (b *binding) putAt(frm *frame, p place, val value.Value) {
-	c := frm.c
+	a := frm.agent
 	k := value.AtomKey(b.name)
 	switch p.kind {
 	case placeStatic:
 		p.b.putStatic(frm, val)
 	case placeGlobal:
-		c.Realm().SetGlobalMutableBinding(c, b.name, val, b.strict)
+		a.Realm().SetGlobalMutableBinding(a, b.name, val, b.strict)
 	case placeObject:
-		if !p.obj.HasProperty(c, k) && b.strict {
+		if !p.obj.HasProperty(a, k) && b.strict {
 			b.throwUndefined(frm)
 		}
-		es.Set(c, p.obj, k, val, b.strict)
+		es.Set(a, p.obj, k, val, b.strict)
 	case placeEvalVars:
-		if !es.HasOwnProperty(c, p.obj, k) {
+		if !es.HasOwnProperty(a, p.obj, k) {
 			if b.strict {
 				b.throwUndefined(frm)
 			}
-			es.CreateDataPropertyOrThrow(c, p.obj, k, val)
+			es.CreateDataPropertyOrThrow(a, p.obj, k, val)
 			return
 		}
-		es.Set(c, p.obj, k, val, b.strict)
+		es.Set(a, p.obj, k, val, b.strict)
 	case placeUnresolvable:
 		if b.strict {
 			b.throwUndefined(frm)
 		}
-		es.Set(c, c.Realm().Global(), k, val, false)
+		es.Set(a, a.Realm().Global(), k, val, false)
 	}
 }
 
@@ -220,7 +220,7 @@ func (b *binding) initialize(frm *frame, val value.Value) {
 		return
 	}
 	if b.ref.Kind == ir.RefGlobal {
-		if lex := frm.c.Realm().Lexical(b.name); lex != nil {
+		if lex := frm.agent.Realm().Lexical(b.name); lex != nil {
 			lex.V = val
 			return
 		}
@@ -238,12 +238,12 @@ func thisAt(p place) value.Value {
 
 // deleteAt is the delete operator on the binding.
 func (b *binding) deleteAt(frm *frame, p place) bool {
-	c := frm.c
+	a := frm.agent
 	switch p.kind {
 	case placeGlobal:
-		return c.Realm().DeleteGlobalBinding(c, b.name)
+		return a.Realm().DeleteGlobalBinding(a, b.name)
 	case placeObject, placeEvalVars:
-		return p.obj.Delete(c, value.AtomKey(b.name))
+		return p.obj.Delete(a, value.AtomKey(b.name))
 	case placeUnresolvable:
 		return true
 	case placeStatic:
@@ -253,11 +253,11 @@ func (b *binding) deleteAt(frm *frame, p place) bool {
 
 func (b *binding) throwUninitialized(frm *frame) {
 	if b.kind == ir.LocalThis {
-		es.ThrowThisBeforeSuper(frm.c)
+		es.ThrowThisBeforeSuper(frm.agent)
 	}
-	es.ThrowUninitialized(frm.c, value.AtomKey(b.name))
+	es.ThrowUninitialized(frm.agent, value.AtomKey(b.name))
 }
 
 func (b *binding) throwUndefined(frm *frame) {
-	es.ThrowNotDefined(frm.c, value.AtomKey(b.name))
+	es.ThrowNotDefined(frm.agent, value.AtomKey(b.name))
 }

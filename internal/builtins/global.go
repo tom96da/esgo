@@ -82,22 +82,22 @@ var evalBuiltin = es.BuiltinFunction[globalFunctions]{
 	Intrinsic: es.Eval, Name: "eval", Length: 1, Method: globalFunctions.eval,
 }
 
-func (globalFunctions) eval(c *es.Agent, args []value.Value) value.Value {
+func (globalFunctions) eval(a *es.Agent, args []value.Value) value.Value {
 	if len(args) == 0 {
 		return value.Undefined()
 	}
-	if c.PerformEval == nil {
-		c.ThrowTypeError("code cannot be evaluated from source text in this agent")
+	if a.PerformEval == nil {
+		a.ThrowTypeError("code cannot be evaluated from source text in this agent")
 	}
-	return c.PerformEval(c, args[0])
+	return a.PerformEval(a, args[0])
 }
 
 var isFiniteBuiltin = es.BuiltinFunction[globalFunctions]{
 	Intrinsic: es.IsFinite, Name: "isFinite", Length: 1, Method: globalFunctions.isFinite,
 }
 
-func (globalFunctions) isFinite(c *es.Agent, args []value.Value) value.Value {
-	return value.Bool(isFinite(es.ToNumber(c, es.Argument(args, 0))))
+func (globalFunctions) isFinite(a *es.Agent, args []value.Value) value.Value {
+	return value.Bool(isFinite(es.ToNumber(a, es.Argument(args, 0))))
 }
 
 // isFinite reports whether num is a finite Number.
@@ -107,24 +107,24 @@ var isNaNBuiltin = es.BuiltinFunction[globalFunctions]{
 	Intrinsic: es.IsNaN, Name: "isNaN", Length: 1, Method: globalFunctions.isNaN,
 }
 
-func (globalFunctions) isNaN(c *es.Agent, args []value.Value) value.Value {
-	return value.Bool(math.IsNaN(es.ToNumber(c, es.Argument(args, 0))))
+func (globalFunctions) isNaN(a *es.Agent, args []value.Value) value.Value {
+	return value.Bool(math.IsNaN(es.ToNumber(a, es.Argument(args, 0))))
 }
 
 var parseFloatBuiltin = es.BuiltinFunction[globalFunctions]{
 	Intrinsic: es.ParseFloat, Name: "parseFloat", Length: 1, Method: globalFunctions.parseFloat,
 }
 
-func (globalFunctions) parseFloat(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(value.ParseFloat(es.ToString(c, es.Argument(args, 0))))
+func (globalFunctions) parseFloat(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(value.ParseFloat(es.ToString(a, es.Argument(args, 0))))
 }
 
 var parseIntBuiltin = es.BuiltinFunction[globalFunctions]{
 	Intrinsic: es.ParseInt, Name: "parseInt", Length: 2, Method: globalFunctions.parseInt,
 }
 
-func (globalFunctions) parseInt(c *es.Agent, args []value.Value) value.Value {
-	s := es.ToString(c, es.Argument(args, 0))
-	radix := value.ToInt32(es.ToNumber(c, es.Argument(args, 1)))
+func (globalFunctions) parseInt(a *es.Agent, args []value.Value) value.Value {
+	s := es.ToString(a, es.Argument(args, 0))
+	radix := value.ToInt32(es.ToNumber(a, es.Argument(args, 1)))
 	return value.Number(value.ParseInt(s, int(radix)))
 }

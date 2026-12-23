@@ -31,7 +31,7 @@ const typeAttribute = "type"
 
 // hostLoadImportedModule is HostLoadImportedModule. A specifier is a path relative to the file of the module that
 // imports it, or of the test otherwise, and the module is loaded at once.
-func (host *testHost) hostLoadImportedModule(c *es.Agent, referrer exec.Referrer, request ir.ModuleRequest,
+func (host *testHost) hostLoadImportedModule(a *es.Agent, referrer exec.Referrer, request ir.ModuleRequest,
 	payload *exec.Payload,
 ) {
 	base, realm := host.test.File, referrer.Realm
@@ -45,22 +45,22 @@ func (host *testHost) hostLoadImportedModule(c *es.Agent, referrer exec.Referrer
 	for _, attribute := range request.Attributes { // At most the type, as the host supports no other.
 		key.kind = moduleKind{isGiven: true, name: attribute[1]}
 	}
-	m, thrown := host.load(c, key)
-	exec.FinishLoadingImportedModule(c, referrer, request, payload, m, thrown)
+	m, thrown := host.load(a, key)
+	exec.FinishLoadingImportedModule(a, referrer, request, payload, m, thrown)
 }
 
 // load returns the module record of key, whose file it parses on the first request.
-func (host *testHost) load(c *es.Agent, key moduleKey) (*exec.Module, *es.Throw) {
+func (host *testHost) load(a *es.Agent, key moduleKey) (*exec.Module, *es.Throw) {
 	if m := host.modules[key]; m != nil {
 		return m, nil
 	}
 	if key.kind.isGiven && key.kind.name != "json" {
-		err := es.NewError(c, es.TypeError, "modules of the type "+es.QuoteName(key.kind.name)+" are not supported")
+		err := es.NewError(a, es.TypeError, "modules of the type "+es.QuoteName(key.kind.name)+" are not supported")
 		return nil, &es.Throw{Value: err.Value()}
 	}
 	text, err := host.read(key.path)
 	if err != nil {
-		return nil, &es.Throw{Value: es.NewError(c, es.Error, err.Error()).Value()}
+		return nil, &es.Throw{Value: es.NewError(a, es.Error, err.Error()).Value()}
 	}
 	m, thrown := host.parse(key, text)
 	if thrown != nil {

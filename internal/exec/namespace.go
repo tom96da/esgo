@@ -59,10 +59,10 @@ func setNamespaceMethods() {
 
 // newNamespace is ModuleNamespaceCreate. A cell of an export is the exporter's own cell, which exists from the
 // creation of its module, so the namespace keeps it.
-func newNamespace(c *es.Agent, exports []export) *es.Object {
+func newNamespace(a *es.Agent, exports []export) *es.Object {
 	namespaceKindOnce.Do(setNamespaceMethods)
 	object := &namespace{bindings: make(map[value.Key]namespaceBinding, len(exports))}
-	es.InitHeader(c, &object.Object, nil, namespaceKind)
+	es.InitHeader(a, &object.Object, nil, namespaceKind)
 	type sortKey struct {
 		key  value.Key
 		name value.String
@@ -88,22 +88,22 @@ func newNamespace(c *es.Agent, exports []export) *es.Object {
 
 func namespaceOf(o *es.Object) *namespace { return es.As[namespace](o) }
 
-func namespaceGetOwnProperty(c *es.Agent, o *es.Object, k value.Key) (es.PropertyDescriptor, bool) {
+func namespaceGetOwnProperty(a *es.Agent, o *es.Object, k value.Key) (es.PropertyDescriptor, bool) {
 	if k.IsSymbol() {
-		return o.OrdinaryGetOwnProperty(c, k)
+		return o.OrdinaryGetOwnProperty(a, k)
 	}
 	if _, ok := namespaceOf(o).bindings[k]; !ok {
 		return es.PropertyDescriptor{}, false
 	}
-	v := namespaceGet(c, o, k, o.Value())
+	v := namespaceGet(a, o, k, o.Value())
 	return es.DataDescriptor(v, es.AttrWritable|es.AttrEnumerable), true
 }
 
-func namespaceDefineOwnProperty(c *es.Agent, o *es.Object, k value.Key, desc es.PropertyDescriptor) bool {
+func namespaceDefineOwnProperty(a *es.Agent, o *es.Object, k value.Key, desc es.PropertyDescriptor) bool {
 	if k.IsSymbol() {
-		return o.OrdinaryDefineOwnProperty(c, k, desc)
+		return o.OrdinaryDefineOwnProperty(a, k, desc)
 	}
-	current, ok := namespaceGetOwnProperty(c, o, k)
+	current, ok := namespaceGetOwnProperty(a, o, k)
 	switch {
 	case !ok,
 		desc.Has&es.HasConfigurable != 0 && desc.Attrs&es.AttrConfigurable != 0,
@@ -117,40 +117,40 @@ func namespaceDefineOwnProperty(c *es.Agent, o *es.Object, k value.Key, desc es.
 	return true
 }
 
-func namespaceHasProperty(c *es.Agent, o *es.Object, k value.Key) bool {
+func namespaceHasProperty(a *es.Agent, o *es.Object, k value.Key) bool {
 	if k.IsSymbol() {
-		return o.OrdinaryHasProperty(c, k)
+		return o.OrdinaryHasProperty(a, k)
 	}
 	_, ok := namespaceOf(o).bindings[k]
 	return ok
 }
 
-func namespaceGet(c *es.Agent, o *es.Object, k value.Key, receiver value.Value) value.Value {
+func namespaceGet(a *es.Agent, o *es.Object, k value.Key, receiver value.Value) value.Value {
 	if k.IsSymbol() {
-		return o.OrdinaryGet(c, k, receiver)
+		return o.OrdinaryGet(a, k, receiver)
 	}
 	binding, ok := namespaceOf(o).bindings[k]
 	switch {
 	case !ok:
 		return value.Undefined()
 	case binding.module != nil:
-		return GetModuleNamespace(c, binding.module).Value()
+		return GetModuleNamespace(a, binding.module).Value()
 	}
 	v := binding.cell.V
 	if v.IsUninitialized() {
-		es.ThrowUninitialized(c, k)
+		es.ThrowUninitialized(a, k)
 	}
 	return v
 }
 
-func namespaceDelete(c *es.Agent, o *es.Object, k value.Key) bool {
+func namespaceDelete(a *es.Agent, o *es.Object, k value.Key) bool {
 	if k.IsSymbol() {
-		return o.OrdinaryDelete(c, k)
+		return o.OrdinaryDelete(a, k)
 	}
 	_, ok := namespaceOf(o).bindings[k]
 	return !ok
 }
 
-func namespaceOwnPropertyKeys(c *es.Agent, o *es.Object) []value.Key {
-	return append(slices.Clone(namespaceOf(o).exports), o.OrdinaryOwnPropertyKeys(c)...)
+func namespaceOwnPropertyKeys(a *es.Agent, o *es.Object) []value.Key {
+	return append(slices.Clone(namespaceOf(o).exports), o.OrdinaryOwnPropertyKeys(a)...)
 }

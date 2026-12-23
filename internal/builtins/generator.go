@@ -31,17 +31,17 @@ var generatorPrototypeBuiltin = es.BuiltinObject[generatorPrototype]{
 	},
 }
 
-func (recv generatorPrototype) next(c *es.Agent, args []value.Value) value.Value {
-	return es.GeneratorResume(c, recv.this, es.Argument(args, 0), "")
+func (recv generatorPrototype) next(a *es.Agent, args []value.Value) value.Value {
+	return es.GeneratorResume(a, recv.this, es.Argument(args, 0), "")
 }
 
 // returnValue is the return method.
-func (recv generatorPrototype) returnValue(c *es.Agent, args []value.Value) value.Value {
-	return es.GeneratorResumeAbrupt(c, recv.this, es.CompletionReturn, es.Argument(args, 0), "")
+func (recv generatorPrototype) returnValue(a *es.Agent, args []value.Value) value.Value {
+	return es.GeneratorResumeAbrupt(a, recv.this, es.CompletionReturn, es.Argument(args, 0), "")
 }
 
-func (recv generatorPrototype) throw(c *es.Agent, args []value.Value) value.Value {
-	return es.GeneratorResumeAbrupt(c, recv.this, es.CompletionThrow, es.Argument(args, 0), "")
+func (recv generatorPrototype) throw(a *es.Agent, args []value.Value) value.Value {
+	return es.GeneratorResumeAbrupt(a, recv.this, es.CompletionThrow, es.Argument(args, 0), "")
 }
 
 // asyncGeneratorPrototype is the this value of the methods of async generators, which take any value, as they reject
@@ -66,28 +66,28 @@ var asyncGeneratorPrototypeBuiltin = es.BuiltinObject[asyncGeneratorPrototype]{
 	},
 }
 
-func (recv asyncGeneratorPrototype) next(c *es.Agent, args []value.Value) value.Value {
-	capability := es.NewPromiseCapabilityIntrinsic(c)
-	gen, ok := recv.validate(c, capability)
+func (recv asyncGeneratorPrototype) next(a *es.Agent, args []value.Value) value.Value {
+	capability := es.NewPromiseCapabilityIntrinsic(a)
+	gen, ok := recv.validate(a, capability)
 	if !ok {
 		return capability.Promise.Value()
 	}
 	if gen.State == es.GeneratorCompleted {
-		result := es.CreateIteratorResultObject(c, value.Undefined(), true)
-		es.Call(c, capability.Resolve, value.Undefined(), result.Value())
+		result := es.CreateIteratorResultObject(a, value.Undefined(), true)
+		es.Call(a, capability.Resolve, value.Undefined(), result.Value())
 		return capability.Promise.Value()
 	}
 	v := es.Argument(args, 0)
 	gen.AsyncGeneratorEnqueue(es.CompletionNormal, v, capability)
 	if gen.State == es.GeneratorSuspendedStart || gen.State == es.GeneratorSuspendedYield {
-		gen.AsyncGeneratorResume(c, es.CompletionNormal, v)
+		gen.AsyncGeneratorResume(a, es.CompletionNormal, v)
 	}
 	return capability.Promise.Value()
 }
 
-func (recv asyncGeneratorPrototype) returnValue(c *es.Agent, args []value.Value) value.Value {
-	capability := es.NewPromiseCapabilityIntrinsic(c)
-	gen, ok := recv.validate(c, capability)
+func (recv asyncGeneratorPrototype) returnValue(a *es.Agent, args []value.Value) value.Value {
+	capability := es.NewPromiseCapabilityIntrinsic(a)
+	gen, ok := recv.validate(a, capability)
 	if !ok {
 		return capability.Promise.Value()
 	}
@@ -96,17 +96,17 @@ func (recv asyncGeneratorPrototype) returnValue(c *es.Agent, args []value.Value)
 	switch gen.State {
 	case es.GeneratorSuspendedStart, es.GeneratorCompleted:
 		gen.State, gen.Body = es.GeneratorDrainingQueue, nil
-		gen.AsyncGeneratorAwaitReturn(c)
+		gen.AsyncGeneratorAwaitReturn(a)
 	case es.GeneratorSuspendedYield:
-		gen.AsyncGeneratorResume(c, es.CompletionReturn, v)
+		gen.AsyncGeneratorResume(a, es.CompletionReturn, v)
 	case es.GeneratorExecuting, es.GeneratorDrainingQueue:
 	}
 	return capability.Promise.Value()
 }
 
-func (recv asyncGeneratorPrototype) throw(c *es.Agent, args []value.Value) value.Value {
-	capability := es.NewPromiseCapabilityIntrinsic(c)
-	gen, ok := recv.validate(c, capability)
+func (recv asyncGeneratorPrototype) throw(a *es.Agent, args []value.Value) value.Value {
+	capability := es.NewPromiseCapabilityIntrinsic(a)
+	gen, ok := recv.validate(a, capability)
 	if !ok {
 		return capability.Promise.Value()
 	}
@@ -115,19 +115,19 @@ func (recv asyncGeneratorPrototype) throw(c *es.Agent, args []value.Value) value
 		gen.State, gen.Body = es.GeneratorCompleted, nil
 	}
 	if gen.State == es.GeneratorCompleted {
-		es.Call(c, capability.Reject, value.Undefined(), exception)
+		es.Call(a, capability.Reject, value.Undefined(), exception)
 		return capability.Promise.Value()
 	}
 	gen.AsyncGeneratorEnqueue(es.CompletionThrow, exception, capability)
 	if gen.State == es.GeneratorSuspendedYield {
-		gen.AsyncGeneratorResume(c, es.CompletionThrow, exception)
+		gen.AsyncGeneratorResume(a, es.CompletionThrow, exception)
 	}
 	return capability.Promise.Value()
 }
 
 // validate is AsyncGeneratorValidate with IfAbruptRejectPromise, and reports whether the this value is right.
-func (recv asyncGeneratorPrototype) validate(c *es.Agent, capability *es.PromiseCapability) (*es.Generator, bool) {
+func (recv asyncGeneratorPrototype) validate(a *es.Agent, capability *es.PromiseCapability) (*es.Generator, bool) {
 	var gen *es.Generator
-	ok := es.IfAbruptRejectPromise(c, capability, func() { gen = es.AsyncGeneratorValidate(c, recv.this, "") })
+	ok := es.IfAbruptRejectPromise(a, capability, func() { gen = es.AsyncGeneratorValidate(a, recv.this, "") })
 	return gen, ok
 }

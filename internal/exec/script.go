@@ -19,14 +19,14 @@ type Script struct {
 
 // GlobalDeclarationInstantiation is the part of GlobalDeclarationInstantiation before the functions and variables are
 // created, which may throw. It returns the names that functions in blocks declared as vars (B.3.2).
-func GlobalDeclarationInstantiation(c *es.Agent, r *es.Realm, script *ir.Script) map[string]bool {
-	checkGlobalDeclarations(c, r, script)
+func GlobalDeclarationInstantiation(a *es.Agent, r *es.Realm, script *ir.Script) map[string]bool {
+	checkGlobalDeclarations(a, r, script)
 	defs := map[string]bool{}
 	if !script.Strict {
 		for _, n := range script.AnnexBNames {
 			name := value.Intern(n)
-			if !r.HasLexicalDeclaration(name) && r.CanDeclareGlobalVar(c, name) {
-				r.CreateGlobalVarBinding(c, name, false)
+			if !r.HasLexicalDeclaration(name) && r.CanDeclareGlobalVar(a, name) {
+				r.CreateGlobalVarBinding(a, name, false)
 				defs[n] = true
 			}
 		}
@@ -38,31 +38,31 @@ func GlobalDeclarationInstantiation(c *es.Agent, r *es.Realm, script *ir.Script)
 }
 
 // checkGlobalDeclarations throws when a declaration of a script conflicts with the global environment.
-func checkGlobalDeclarations(c *es.Agent, r *es.Realm, script *ir.Script) {
+func checkGlobalDeclarations(a *es.Agent, r *es.Realm, script *ir.Script) {
 	for _, lex := range script.LexNames {
 		name := value.Intern(lex.Name)
-		if r.HasLexicalDeclaration(name) || r.HasRestrictedGlobalProperty(c, name) {
-			c.ThrowSyntaxError("the global " + es.QuoteName(lex.Name) + " is already declared")
+		if r.HasLexicalDeclaration(name) || r.HasRestrictedGlobalProperty(a, name) {
+			a.ThrowSyntaxError("the global " + es.QuoteName(lex.Name) + " is already declared")
 		}
 	}
 	for _, n := range append(slices.Clone(script.VarNames), initNames(script.Funcs)...) {
 		if r.HasLexicalDeclaration(value.Intern(n)) {
-			c.ThrowSyntaxError("the global " + es.QuoteName(n) + " is already declared")
+			a.ThrowSyntaxError("the global " + es.QuoteName(n) + " is already declared")
 		}
 	}
-	CheckGlobalDefinable(c, r, script.Funcs, script.VarNames)
+	CheckGlobalDefinable(a, r, script.Funcs, script.VarNames)
 }
 
 // CheckGlobalDefinable throws TypeError when the global object cannot take a function or a var of global code.
-func CheckGlobalDefinable(c *es.Agent, r *es.Realm, funcs []ir.FuncInit, varNames []string) {
+func CheckGlobalDefinable(a *es.Agent, r *es.Realm, funcs []ir.FuncInit, varNames []string) {
 	for _, init := range funcs {
-		if !r.CanDeclareGlobalFunction(c, value.Intern(init.Target.Name)) {
-			c.ThrowTypeError("cannot declare the global function " + es.QuoteName(init.Target.Name))
+		if !r.CanDeclareGlobalFunction(a, value.Intern(init.Target.Name)) {
+			a.ThrowTypeError("cannot declare the global function " + es.QuoteName(init.Target.Name))
 		}
 	}
 	for _, n := range varNames {
-		if !ir.DeclaresFunc(funcs, n) && !r.CanDeclareGlobalVar(c, value.Intern(n)) {
-			c.ThrowTypeError("cannot declare the global variable " + es.QuoteName(n))
+		if !ir.DeclaresFunc(funcs, n) && !r.CanDeclareGlobalVar(a, value.Intern(n)) {
+			a.ThrowTypeError("cannot declare the global variable " + es.QuoteName(n))
 		}
 	}
 }
@@ -87,10 +87,10 @@ type Referrer struct {
 type Hooks struct {
 	// LoadImportedModule is HostLoadImportedModule. The host finishes the load with payload, at once or later. Nil
 	// fails every load with a TypeError.
-	LoadImportedModule func(c *es.Agent, referrer Referrer, request ir.ModuleRequest, payload *Payload)
+	LoadImportedModule func(a *es.Agent, referrer Referrer, request ir.ModuleRequest, payload *Payload)
 	// ImportAttributes is HostGetSupportedImportAttributes, the keys of import attributes that the host supports.
 	ImportAttributes []string
 	// ImportMeta fills a new import.meta object of a module, as HostGetImportMetaProperties and
 	// HostFinalizeImportMeta do. Nil leaves it empty.
-	ImportMeta func(c *es.Agent, meta *es.Object, m *Module)
+	ImportMeta func(a *es.Agent, meta *es.Object, m *Module)
 }

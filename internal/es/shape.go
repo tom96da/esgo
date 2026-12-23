@@ -87,12 +87,12 @@ func newShape(proto *Object, kind *ObjectKind, props []property, flags uint8) *S
 
 // rootShape returns the empty extensible shape for objects of kind with the prototype proto. It is kept on the
 // prototype or on the agent, which avoids a lock for the process.
-func rootShape(c *Agent, proto *Object, kind *ObjectKind) *Shape {
+func rootShape(a *Agent, proto *Object, kind *ObjectKind) *Shape {
 	if proto == nil {
-		if c.nullRoots == nil {
-			c.nullRoots = map[*ObjectKind]*Shape{}
+		if a.nullRoots == nil {
+			a.nullRoots = map[*ObjectKind]*Shape{}
 		}
-		return rootIn(c.nullRoots, nil, kind)
+		return rootIn(a.nullRoots, nil, kind)
 	}
 	ext := proto.extension()
 	if kind != ordinaryKind {
@@ -328,12 +328,12 @@ func (s *Shape) withRemoved(i int) *Shape {
 
 // withProto returns a shape like s with another prototype. It rebuilds the properties from the new root, so that
 // objects that change their prototype the same way share shapes again.
-func (s *Shape) withProto(c *Agent, proto *Object) *Shape {
+func (s *Shape) withProto(a *Agent, proto *Object) *Shape {
 	if s.dictionary() {
 		s.proto = proto
 		return s
 	}
-	next := rootShape(c, proto, s.kind)
+	next := rootShape(a, proto, s.kind)
 	for _, p := range s.props {
 		next = next.withAdded(p.key, p.attrs)
 	}

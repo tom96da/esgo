@@ -23,22 +23,22 @@ type Interp struct {
 	frames []*frame               // The frames of calls by their depth, reused from call to call.
 }
 
-// New returns the interpreter of the agent c, whose hooks and code slots in state it fills. Eval code and dynamic
+// New returns the interpreter of an agent, whose hooks and code slots in state it fills. Eval code and dynamic
 // functions are parsed with the proposals of features.
-func New(c *es.Agent, state *exec.State, features feature.Set) *Interp {
-	in := &Interp{agent: c, state: state, features: features, units: map[*ir.Function]*unit{}}
-	c.PerformEval = func(_ *es.Agent, x value.Value) value.Value {
+func New(a *es.Agent, state *exec.State, features feature.Set) *Interp {
+	in := &Interp{agent: a, state: state, features: features, units: map[*ir.Function]*unit{}}
+	a.PerformEval = func(_ *es.Agent, x value.Value) value.Value {
 		return in.performEval(x, &evalCall{ctx: lower.IndirectEvalContext()})
 	}
-	c.CreateDynamicFunction = in.createDynamicFunction
-	c.ReleaseFrames = in.releaseFrames
+	a.CreateDynamicFunction = in.createDynamicFunction
+	a.ReleaseFrames = in.releaseFrames
 	return in
 }
 
 // frameAt returns the frame of a call at depth d.
 func (in *Interp) frameAt(d int) *frame {
 	for len(in.frames) <= d {
-		in.frames = append(in.frames, &frame{c: in.agent})
+		in.frames = append(in.frames, &frame{agent: in.agent})
 	}
 	return in.frames[d]
 }

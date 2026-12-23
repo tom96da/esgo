@@ -63,45 +63,45 @@ var symbolBuiltin = es.BuiltinClass{
 	},
 }
 
-func (symbolConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+func (symbolConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget != nil {
-		c.ThrowTypeError(es.QuoteName("Symbol") + " cannot be called with new")
+		a.ThrowTypeError(es.QuoteName("Symbol") + " cannot be called with new")
 	}
 	desc := es.Argument(args, 0)
 	if !desc.IsUndefined() {
-		desc = es.ToString(c, desc).Value()
+		desc = es.ToString(a, desc).Value()
 	}
 	return value.FromSymbol(value.NewSymbol(desc))
 }
 
 // forKey is Symbol.for.
-func (symbolConstructor) forKey(c *es.Agent, args []value.Value) value.Value {
-	return value.FromSymbol(es.GlobalSymbol(c, es.ToString(c, es.Argument(args, 0))))
+func (symbolConstructor) forKey(a *es.Agent, args []value.Value) value.Value {
+	return value.FromSymbol(es.GlobalSymbol(a, es.ToString(a, es.Argument(args, 0))))
 }
 
-func (symbolConstructor) keyFor(c *es.Agent, args []value.Value) value.Value {
+func (symbolConstructor) keyFor(a *es.Agent, args []value.Value) value.Value {
 	sym := es.Argument(args, 0)
 	if !sym.IsSymbol() {
-		c.ThrowTypeError(es.NotA("the argument of Symbol.keyFor", sym, "a Symbol"))
+		a.ThrowTypeError(es.NotA("the argument of Symbol.keyFor", sym, "a Symbol"))
 	}
-	return es.KeyForSymbol(c, sym.Symbol())
+	return es.KeyForSymbol(a, sym.Symbol())
 }
 
 func (s symbolValue) description(_ *es.Agent) value.Value {
 	return s.Symbol().Description()
 }
 
-func (s symbolValue) toString(c *es.Agent, _ []value.Value) value.Value {
-	return symbolDescriptiveString(c, s.Symbol())
+func (s symbolValue) toString(a *es.Agent, _ []value.Value) value.Value {
+	return symbolDescriptiveString(a, s.Symbol())
 }
 
 // symbolDescriptiveString is SymbolDescriptiveString.
-func symbolDescriptiveString(c *es.Agent, sym *value.Atom) value.Value {
+func symbolDescriptiveString(a *es.Agent, sym *value.Atom) value.Value {
 	desc := value.Empty()
 	if d := sym.Description(); !d.IsUndefined() {
 		desc = d.Str()
 	}
-	return es.Concat(c, es.GoString("Symbol("), desc, es.GoString(")")).Value()
+	return es.Concat(a, es.GoString("Symbol("), desc, es.GoString(")")).Value()
 }
 
 func (s symbolValue) valueOf(_ *es.Agent, _ []value.Value) value.Value {

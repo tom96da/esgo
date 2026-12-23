@@ -311,93 +311,93 @@ var float64ArrayBuiltin = es.BuiltinClass{
 	},
 }
 
-func (ctor typedArrayConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+func (ctor typedArrayConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	t := ctor.elementType
 	if newTarget == nil {
-		c.ThrowTypeError(es.QuoteName(typedArrayConstructors[t].name) + " cannot be called without new")
+		a.ThrowTypeError(es.QuoteName(typedArrayConstructors[t].name) + " cannot be called without new")
 	}
 	first := es.Argument(args, 0)
 	if !first.IsObject() {
-		length := es.ToIndex(c, first, "the length of the TypedArray")
-		return allocateTypedArray(c, ctor.prototype(c, newTarget), t, length).Value()
+		length := es.ToIndex(a, first, "the length of the TypedArray")
+		return allocateTypedArray(a, ctor.prototype(a, newTarget), t, length).Value()
 	}
-	proto := ctor.prototype(c, newTarget)
-	if source, ok := es.AsTypedArray(c, first); ok {
-		return typedArrayFromTypedArray(c, proto, t, typedArray{source}).Value()
+	proto := ctor.prototype(a, newTarget)
+	if source, ok := es.AsTypedArray(a, first); ok {
+		return typedArrayFromTypedArray(a, proto, t, typedArray{source}).Value()
 	}
-	if buffer, ok := es.AsArrayBuffer(c, first); ok {
-		return typedArrayFromArrayBuffer(c, proto, t, buffer, es.Argument(args, 1), es.Argument(args, 2)).Value()
+	if buffer, ok := es.AsArrayBuffer(a, first); ok {
+		return typedArrayFromArrayBuffer(a, proto, t, buffer, es.Argument(args, 1), es.Argument(args, 2)).Value()
 	}
-	elements := elementsOf(c, first)
-	ta := allocateTypedArray(c, proto, t, elements.length)
+	elements := elementsOf(a, first)
+	ta := allocateTypedArray(a, proto, t, elements.length)
 	for k := 0; float64(k) < elements.length; k++ {
-		c.Safepoint()
-		ta.SetElement(c, k, elements.get(c, k))
+		a.Safepoint()
+		ta.SetElement(a, k, elements.get(a, k))
 	}
 	return ta.Value()
 }
 
-func (ctor typedArrayConstructor) prototype(c *es.Agent, newTarget *es.Object) *es.Object {
-	return es.GetPrototypeFromConstructor(c, newTarget, typedArrayConstructors[ctor.elementType].proto)
+func (ctor typedArrayConstructor) prototype(a *es.Agent, newTarget *es.Object) *es.Object {
+	return es.GetPrototypeFromConstructor(a, newTarget, typedArrayConstructors[ctor.elementType].proto)
 }
 
 // allocateTypedArray is AllocateTypedArray with a length and a prototype.
-func allocateTypedArray(c *es.Agent, proto *es.Object, t es.ElementType, length float64) *es.TypedArray {
-	block := es.CreateByteDataBlock(c, length*float64(t.Size()))
-	return es.NewTypedArray(c, proto, t, es.NewArrayBuffer(c, block), 0, int(length))
+func allocateTypedArray(a *es.Agent, proto *es.Object, t es.ElementType, length float64) *es.TypedArray {
+	block := es.CreateByteDataBlock(a, length*float64(t.Size()))
+	return es.NewTypedArray(a, proto, t, es.NewArrayBuffer(a, block), 0, int(length))
 }
 
 // typedArrayFromTypedArray is InitializeTypedArrayFromTypedArray.
-func typedArrayFromTypedArray(c *es.Agent, proto *es.Object, t es.ElementType, source typedArray) *es.TypedArray {
-	ta := allocateTypedArray(c, proto, t, float64(source.validate(c)))
-	requireSameContent(c, t, source.ElementType())
+func typedArrayFromTypedArray(a *es.Agent, proto *es.Object, t es.ElementType, source typedArray) *es.TypedArray {
+	ta := allocateTypedArray(a, proto, t, float64(source.validate(a)))
+	requireSameContent(a, t, source.ElementType())
 	from, _ := source.Elements()
 	to, _ := ta.Elements()
-	copyElements(c, t, to, source.ElementType(), from)
+	copyElements(a, t, to, source.ElementType(), from)
 	return ta
 }
 
 // copyElements stores the elements of type sourceType in source as elements of type t in target. The two may overlap
 // only when their types are the same. The types are both of BigInts or both of Numbers.
-func copyElements(c *es.Agent, t es.ElementType, target []byte, sourceType es.ElementType, source []byte) {
+func copyElements(a *es.Agent, t es.ElementType, target []byte, sourceType es.ElementType, source []byte) {
 	if t == sourceType || t.IsBigInt() {
 		copy(target, source) // Avoids a BigInt for each element, as both types of BigInts keep the same bits.
 		return
 	}
 	size, sourceSize := t.Size(), sourceType.Size()
 	for len(source) > 0 {
-		c.Safepoint()
+		a.Safepoint()
 		t.Set(target, sourceType.Get(source))
 		target, source = target[size:], source[sourceSize:]
 	}
 }
 
 // typedArrayFromArrayBuffer is InitializeTypedArrayFromArrayBuffer.
-func typedArrayFromArrayBuffer(c *es.Agent, proto *es.Object, t es.ElementType, buffer *es.ArrayBuffer,
+func typedArrayFromArrayBuffer(a *es.Agent, proto *es.Object, t es.ElementType, buffer *es.ArrayBuffer,
 	byteOffset, length value.Value,
 ) *es.TypedArray {
 	size := float64(t.Size())
-	offset := es.ToIndex(c, byteOffset, "the byte offset")
-	requireAligned(c, t, offset, "the byte offset")
+	offset := es.ToIndex(a, byteOffset, "the byte offset")
+	requireAligned(a, t, offset, "the byte offset")
 	newLength := float64(es.AutoLength)
 	if !length.IsUndefined() {
-		newLength = es.ToIndex(c, length, "the length of the TypedArray")
+		newLength = es.ToIndex(a, length, "the length of the TypedArray")
 	}
-	requireAttached(c, buffer)
+	requireAttached(a, buffer)
 	bufferByteLength := float64(len(buffer.Bytes()))
 	if length.IsUndefined() && buffer.IsFixedLength() {
-		requireAligned(c, t, bufferByteLength, "the length of the ArrayBuffer")
+		requireAligned(a, t, bufferByteLength, "the length of the ArrayBuffer")
 		newLength = max((bufferByteLength-offset)/size, 0)
 	}
 	if offset > bufferByteLength || newLength >= 0 && offset+newLength*size > bufferByteLength {
-		c.ThrowRangeError("the TypedArray is out of the bounds of the ArrayBuffer")
+		a.ThrowRangeError("the TypedArray is out of the bounds of the ArrayBuffer")
 	}
-	return es.NewTypedArray(c, proto, t, buffer, int(offset), int(newLength))
+	return es.NewTypedArray(a, proto, t, buffer, int(offset), int(newLength))
 }
 
 // requireAligned throws RangeError when n, which a message calls by its role, is no multiple of the size of t.
-func requireAligned(c *es.Agent, t es.ElementType, n float64, role string) {
+func requireAligned(a *es.Agent, t es.ElementType, n float64, role string) {
 	if t.Size() > 1 && int(n)%t.Size() != 0 {
-		c.ThrowRangeError(role + " must be a multiple of the size of an element")
+		a.ThrowRangeError(role + " must be a multiple of the size of an element")
 	}
 }

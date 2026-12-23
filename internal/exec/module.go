@@ -85,7 +85,7 @@ func (m *Module) isCyclic() bool { return m.Code != nil }
 // Tier makes the function objects that module code needs.
 type Tier interface {
 	// Instantiate creates the function object of the declaration fn of the module m.
-	Instantiate(c *es.Agent, m *Module, fn *ir.Function) *es.Function
+	Instantiate(a *es.Agent, m *Module, fn *ir.Function) *es.Function
 	// ExecuteModule runs the body of m, which throws when capability is nil, and settles capability otherwise.
-	ExecuteModule(c *es.Agent, m *Module, capability *es.PromiseCapability)
+	ExecuteModule(a *es.Agent, m *Module, capability *es.PromiseCapability)
 }

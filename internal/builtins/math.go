@@ -71,69 +71,69 @@ var mathBuiltin = es.BuiltinObject[mathFunctions]{
 }
 
 // numberArgument returns the first argument as a Number.
-func numberArgument(c *es.Agent, args []value.Value) float64 {
-	return es.ToNumber(c, es.Argument(args, 0))
+func numberArgument(a *es.Agent, args []value.Value) float64 {
+	return es.ToNumber(a, es.Argument(args, 0))
 }
 
-func (mathFunctions) abs(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(math.Abs(numberArgument(c, args)))
+func (mathFunctions) abs(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(math.Abs(numberArgument(a, args)))
 }
 
-func (mathFunctions) acos(c *es.Agent, args []value.Value) value.Value {
-	n := numberArgument(c, args)
+func (mathFunctions) acos(a *es.Agent, args []value.Value) value.Value {
+	n := numberArgument(a, args)
 	half := math.Atan2(math.Sqrt(1-n), math.Sqrt(1+n)) // Keeps the digits that math.Acos loses near 1.
 	return value.Number(2 * half)
 }
 
-func (mathFunctions) acosh(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(math.Acosh(numberArgument(c, args)))
+func (mathFunctions) acosh(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(math.Acosh(numberArgument(a, args)))
 }
 
-func (mathFunctions) asin(c *es.Agent, args []value.Value) value.Value {
-	n := numberArgument(c, args)
+func (mathFunctions) asin(a *es.Agent, args []value.Value) value.Value {
+	n := numberArgument(a, args)
 	angle := math.Atan2(math.Abs(n), math.Sqrt((1-n)*(1+n))) // Keeps the digits that math.Asin loses near 1.
 	return value.Number(math.Copysign(angle, n))
 }
 
-func (mathFunctions) asinh(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(math.Asinh(numberArgument(c, args)))
+func (mathFunctions) asinh(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(math.Asinh(numberArgument(a, args)))
 }
 
-func (mathFunctions) atan(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(math.Atan(numberArgument(c, args)))
+func (mathFunctions) atan(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(math.Atan(numberArgument(a, args)))
 }
 
-func (mathFunctions) atanh(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(math.Atanh(numberArgument(c, args)))
+func (mathFunctions) atanh(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(math.Atanh(numberArgument(a, args)))
 }
 
-func (mathFunctions) atan2(c *es.Agent, args []value.Value) value.Value {
-	y := es.ToNumber(c, es.Argument(args, 0))
-	angle := math.Atan2(y, es.ToNumber(c, es.Argument(args, 1)))
+func (mathFunctions) atan2(a *es.Agent, args []value.Value) value.Value {
+	y := es.ToNumber(a, es.Argument(args, 0))
+	angle := math.Atan2(y, es.ToNumber(a, es.Argument(args, 1)))
 	return value.Number(math.Copysign(angle, y)) // Restores the sign that math.Atan2 loses when y/x is too small.
 }
 
-func (mathFunctions) cbrt(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(math.Cbrt(numberArgument(c, args)))
+func (mathFunctions) cbrt(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(math.Cbrt(numberArgument(a, args)))
 }
 
-func (mathFunctions) ceil(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(math.Ceil(numberArgument(c, args)))
+func (mathFunctions) ceil(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(math.Ceil(numberArgument(a, args)))
 }
 
-func (mathFunctions) clz32(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(float64(bits.LeadingZeros32(value.ToUint32(numberArgument(c, args)))))
+func (mathFunctions) clz32(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(float64(bits.LeadingZeros32(value.ToUint32(numberArgument(a, args)))))
 }
 
-func (mathFunctions) cos(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(cosine(numberArgument(c, args)))
+func (mathFunctions) cos(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(cosine(numberArgument(a, args)))
 }
 
 // largeHyperbolic is far above where cosh and sinh become half of an exponential function.
 const largeHyperbolic = 700
 
-func (mathFunctions) cosh(c *es.Agent, args []value.Value) value.Value {
-	n := numberArgument(c, args)
+func (mathFunctions) cosh(a *es.Agent, args []value.Value) value.Value {
+	n := numberArgument(a, args)
 	if math.Abs(n) < largeHyperbolic {
 		return value.Number(math.Cosh(n))
 	}
@@ -141,37 +141,37 @@ func (mathFunctions) cosh(c *es.Agent, args []value.Value) value.Value {
 	return value.Number(root / 2 * root)
 }
 
-func (mathFunctions) exp(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(value.Exp(numberArgument(c, args)))
+func (mathFunctions) exp(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(value.Exp(numberArgument(a, args)))
 }
 
-func (mathFunctions) expm1(c *es.Agent, args []value.Value) value.Value {
+func (mathFunctions) expm1(a *es.Agent, args []value.Value) value.Value {
 	const withoutOne = 64 // From here on, the one is less than the last digit of the result.
-	n := numberArgument(c, args)
+	n := numberArgument(a, args)
 	if n >= withoutOne {
 		return value.Number(value.Exp(n)) // Keeps the largest result, for which math.Expm1 gives Infinity.
 	}
 	return value.Number(math.Expm1(n))
 }
 
-func (mathFunctions) floor(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(math.Floor(numberArgument(c, args)))
+func (mathFunctions) floor(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(math.Floor(numberArgument(a, args)))
 }
 
-func (mathFunctions) fround(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(float64(float32(numberArgument(c, args))))
+func (mathFunctions) fround(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(float64(float32(numberArgument(a, args))))
 }
 
-func (mathFunctions) f16round(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(value.Float16FromBits(value.Float16Bits(numberArgument(c, args))))
+func (mathFunctions) f16round(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(value.Float16FromBits(value.Float16Bits(numberArgument(a, args))))
 }
 
-func (mathFunctions) hypot(c *es.Agent, args []value.Value) value.Value {
+func (mathFunctions) hypot(a *es.Agent, args []value.Value) value.Value {
 	numbers := make([]float64, len(args))
 	largest := float64(0)
 	for i, arg := range args {
-		c.Safepoint()
-		numbers[i] = math.Abs(es.ToNumber(c, arg))
+		a.Safepoint()
+		numbers[i] = math.Abs(es.ToNumber(a, arg))
 		largest = max(largest, numbers[i])
 	}
 	for _, n := range numbers {
@@ -196,56 +196,56 @@ func (mathFunctions) hypot(c *es.Agent, args []value.Value) value.Value {
 	return value.Number(math.Ldexp(math.Sqrt(sum+rest), exp))
 }
 
-func (mathFunctions) imul(c *es.Agent, args []value.Value) value.Value {
-	x := value.ToInt32(es.ToNumber(c, es.Argument(args, 0)))
-	return value.Number(float64(x * value.ToInt32(es.ToNumber(c, es.Argument(args, 1)))))
+func (mathFunctions) imul(a *es.Agent, args []value.Value) value.Value {
+	x := value.ToInt32(es.ToNumber(a, es.Argument(args, 0)))
+	return value.Number(float64(x * value.ToInt32(es.ToNumber(a, es.Argument(args, 1)))))
 }
 
-func (mathFunctions) log(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(value.Log(numberArgument(c, args)))
+func (mathFunctions) log(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(value.Log(numberArgument(a, args)))
 }
 
-func (mathFunctions) log1p(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(math.Log1p(numberArgument(c, args)))
+func (mathFunctions) log1p(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(math.Log1p(numberArgument(a, args)))
 }
 
-func (mathFunctions) log10(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(value.Log10(numberArgument(c, args)))
+func (mathFunctions) log10(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(value.Log10(numberArgument(a, args)))
 }
 
-func (mathFunctions) log2(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(value.Log2(numberArgument(c, args)))
+func (mathFunctions) log2(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(value.Log2(numberArgument(a, args)))
 }
 
-func (mathFunctions) max(c *es.Agent, args []value.Value) value.Value {
+func (mathFunctions) max(a *es.Agent, args []value.Value) value.Value {
 	highest := math.Inf(-1)
 	for _, arg := range args {
-		c.Safepoint()
-		highest = max(highest, es.ToNumber(c, arg))
+		a.Safepoint()
+		highest = max(highest, es.ToNumber(a, arg))
 	}
 	return value.Number(highest)
 }
 
-func (mathFunctions) min(c *es.Agent, args []value.Value) value.Value {
+func (mathFunctions) min(a *es.Agent, args []value.Value) value.Value {
 	lowest := math.Inf(1)
 	for _, arg := range args {
-		c.Safepoint()
-		lowest = min(lowest, es.ToNumber(c, arg))
+		a.Safepoint()
+		lowest = min(lowest, es.ToNumber(a, arg))
 	}
 	return value.Number(lowest)
 }
 
-func (mathFunctions) pow(c *es.Agent, args []value.Value) value.Value {
-	base := es.ToNumber(c, es.Argument(args, 0))
-	return value.Number(value.NumberExponentiate(base, es.ToNumber(c, es.Argument(args, 1))))
+func (mathFunctions) pow(a *es.Agent, args []value.Value) value.Value {
+	base := es.ToNumber(a, es.Argument(args, 0))
+	return value.Number(value.NumberExponentiate(base, es.ToNumber(a, es.Argument(args, 1))))
 }
 
 func (mathFunctions) random(*es.Agent, []value.Value) value.Value {
 	return value.Number(rand.Float64()) //nolint:gosec // the specification asks for no secure numbers
 }
 
-func (mathFunctions) round(c *es.Agent, args []value.Value) value.Value {
-	n := numberArgument(c, args)
+func (mathFunctions) round(a *es.Agent, args []value.Value) value.Value {
+	n := numberArgument(a, args)
 	rounded := math.Floor(n)
 	if n-rounded >= 1.0/2 {
 		rounded++
@@ -253,20 +253,20 @@ func (mathFunctions) round(c *es.Agent, args []value.Value) value.Value {
 	return value.Number(math.Copysign(rounded, n))
 }
 
-func (mathFunctions) sign(c *es.Agent, args []value.Value) value.Value {
-	n := numberArgument(c, args)
+func (mathFunctions) sign(a *es.Agent, args []value.Value) value.Value {
+	n := numberArgument(a, args)
 	if n == 0 || math.IsNaN(n) {
 		return value.Number(n)
 	}
 	return value.Number(math.Copysign(1, n))
 }
 
-func (mathFunctions) sin(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(sine(numberArgument(c, args)))
+func (mathFunctions) sin(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(sine(numberArgument(a, args)))
 }
 
-func (mathFunctions) sinh(c *es.Agent, args []value.Value) value.Value {
-	n := numberArgument(c, args)
+func (mathFunctions) sinh(a *es.Agent, args []value.Value) value.Value {
+	n := numberArgument(a, args)
 	if math.Abs(n) < largeHyperbolic {
 		return value.Number(math.Sinh(n))
 	}
@@ -274,20 +274,20 @@ func (mathFunctions) sinh(c *es.Agent, args []value.Value) value.Value {
 	return value.Number(math.Copysign(root/2*root, n))
 }
 
-func (mathFunctions) sqrt(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(math.Sqrt(numberArgument(c, args)))
+func (mathFunctions) sqrt(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(math.Sqrt(numberArgument(a, args)))
 }
 
-func (mathFunctions) sumPrecise(c *es.Agent, args []value.Value) value.Value {
-	items := es.RequireObjectCoercible(c, es.Argument(args, 0), "")
-	rec := es.GetIterator(c, items, es.IteratorSync, "")
+func (mathFunctions) sumPrecise(a *es.Agent, args []value.Value) value.Value {
+	items := es.RequireObjectCoercible(a, es.Argument(args, 0), "")
+	rec := es.GetIterator(a, items, es.IteratorSync, "")
 	var sum value.ExactSum
-	es.EachIteratorValue(c, rec, func(next value.Value, count float64) bool {
+	es.EachIteratorValue(a, rec, func(next value.Value, count float64) bool {
 		if count >= value.MaxSafeInteger {
-			c.ThrowRangeError("too many numbers to add")
+			a.ThrowRangeError("too many numbers to add")
 		}
 		if !next.IsNumber() {
-			c.ThrowTypeError(es.NotA("the item to add", next, "a Number"))
+			a.ThrowTypeError(es.NotA("the item to add", next, "a Number"))
 		}
 		sum.Add(next.Float())
 		return true
@@ -295,14 +295,14 @@ func (mathFunctions) sumPrecise(c *es.Agent, args []value.Value) value.Value {
 	return value.Number(sum.Float64())
 }
 
-func (mathFunctions) tan(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(tangent(numberArgument(c, args)))
+func (mathFunctions) tan(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(tangent(numberArgument(a, args)))
 }
 
-func (mathFunctions) tanh(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(math.Tanh(numberArgument(c, args)))
+func (mathFunctions) tanh(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(math.Tanh(numberArgument(a, args)))
 }
 
-func (mathFunctions) trunc(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(math.Trunc(numberArgument(c, args)))
+func (mathFunctions) trunc(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(math.Trunc(numberArgument(a, args)))
 }

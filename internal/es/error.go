@@ -49,20 +49,20 @@ var errorKind = &ObjectKind{Name: "Error"}
 
 // NewError returns an error object of the type t in the current realm, with message as its message property unless
 // it is empty, and with the call stack when the agent records one.
-func NewError(c *Agent, t ErrorType, message string) *Object {
-	return NewErrorWithPrototype(c, c.realm.Intrinsic(t.prototype()), message)
+func NewError(a *Agent, t ErrorType, message string) *Object {
+	return NewErrorWithPrototype(a, a.realm.Intrinsic(t.prototype()), message)
 }
 
 // NewErrorWithPrototype is NewError with the prototype proto.
-func NewErrorWithPrototype(c *Agent, proto *Object, message string) *Object {
+func NewErrorWithPrototype(a *Agent, proto *Object, message string) *Object {
 	errObj := &ordinary{}
-	InitHeader(c, &errObj.Object, proto, errorKind)
+	InitHeader(a, &errObj.Object, proto, errorKind)
 	errObj.slots = errObj.inline[:0:inlineSlots]
 	if message != "" {
-		errObj.DefineOwnProperty(c, keyMessage, DataDescriptor(GoString(message).Value(), AttrWritable|AttrConfigurable))
+		errObj.DefineOwnProperty(a, keyMessage, DataDescriptor(GoString(message).Value(), AttrWritable|AttrConfigurable))
 	}
-	if c.CaptureStack != nil {
-		c.CaptureStack(c, &errObj.Object)
+	if a.CaptureStack != nil {
+		a.CaptureStack(a, &errObj.Object)
 	}
 	return &errObj.Object
 }
@@ -73,17 +73,17 @@ func IsError(o *Object) bool { return o.shape.kind == errorKind }
 // ConstructorName returns the name of the constructor of v, which is the own string name property of the first
 // constructor property on the prototype chain of v. It reads only objects whose prototype and own properties are
 // ordinary, so that no JavaScript runs, and reports false when it finds no name that way.
-func ConstructorName(c *Agent, v value.Value) (string, bool) {
+func ConstructorName(a *Agent, v value.Value) (string, bool) {
 	for obj := ObjectOf(v); obj != nil; obj = obj.shape.proto {
 		if obj.shape.kind.GetOwnProperty != nil {
 			return "", false
 		}
-		if d, ok := obj.OrdinaryGetOwnProperty(c, keyConstructor); ok {
+		if d, ok := obj.OrdinaryGetOwnProperty(a, keyConstructor); ok {
 			ctor := ObjectOf(d.Value)
 			if !d.IsData() || ctor == nil || ctor.shape.kind.GetOwnProperty != nil {
 				return "", false
 			}
-			name, ok := ctor.OrdinaryGetOwnProperty(c, keyName)
+			name, ok := ctor.OrdinaryGetOwnProperty(a, keyName)
 			if !ok || !name.IsData() || !name.Value.IsString() {
 				return "", false
 			}
@@ -98,12 +98,12 @@ func ConstructorName(c *Agent, v value.Value) (string, bool) {
 
 // OwnMessage returns the string of the own message property of v, and "" when v has none. It reads only an object
 // whose own properties are ordinary, so that no JavaScript runs.
-func OwnMessage(c *Agent, v value.Value) string {
+func OwnMessage(a *Agent, v value.Value) string {
 	o := ObjectOf(v)
 	if o == nil || o.shape.kind.GetOwnProperty != nil {
 		return ""
 	}
-	if d, ok := o.OrdinaryGetOwnProperty(c, keyMessage); ok && d.Value.IsString() {
+	if d, ok := o.OrdinaryGetOwnProperty(a, keyMessage); ok && d.Value.IsString() {
 		return d.Value.Str().ToGo()
 	}
 	return ""

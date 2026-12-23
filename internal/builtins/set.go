@@ -34,30 +34,30 @@ type setRecord struct {
 }
 
 // getSetRecord is GetSetRecord for the argument of the method called name.
-func getSetRecord(c *es.Agent, arg value.Value, name string) setRecord {
-	obj := requireObject(c, arg, "the argument of "+name)
-	size := es.ToNumber(c, obj.Get(c, keySize, arg))
+func getSetRecord(a *es.Agent, arg value.Value, name string) setRecord {
+	obj := requireObject(a, arg, "the argument of "+name)
+	size := es.ToNumber(a, obj.Get(a, keySize, arg))
 	if math.IsNaN(size) {
-		c.ThrowTypeError("the size of the argument of " + name + " is not a number")
+		a.ThrowTypeError("the size of the argument of " + name + " is not a number")
 	}
-	size = es.ToIntegerOrInfinity(c, value.Number(size))
+	size = es.ToIntegerOrInfinity(a, value.Number(size))
 	if size < 0 {
-		c.ThrowRangeError("the size of the argument of " + name + " is negative")
+		a.ThrowRangeError("the size of the argument of " + name + " is negative")
 	}
-	has := callable(c, obj.Get(c, keyHas, arg), "the has method of the argument of "+name)
-	keys := callable(c, obj.Get(c, keyKeys, arg), "the keys method of the argument of "+name)
+	has := callable(a, obj.Get(a, keyHas, arg), "the has method of the argument of "+name)
+	keys := callable(a, obj.Get(a, keyKeys, arg), "the keys method of the argument of "+name)
 	return setRecord{setObject: arg, size: size, has: has.Value(), keys: keys.Value()}
 }
 
 // callHas returns what the has method says of v.
-func (rec *setRecord) callHas(c *es.Agent, v value.Value) bool {
-	c.Safepoint()
-	return es.ToBoolean(es.Call(c, rec.has, rec.setObject, v))
+func (rec *setRecord) callHas(a *es.Agent, v value.Value) bool {
+	a.Safepoint()
+	return es.ToBoolean(es.Call(a, rec.has, rec.setObject, v))
 }
 
 // callKeys returns the iterator that the keys method returns.
-func (rec *setRecord) callKeys(c *es.Agent) *es.IteratorRecord {
-	return es.GetIteratorFromMethod(c, rec.setObject, rec.keys)
+func (rec *setRecord) callKeys(a *es.Agent) *es.IteratorRecord {
+	return es.GetIteratorFromMethod(a, rec.setObject, rec.keys)
 }
 
 // setObject is a Set with its [[SetData]].
@@ -75,8 +75,8 @@ func asSet(_ *es.Agent, v value.Value) (*setObject, bool) {
 }
 
 // newSet returns a new Set of the current realm with the [[SetData]] data.
-func newSet(c *es.Agent, data setData) value.Value {
-	return es.Create(c, c.Realm().Intrinsic(es.SetPrototype), setKind, &setObject{data: data}).Value()
+func newSet(a *es.Agent, data setData) value.Value {
+	return es.Create(a, a.Realm().Intrinsic(es.SetPrototype), setKind, &setObject{data: data}).Value()
 }
 
 // setConstructor is the Set constructor. Its methods are the functions of Set, with the this value that they need.
@@ -125,24 +125,24 @@ var setBuiltin = es.BuiltinClass{
 	},
 }
 
-func (setConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+func (setConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget == nil {
-		c.ThrowTypeError(es.QuoteName("Set") + " cannot be called without new")
+		a.ThrowTypeError(es.QuoteName("Set") + " cannot be called without new")
 	}
-	obj := es.Create(c, es.GetPrototypeFromConstructor(c, newTarget, es.SetPrototype), setKind, &setObject{})
+	obj := es.Create(a, es.GetPrototypeFromConstructor(a, newTarget, es.SetPrototype), setKind, &setObject{})
 	iterable := es.Argument(args, 0)
 	if iterable.IsNullish() {
 		return obj.Value()
 	}
-	adder := callable(c, obj.Get(c, keyAdd, obj.Value()), "the add method of the Set")
-	addValuesFromIterable(c, iterable, func(v value.Value) { es.Call(c, adder.Value(), obj.Value(), v) })
+	adder := callable(a, obj.Get(a, keyAdd, obj.Value()), "the add method of the Set")
+	addValuesFromIterable(a, iterable, func(v value.Value) { es.Call(a, adder.Value(), obj.Value(), v) })
 	return obj.Value()
 }
 
 // addValuesFromIterable gives add each value of iterable, and closes the iterator when add throws.
-func addValuesFromIterable(c *es.Agent, iterable value.Value, add func(v value.Value)) {
-	rec := es.GetIterator(c, iterable, es.IteratorSync, "")
-	es.EachIteratorValue(c, rec, func(next value.Value, _ float64) bool {
+func addValuesFromIterable(a *es.Agent, iterable value.Value, add func(v value.Value)) {
+	rec := es.GetIterator(a, iterable, es.IteratorSync, "")
+	es.EachIteratorValue(a, rec, func(next value.Value, _ float64) bool {
 		add(next)
 		return true
 	})
@@ -164,40 +164,40 @@ func (obj *setObject) delete(_ *es.Agent, args []value.Value) value.Value {
 	return value.Bool(obj.data.remove(es.Argument(args, 0)))
 }
 
-func (obj *setObject) difference(c *es.Agent, args []value.Value) value.Value {
-	other := getSetRecord(c, es.Argument(args, 0), "Set.prototype.difference")
+func (obj *setObject) difference(a *es.Agent, args []value.Value) value.Value {
+	other := getSetRecord(a, es.Argument(args, 0), "Set.prototype.difference")
 	result := obj.data.clone()
 	if float64(obj.data.size) <= other.size {
 		cursor := result.cursor()
 		for entry := cursor.next(); entry != nil; entry = cursor.next() {
-			if v := entry.key; other.callHas(c, v) {
+			if v := entry.key; other.callHas(a, v) {
 				result.remove(v)
 			}
 		}
 		result.forgetPlaces()
 	} else {
-		es.EachIteratorValue(c, other.callKeys(c), func(k value.Value, _ float64) bool {
+		es.EachIteratorValue(a, other.callKeys(a), func(k value.Value, _ float64) bool {
 			result.remove(k)
 			return true
 		})
 	}
-	return newSet(c, result)
+	return newSet(a, result)
 }
 
-func (obj *setObject) entries(c *es.Agent, _ []value.Value) value.Value {
-	return createSetIterator(c, obj, iterateEntries)
+func (obj *setObject) entries(a *es.Agent, _ []value.Value) value.Value {
+	return createSetIterator(a, obj, iterateEntries)
 }
 
-func (obj *setObject) forEach(c *es.Agent, args []value.Value) value.Value {
-	callback := callable(c, es.Argument(args, 0), "the callback of Set.prototype.forEach").Value()
+func (obj *setObject) forEach(a *es.Agent, args []value.Value) value.Value {
+	callback := callable(a, es.Argument(args, 0), "the callback of Set.prototype.forEach").Value()
 	cursor := obj.data.cursor()
 	for {
-		c.Safepoint()
+		a.Safepoint()
 		entry := cursor.next()
 		if entry == nil {
 			return value.Undefined()
 		}
-		es.Call(c, callback, es.Argument(args, 1), entry.key, entry.key, obj.Value())
+		es.Call(a, callback, es.Argument(args, 1), entry.key, entry.key, obj.Value())
 	}
 }
 
@@ -205,72 +205,72 @@ func (obj *setObject) has(_ *es.Agent, args []value.Value) value.Value {
 	return value.Bool(obj.data.has(es.Argument(args, 0)))
 }
 
-func (obj *setObject) intersection(c *es.Agent, args []value.Value) value.Value {
-	other := getSetRecord(c, es.Argument(args, 0), "Set.prototype.intersection")
+func (obj *setObject) intersection(a *es.Agent, args []value.Value) value.Value {
+	other := getSetRecord(a, es.Argument(args, 0), "Set.prototype.intersection")
 	var result setData
 	if float64(obj.data.size) <= other.size {
 		cursor := obj.data.cursor()
 		for entry := cursor.next(); entry != nil; entry = cursor.next() {
-			if v := entry.key; other.callHas(c, v) {
+			if v := entry.key; other.callHas(a, v) {
 				result.set(v, noValue{})
 			}
 		}
 	} else {
-		es.EachIteratorValue(c, other.callKeys(c), func(k value.Value, _ float64) bool {
+		es.EachIteratorValue(a, other.callKeys(a), func(k value.Value, _ float64) bool {
 			if obj.data.has(k) {
 				result.set(k, noValue{})
 			}
 			return true
 		})
 	}
-	return newSet(c, result)
+	return newSet(a, result)
 }
 
-func (obj *setObject) isDisjointFrom(c *es.Agent, args []value.Value) value.Value {
-	other := getSetRecord(c, es.Argument(args, 0), "Set.prototype.isDisjointFrom")
+func (obj *setObject) isDisjointFrom(a *es.Agent, args []value.Value) value.Value {
+	other := getSetRecord(a, es.Argument(args, 0), "Set.prototype.isDisjointFrom")
 	if float64(obj.data.size) <= other.size {
 		cursor := obj.data.cursor()
 		for entry := cursor.next(); entry != nil; entry = cursor.next() {
-			if other.callHas(c, entry.key) {
+			if other.callHas(a, entry.key) {
 				return value.False()
 			}
 		}
 		return value.True()
 	}
-	common := es.EachIteratorValue(c, other.callKeys(c), func(k value.Value, _ float64) bool { return !obj.data.has(k) })
+	common := es.EachIteratorValue(a, other.callKeys(a), func(k value.Value, _ float64) bool { return !obj.data.has(k) })
 	return value.Bool(!common)
 }
 
-func (obj *setObject) isSubsetOf(c *es.Agent, args []value.Value) value.Value {
-	other := getSetRecord(c, es.Argument(args, 0), "Set.prototype.isSubsetOf")
+func (obj *setObject) isSubsetOf(a *es.Agent, args []value.Value) value.Value {
+	other := getSetRecord(a, es.Argument(args, 0), "Set.prototype.isSubsetOf")
 	if float64(obj.data.size) > other.size {
 		return value.False()
 	}
 	cursor := obj.data.cursor()
 	for entry := cursor.next(); entry != nil; entry = cursor.next() {
-		if !other.callHas(c, entry.key) {
+		if !other.callHas(a, entry.key) {
 			return value.False()
 		}
 	}
 	return value.True()
 }
 
-func (obj *setObject) isSupersetOf(c *es.Agent, args []value.Value) value.Value {
-	other := getSetRecord(c, es.Argument(args, 0), "Set.prototype.isSupersetOf")
+func (obj *setObject) isSupersetOf(a *es.Agent, args []value.Value) value.Value {
+	other := getSetRecord(a, es.Argument(args, 0), "Set.prototype.isSupersetOf")
 	if float64(obj.data.size) < other.size {
 		return value.False()
 	}
-	missing := es.EachIteratorValue(c, other.callKeys(c), func(k value.Value, _ float64) bool { return obj.data.has(k) })
+	missing := es.EachIteratorValue(a, other.callKeys(a), func(k value.Value, _ float64) bool { return obj.data.has(k) })
 	return value.Bool(!missing)
 }
 
 func (obj *setObject) size(*es.Agent) value.Value { return value.Number(float64(obj.data.size)) }
 
-func (obj *setObject) symmetricDifference(c *es.Agent, args []value.Value) value.Value {
-	other := getSetRecord(c, es.Argument(args, 0), "Set.prototype.symmetricDifference")
-	keys := other.callKeys(c)
+func (obj *setObject) symmetricDifference(a *es.Agent, args []value.Value) value.Value {
+	other := getSetRecord(a, es.Argument(args, 0), "Set.prototype.symmetricDifference")
+	keys := other.callKeys(a)
 	result := obj.data.clone()
-	es.EachIteratorValue(c, keys, func(k value.Value, _ float64) bool {
+	es.EachIteratorValue(a, keys, func(k value.Value, _ float64) bool {
 		if obj.data.has(k) {
 			result.remove(k)
 		} else {
@@ -278,30 +278,30 @@ func (obj *setObject) symmetricDifference(c *es.Agent, args []value.Value) value
 		}
 		return true
 	})
-	return newSet(c, result)
+	return newSet(a, result)
 }
 
-func (obj *setObject) union(c *es.Agent, args []value.Value) value.Value {
-	other := getSetRecord(c, es.Argument(args, 0), "Set.prototype.union")
-	keys := other.callKeys(c)
+func (obj *setObject) union(a *es.Agent, args []value.Value) value.Value {
+	other := getSetRecord(a, es.Argument(args, 0), "Set.prototype.union")
+	keys := other.callKeys(a)
 	result := obj.data.clone()
-	es.EachIteratorValue(c, keys, func(k value.Value, _ float64) bool {
+	es.EachIteratorValue(a, keys, func(k value.Value, _ float64) bool {
 		result.set(k, noValue{})
 		return true
 	})
-	return newSet(c, result)
+	return newSet(a, result)
 }
 
-func (obj *setObject) values(c *es.Agent, _ []value.Value) value.Value {
-	return createSetIterator(c, obj, iterateValues)
+func (obj *setObject) values(a *es.Agent, _ []value.Value) value.Value {
+	return createSetIterator(a, obj, iterateValues)
 }
 
 // Set Iterator Objects (24.2.6).
 
 // createSetIterator is CreateSetIterator.
-func createSetIterator(c *es.Agent, obj *setObject, kind iterationKind) value.Value {
-	proto := c.Realm().Intrinsic(es.SetIteratorPrototype)
-	return es.Create(c, proto, setIteratorKind, &setIteratorObject{cursor: obj.data.cursor(), kind: kind}).Value()
+func createSetIterator(a *es.Agent, obj *setObject, kind iterationKind) value.Value {
+	proto := a.Realm().Intrinsic(es.SetIteratorPrototype)
+	return es.Create(a, proto, setIteratorKind, &setIteratorObject{cursor: obj.data.cursor(), kind: kind}).Value()
 }
 
 // setIteratorObject is a Set Iterator, whose cursor has no data once it is done.
@@ -331,18 +331,18 @@ var setIteratorPrototypeBuiltin = es.BuiltinObject[*setIteratorObject]{
 	},
 }
 
-func (iter *setIteratorObject) next(c *es.Agent, _ []value.Value) value.Value {
+func (iter *setIteratorObject) next(a *es.Agent, _ []value.Value) value.Value {
 	var entry *keyedEntry[noValue]
 	if iter.cursor.data != nil {
 		entry = iter.cursor.next()
 	}
 	if entry == nil {
 		iter.cursor.data = nil
-		return es.CreateIteratorResultObject(c, value.Undefined(), true).Value()
+		return es.CreateIteratorResultObject(a, value.Undefined(), true).Value()
 	}
 	result := entry.key
 	if iter.kind == iterateEntries {
-		result = es.CreateArrayFromList(c, []value.Value{entry.key, entry.key}).Value()
+		result = es.CreateArrayFromList(a, []value.Value{entry.key, entry.key}).Value()
 	}
-	return es.CreateIteratorResultObject(c, result, false).Value()
+	return es.CreateIteratorResultObject(a, result, false).Value()
 }

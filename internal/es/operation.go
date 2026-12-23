@@ -13,77 +13,77 @@ import (
 // The operations on objects, in the order of their section (7.3).
 
 // GetV reads the property k of val, which may be a primitive. The source names val name unless it is empty.
-func GetV(c *Agent, val value.Value, k value.Key, name string) value.Value {
+func GetV(a *Agent, val value.Value, k value.Key, name string) value.Value {
 	if val.IsNullish() {
-		throwReadNullish(c, k, val, name)
+		throwReadNullish(a, k, val, name)
 	}
-	return ToObject(c, val).Get(c, k, val)
+	return ToObject(a, val).Get(a, k, val)
 }
 
-func throwReadNullish(c *Agent, k value.Key, val value.Value, name string) {
-	c.ThrowTypeError("cannot read the property " + QuoteKey(k) + " of " + Described(name, val))
+func throwReadNullish(a *Agent, k value.Key, val value.Value, name string) {
+	a.ThrowTypeError("cannot read the property " + QuoteKey(k) + " of " + Described(name, val))
 }
 
 // Set throws TypeError when [[Set]] fails and throw is set.
-func Set(c *Agent, o *Object, k value.Key, v value.Value, throw bool) {
-	if !o.Set(c, k, v, o.Value()) && throw {
-		ThrowReadOnly(c, k)
+func Set(a *Agent, o *Object, k value.Key, v value.Value, throw bool) {
+	if !o.Set(a, k, v, o.Value()) && throw {
+		ThrowReadOnly(a, k)
 	}
 }
 
 // CreateDataProperty defines a writable, enumerable and configurable data property, and reports whether o took it.
-func CreateDataProperty(c *Agent, o *Object, k value.Key, v value.Value) bool {
+func CreateDataProperty(a *Agent, o *Object, k value.Key, v value.Value) bool {
 	if o.addsFreely(k) {
 		o.store(k, DataDescriptor(v, AttrDefault), false) // Avoids the validation, which has nothing to compare with.
 		return true
 	}
-	return o.DefineOwnProperty(c, k, DataDescriptor(v, AttrDefault))
+	return o.DefineOwnProperty(a, k, DataDescriptor(v, AttrDefault))
 }
 
 // CreateDataPropertyOrThrow defines a writable, enumerable and configurable data property, and throws TypeError
 // when o refuses it.
-func CreateDataPropertyOrThrow(c *Agent, o *Object, k value.Key, v value.Value) {
-	if !CreateDataProperty(c, o, k, v) {
-		c.ThrowTypeError("cannot define the property " + QuoteKey(k))
+func CreateDataPropertyOrThrow(a *Agent, o *Object, k value.Key, v value.Value) {
+	if !CreateDataProperty(a, o, k, v) {
+		a.ThrowTypeError("cannot define the property " + QuoteKey(k))
 	}
 }
 
 // CreateNonEnumerableDataPropertyOrThrow defines a writable and configurable property that is not enumerable.
-func CreateNonEnumerableDataPropertyOrThrow(c *Agent, o *Object, k value.Key, v value.Value) {
-	DefinePropertyOrThrow(c, o, k, DataDescriptor(v, AttrWritable|AttrConfigurable))
+func CreateNonEnumerableDataPropertyOrThrow(a *Agent, o *Object, k value.Key, v value.Value) {
+	DefinePropertyOrThrow(a, o, k, DataDescriptor(v, AttrWritable|AttrConfigurable))
 }
 
 // DefinePropertyOrThrow defines the property k of o as d says, and throws TypeError when o refuses it.
-func DefinePropertyOrThrow(c *Agent, o *Object, k value.Key, d PropertyDescriptor) {
-	if !o.DefineOwnProperty(c, k, d) {
-		c.ThrowTypeError("cannot redefine the property " + QuoteKey(k))
+func DefinePropertyOrThrow(a *Agent, o *Object, k value.Key, d PropertyDescriptor) {
+	if !o.DefineOwnProperty(a, k, d) {
+		a.ThrowTypeError("cannot redefine the property " + QuoteKey(k))
 	}
 }
 
 // DeletePropertyOrThrow deletes the property k of o, and throws TypeError when o refuses.
-func DeletePropertyOrThrow(c *Agent, o *Object, k value.Key) {
-	if !o.Delete(c, k) {
-		ThrowNotDeletable(c, k)
+func DeletePropertyOrThrow(a *Agent, o *Object, k value.Key) {
+	if !o.Delete(a, k) {
+		ThrowNotDeletable(a, k)
 	}
 }
 
 // GetMethod returns the method k of val, undefined when it is undefined or null, and throws TypeError if it is not
 // callable.
-func GetMethod(c *Agent, val value.Value, k value.Key) value.Value {
-	f := GetV(c, val, k, "")
+func GetMethod(a *Agent, val value.Value, k value.Key) value.Value {
+	f := GetV(a, val, k, "")
 	if f.IsNullish() {
 		return value.Undefined()
 	}
 	if !IsCallable(f) {
-		ThrowNotCallable(c, "", f)
+		ThrowNotCallable(a, "", f)
 	}
 	return f
 }
 
 // HasOwnProperty reports whether obj has the own property k, which [[GetOwnProperty]] of obj decides.
-func HasOwnProperty(c *Agent, obj *Object, k value.Key) bool {
+func HasOwnProperty(a *Agent, obj *Object, k value.Key) bool {
 	if !obj.plain() {
-		_, ok := obj.GetOwnProperty(c, k)
+		_, ok := obj.GetOwnProperty(a, k)
 		return ok
 	}
 	if !k.IsIndex() {
@@ -103,39 +103,39 @@ const (
 
 // SetIntegrityLevel makes obj non-extensible and its properties non-configurable, and data properties also read-only
 // at the frozen level. It reports false when obj refuses to become non-extensible.
-func SetIntegrityLevel(c *Agent, obj *Object, level IntegrityLevel) bool {
-	if !obj.PreventExtensions(c) {
+func SetIntegrityLevel(a *Agent, obj *Object, level IntegrityLevel) bool {
+	if !obj.PreventExtensions(a) {
 		return false
 	}
-	keys := obj.OwnPropertyKeys(c)
+	keys := obj.OwnPropertyKeys(a)
 	if level == Sealed {
 		for _, k := range keys {
-			DefinePropertyOrThrow(c, obj, k, PropertyDescriptor{Has: HasConfigurable})
+			DefinePropertyOrThrow(a, obj, k, PropertyDescriptor{Has: HasConfigurable})
 		}
 		return true
 	}
 	for _, k := range keys {
-		current, ok := obj.GetOwnProperty(c, k)
+		current, ok := obj.GetOwnProperty(a, k)
 		if !ok {
 			continue
 		}
 		if current.IsAccessor() {
-			DefinePropertyOrThrow(c, obj, k, PropertyDescriptor{Has: HasConfigurable})
+			DefinePropertyOrThrow(a, obj, k, PropertyDescriptor{Has: HasConfigurable})
 		} else {
-			DefinePropertyOrThrow(c, obj, k, PropertyDescriptor{Has: HasConfigurable | HasWritable})
+			DefinePropertyOrThrow(a, obj, k, PropertyDescriptor{Has: HasConfigurable | HasWritable})
 		}
 	}
 	return true
 }
 
 // TestIntegrityLevel reports whether obj is at the level, or at a stricter one.
-func TestIntegrityLevel(c *Agent, obj *Object, level IntegrityLevel) bool {
-	if obj.IsExtensible(c) {
+func TestIntegrityLevel(a *Agent, obj *Object, level IntegrityLevel) bool {
+	if obj.IsExtensible(a) {
 		return false
 	}
-	for _, k := range obj.OwnPropertyKeys(c) {
-		c.Safepoint()
-		current, ok := obj.GetOwnProperty(c, k)
+	for _, k := range obj.OwnPropertyKeys(a) {
+		a.Safepoint()
+		current, ok := obj.GetOwnProperty(a, k)
 		if !ok {
 			continue
 		}
@@ -150,34 +150,34 @@ func TestIntegrityLevel(c *Agent, obj *Object, level IntegrityLevel) bool {
 }
 
 // LengthOfArrayLike returns the length property of obj as a length.
-func LengthOfArrayLike(c *Agent, obj *Object) float64 {
-	return ToLength(c, obj.Get(c, keyLength, obj.Value()))
+func LengthOfArrayLike(a *Agent, obj *Object) float64 {
+	return ToLength(a, obj.Get(a, keyLength, obj.Value()))
 }
 
 // CreateListFromArrayLike returns the elements of an array-like object, and throws TypeError if obj is not an
 // object.
-func CreateListFromArrayLike(c *Agent, obj value.Value) []value.Value {
+func CreateListFromArrayLike(a *Agent, obj value.Value) []value.Value {
 	o := ObjectOf(obj)
 	if o == nil {
-		c.ThrowTypeError(NotA("the list of arguments", obj, "an object"))
+		a.ThrowTypeError(NotA("the list of arguments", obj, "an object"))
 	}
-	n := LengthOfArrayLike(c, o)
+	n := LengthOfArrayLike(a, o)
 	list := o.NewElementList(n)
 	for i := float64(0); i < n; i++ {
-		c.Safepoint()
-		list = append(list, o.Get(c, value.KeyFromNumber(i), obj))
+		a.Safepoint()
+		list = append(list, o.Get(a, value.KeyFromNumber(i), obj))
 	}
 	return list
 }
 
 // Invoke calls the method k of val with args, and throws TypeError if it is not callable.
-func Invoke(c *Agent, val value.Value, k value.Key, args ...value.Value) value.Value {
-	return Call(c, GetV(c, val, k, ""), val, args...)
+func Invoke(a *Agent, val value.Value, k value.Key, args ...value.Value) value.Value {
+	return Call(a, GetV(a, val, k, ""), val, args...)
 }
 
 // OrdinaryHasInstance throws TypeError when the prototype property of ctor is not an object. The source names ctor
 // name unless it is empty.
-func OrdinaryHasInstance(c *Agent, ctor, val value.Value, name string) bool {
+func OrdinaryHasInstance(a *Agent, ctor, val value.Value, name string) bool {
 	cobj := ObjectOf(ctor)
 	if cobj == nil || !cobj.IsCallable() {
 		return false
@@ -186,21 +186,21 @@ func OrdinaryHasInstance(c *Agent, ctor, val value.Value, name string) bool {
 	// Go stack.
 	for bound := boundOf(cobj); bound != nil; bound = boundOf(cobj) {
 		cobj, ctor = bound.target, bound.target.Value()
-		if handler := GetMethod(c, ctor, keyHasInstance); !handler.IsUndefined() && !isOrdinaryHasInstance(c, handler) {
-			return ToBoolean(Call(c, handler, ctor, val))
+		if handler := GetMethod(a, ctor, keyHasInstance); !handler.IsUndefined() && !isOrdinaryHasInstance(a, handler) {
+			return ToBoolean(Call(a, handler, ctor, val))
 		}
 	}
 	obj := ObjectOf(val)
 	if obj == nil {
 		return false
 	}
-	protoValue := cobj.Get(c, keyPrototype, ctor)
+	protoValue := cobj.Get(a, keyPrototype, ctor)
 	proto := ObjectOf(protoValue)
 	if proto == nil {
-		c.ThrowTypeError(NotA("the prototype property of "+NameOr(name, "the constructor"), protoValue, "an object"))
+		a.ThrowTypeError(NotA("the prototype property of "+NameOr(name, "the constructor"), protoValue, "an object"))
 	}
 	for {
-		obj = obj.GetPrototypeOf(c)
+		obj = obj.GetPrototypeOf(a)
 		if obj == nil {
 			return false
 		}
@@ -211,42 +211,42 @@ func OrdinaryHasInstance(c *Agent, ctor, val value.Value, name string) bool {
 }
 
 // SpeciesConstructor returns defaultConstructor when the constructor of o names no other.
-func SpeciesConstructor(c *Agent, o, defaultConstructor *Object) *Object {
-	ctorValue := o.Get(c, keyConstructor, o.Value())
+func SpeciesConstructor(a *Agent, o, defaultConstructor *Object) *Object {
+	ctorValue := o.Get(a, keyConstructor, o.Value())
 	if ctorValue.IsUndefined() {
 		return defaultConstructor
 	}
 	ctor := ObjectOf(ctorValue)
 	if ctor == nil {
-		c.ThrowTypeError(NotA("the constructor property", ctorValue, "an object"))
+		a.ThrowTypeError(NotA("the constructor property", ctorValue, "an object"))
 	}
-	speciesValue := ctor.Get(c, keySpecies, ctorValue)
+	speciesValue := ctor.Get(a, keySpecies, ctorValue)
 	if speciesValue.IsNullish() {
 		return defaultConstructor
 	}
 	species := ObjectOf(speciesValue)
 	if species == nil || !species.IsConstructor() {
-		c.ThrowTypeError(NotA("the species of the constructor", speciesValue, "a constructor"))
+		a.ThrowTypeError(NotA("the species of the constructor", speciesValue, "a constructor"))
 	}
 	return species
 }
 
 // EnumerableOwnProperties returns the enumerable own properties of obj that have string keys, in the order of
 // [[OwnPropertyKeys]], with their values when values is set.
-func EnumerableOwnProperties(c *Agent, obj *Object, values bool) ([]value.Key, []value.Value) {
+func EnumerableOwnProperties(a *Agent, obj *Object, values bool) ([]value.Key, []value.Value) {
 	if !values && obj.hasOrdinaryProperties() {
-		return obj.enumerableKeys(c), nil // Avoids a list of all keys and a descriptor for each.
+		return obj.enumerableKeys(a), nil // Avoids a list of all keys and a descriptor for each.
 	}
 	var keys []value.Key
 	var vals []value.Value
-	for _, k := range obj.OwnPropertyKeys(c) {
+	for _, k := range obj.OwnPropertyKeys(a) {
 		if k.IsSymbol() {
 			continue
 		}
-		if desc, ok := obj.GetOwnProperty(c, k); ok && desc.Attrs&AttrEnumerable != 0 {
+		if desc, ok := obj.GetOwnProperty(a, k); ok && desc.Attrs&AttrEnumerable != 0 {
 			keys = append(keys, k)
 			if values {
-				vals = append(vals, obj.Get(c, k, obj.Value()))
+				vals = append(vals, obj.Get(a, k, obj.Value()))
 			}
 		}
 	}
@@ -254,53 +254,53 @@ func EnumerableOwnProperties(c *Agent, obj *Object, values bool) ([]value.Key, [
 }
 
 // CopyDataProperties copies the own enumerable properties of source to target, apart from the keys in excluded.
-func CopyDataProperties(c *Agent, target *Object, source value.Value, excluded []value.Key) {
+func CopyDataProperties(a *Agent, target *Object, source value.Value, excluded []value.Key) {
 	if source.IsNullish() {
 		return
 	}
-	from := ToObject(c, source)
-	for _, k := range from.OwnPropertyKeys(c) {
+	from := ToObject(a, source)
+	for _, k := range from.OwnPropertyKeys(a) {
 		if slices.Contains(excluded, k) {
 			continue
 		}
-		if desc, ok := from.GetOwnProperty(c, k); ok && desc.Attrs&AttrEnumerable != 0 {
-			CreateDataPropertyOrThrow(c, target, k, from.Get(c, k, from.Value()))
+		if desc, ok := from.GetOwnProperty(a, k); ok && desc.Attrs&AttrEnumerable != 0 {
+			CreateDataPropertyOrThrow(a, target, k, from.Get(a, k, from.Value()))
 		}
 	}
 }
 
 // GroupBy gives add each item with the key that callback returns for it. The function called name does the grouping.
-func GroupBy(c *Agent, items, callback value.Value, name string, add func(key, item value.Value)) {
-	RequireObjectCoercible(c, items, "")
+func GroupBy(a *Agent, items, callback value.Value, name string, add func(key, item value.Value)) {
+	RequireObjectCoercible(a, items, "")
 	if !IsCallable(callback) {
-		c.ThrowTypeError(NotA("the callback of "+name, callback, "a function"))
+		a.ThrowTypeError(NotA("the callback of "+name, callback, "a function"))
 	}
-	rec := GetIterator(c, items, IteratorSync, "")
-	EachIteratorValue(c, rec, func(item value.Value, k float64) bool {
-		add(Call(c, callback, value.Undefined(), item, value.Number(k)), item)
+	rec := GetIterator(a, items, IteratorSync, "")
+	EachIteratorValue(a, rec, func(item value.Value, k float64) bool {
+		add(Call(a, callback, value.Undefined(), item, value.Number(k)), item)
 		if k+1 >= value.MaxSafeInteger {
-			c.ThrowTypeError("too many items to group")
+			a.ThrowTypeError("too many items to group")
 		}
 		return true
 	})
 }
 
 // GetOptionsObject throws TypeError for options that are neither undefined nor an object.
-func GetOptionsObject(c *Agent, options value.Value) *Object {
+func GetOptionsObject(a *Agent, options value.Value) *Object {
 	if options.IsUndefined() {
-		return NewObject(c, nil)
+		return NewObject(a, nil)
 	}
 	obj := ObjectOf(options)
 	if obj == nil {
-		c.ThrowTypeError(NotA("the options argument", options, "an object"))
+		a.ThrowTypeError(NotA("the options argument", options, "an object"))
 	}
 	return obj
 }
 
 // GetStringOption returns the option k, which must be one of the allowed strings or undefined, where the first one
 // stands for undefined. It throws TypeError for another value.
-func GetStringOption(c *Agent, options *Object, k value.Key, allowed ...string) string {
-	option := options.Get(c, k, options.Value())
+func GetStringOption(a *Agent, options *Object, k value.Key, allowed ...string) string {
+	option := options.Get(a, k, options.Value())
 	if option.IsUndefined() {
 		return allowed[0]
 	}
@@ -309,6 +309,6 @@ func GetStringOption(c *Agent, options *Object, k value.Key, allowed ...string) 
 			return text
 		}
 	}
-	c.ThrowTypeError("the option " + QuoteKey(k) + " must be one of " + strings.Join(allowed, ", "))
+	a.ThrowTypeError("the option " + QuoteKey(k) + " must be one of " + strings.Join(allowed, ", "))
 	return ""
 }

@@ -52,7 +52,7 @@ func (cp *compiler) args(list []ir.Expr) *argList {
 
 func (args *argList) eval(frm *frame) []value.Value {
 	if args.plain {
-		values := frm.c.Stack.Alloc(len(args.exprs))
+		values := frm.agent.Stack.Alloc(len(args.exprs))
 		for i, x := range args.exprs {
 			values[i] = x(frm)
 		}
@@ -65,7 +65,8 @@ func (args *argList) eval(frm *frame) []value.Value {
 		case spreadNone:
 			values = append(values, v)
 		case spreadIterate:
-			values = append(values, es.IteratorToList(frm.c, es.GetIterator(frm.c, v, es.IteratorSync, args.names[i]))...)
+			rec := es.GetIterator(frm.agent, v, es.IteratorSync, args.names[i])
+			values = append(values, es.IteratorToList(frm.agent, rec)...)
 		case spreadList:
 			values = append(values, internalList(v)...)
 		}
@@ -87,9 +88,9 @@ func (cp *compiler) callee(target ir.Expr) func(frm *frame) (value.Value, value.
 			return func(frm *frame) (value.Value, value.Value) {
 				base := obj(frm)
 				if o := es.ObjectOf(base); o != nil { // Avoids ToObject for a base that is an object.
-					return o.Get(frm.c, k, base), base
+					return o.Get(frm.agent, k, base), base
 				}
-				return es.GetV(frm.c, base, k, name), base
+				return es.GetV(frm.agent, base, k, name), base
 			}
 		}
 	case *ir.Ident:
@@ -127,36 +128,36 @@ func (cp *compiler) call(node *ir.Call) expr {
 }
 
 func callWith(frm *frame, f, this value.Value, args *argList, name string) value.Value {
-	c := frm.c
-	mark := c.Stack.Mark()
+	a := frm.agent
+	mark := a.Stack.Mark()
 	list := args.eval(frm)
 	o := es.ObjectOf(f)
 	if o == nil || !o.IsCallable() {
-		es.ThrowNotCallable(c, name, f)
+		es.ThrowNotCallable(a, name, f)
 	}
 	var v value.Value
 	if fn := es.FunctionOf(o); fn != nil {
-		v = fn.Code.CallN(c, fn, this, list)
+		v = fn.Code.CallN(a, fn, this, list)
 	} else {
-		v = o.Kind().Call(c, o, this, list)
+		v = o.Kind().Call(a, o, this, list)
 	}
-	c.Stack.Release(mark)
+	a.Stack.Release(mark)
 	return v
 }
 
 func (cp *compiler) newExpr(node *ir.New) expr {
 	callee, args, name := cp.expr(node.Callee), cp.args(node.Args), node.SourceName
 	return func(frm *frame) value.Value {
-		c := frm.c
+		a := frm.agent
 		f := callee(frm)
-		mark := c.Stack.Mark()
+		mark := a.Stack.Mark()
 		list := args.eval(frm)
 		o := es.ObjectOf(f)
 		if o == nil || !o.IsConstructor() {
-			es.ThrowNotConstructor(c, name, f)
+			es.ThrowNotConstructor(a, name, f)
 		}
-		v := es.Construct(c, o, list, nil)
-		c.Stack.Release(mark)
+		v := es.Construct(a, o, list, nil)
+		a.Stack.Release(mark)
 		return v
 	}
 }
@@ -169,24 +170,24 @@ func (cp *compiler) superCall(node *ir.SuperCall) expr {
 		early = cp.expr(node.Func)
 	}
 	return func(frm *frame) value.Value {
-		c := frm.c
+		a := frm.agent
 		newTargetValue := newTarget.read(frm)
 		var ctor value.Value
 		if early != nil {
 			ctor = early(frm)
 		} else {
-			ctor = es.GetSuperConstructor(c, self.read(frm))
+			ctor = es.GetSuperConstructor(a, self.read(frm))
 		}
-		mark := c.Stack.Mark()
+		mark := a.Stack.Mark()
 		list := args.eval(frm)
-		o := es.CheckSuperConstructor(c, ctor)
-		result := es.Construct(c, o, list, es.ObjectOf(newTargetValue))
-		c.Stack.Release(mark)
+		o := es.CheckSuperConstructor(a, ctor)
+		result := es.Construct(a, o, list, es.ObjectOf(newTargetValue))
+		a.Stack.Release(mark)
 		if !this.read(frm).IsUninitialized() {
-			es.ThrowSuperCalledTwice(c)
+			es.ThrowSuperCalledTwice(a)
 		}
 		this.write(frm, result)
-		es.InitializeInstanceElements(c, es.ObjectOf(result), es.FunctionOf(es.ObjectOf(self.read(frm))))
+		es.InitializeInstanceElements(a, es.ObjectOf(result), es.FunctionOf(es.ObjectOf(self.read(frm))))
 		return result
 	}
 }

@@ -25,8 +25,8 @@ var (
 type uint8Array struct{ typedArray }
 
 // validateUint8Array is ValidateUint8Array, and returns false where that throws.
-func validateUint8Array(c *es.Agent, v value.Value) (uint8Array, bool) {
-	ta, ok := es.AsTypedArray(c, v)
+func validateUint8Array(a *es.Agent, v value.Value) (uint8Array, bool) {
+	ta, ok := es.AsTypedArray(a, v)
 	return uint8Array{typedArray{ta}}, ok && ta.ElementType() == es.Uint8
 }
 
@@ -41,84 +41,84 @@ var uint8ArrayMethods = es.Methods[uint8Array]{
 	},
 }
 
-func (typedArrayConstructor) fromBase64(c *es.Agent, args []value.Value) value.Value {
-	text := encodedText(c, args)
-	url, handling := base64Options(c, args)
+func (typedArrayConstructor) fromBase64(a *es.Agent, args []value.Value) value.Value {
+	text := encodedText(a, args)
+	url, handling := base64Options(a, args)
 	const bytesOfChunk = 3
-	into := es.CreateByteDataBlock(c, float64((text.Len()/digitsOfChunk+1)*bytesOfChunk))
-	result := fromBase64(c, text, url, handling, into[:0])
-	return result.newUint8Array(c)
+	into := es.CreateByteDataBlock(a, float64((text.Len()/digitsOfChunk+1)*bytesOfChunk))
+	result := fromBase64(a, text, url, handling, into[:0])
+	return result.newUint8Array(a)
 }
 
-func (typedArrayConstructor) fromHex(c *es.Agent, args []value.Value) value.Value {
-	text := encodedText(c, args)
-	result := fromHex(c, text, es.CreateByteDataBlock(c, float64(text.Len()/hexOfByte))[:0])
-	return result.newUint8Array(c)
+func (typedArrayConstructor) fromHex(a *es.Agent, args []value.Value) value.Value {
+	text := encodedText(a, args)
+	result := fromHex(a, text, es.CreateByteDataBlock(a, float64(text.Len()/hexOfByte))[:0])
+	return result.newUint8Array(a)
 }
 
 // encodedText returns the first argument, and throws TypeError when it is no string.
-func encodedText(c *es.Agent, args []value.Value) value.String {
+func encodedText(a *es.Agent, args []value.Value) value.String {
 	text := es.Argument(args, 0)
 	if !text.IsString() {
-		c.ThrowTypeError(es.NotA("the argument", text, "a string"))
+		a.ThrowTypeError(es.NotA("the argument", text, "a string"))
 	}
 	return text.Str()
 }
 
 // base64Options returns whether the alphabet is base64url and the handling of the last chunk, from the second argument.
-func base64Options(c *es.Agent, args []value.Value) (bool, lastChunkHandling) {
-	options := es.GetOptionsObject(c, es.Argument(args, 1))
-	url := alphabetOption(c, options)
-	handling := es.GetStringOption(c, options, keyLastChunkHandling,
+func base64Options(a *es.Agent, args []value.Value) (bool, lastChunkHandling) {
+	options := es.GetOptionsObject(a, es.Argument(args, 1))
+	url := alphabetOption(a, options)
+	handling := es.GetStringOption(a, options, keyLastChunkHandling,
 		string(lastChunkLoose), string(lastChunkStrict), string(lastChunkStopBeforePartial))
 	return url, lastChunkHandling(handling)
 }
 
 // alphabetOption reports whether the alphabet is base64url.
-func alphabetOption(c *es.Agent, options *es.Object) bool {
-	return es.GetStringOption(c, options, keyAlphabet, "base64", "base64url") == "base64url"
+func alphabetOption(a *es.Agent, options *es.Object) bool {
+	return es.GetStringOption(a, options, keyAlphabet, "base64", "base64url") == "base64url"
 }
 
-func (ta uint8Array) setFromBase64(c *es.Agent, args []value.Value) value.Value {
-	text := encodedText(c, args)
-	url, handling := base64Options(c, args)
-	ta.validate(c)
+func (ta uint8Array) setFromBase64(a *es.Agent, args []value.Value) value.Value {
+	text := encodedText(a, args)
+	url, handling := base64Options(a, args)
+	ta.validate(a)
 	elements, _ := ta.Elements()
-	result := fromBase64(c, text, url, handling, elements[:0:len(elements)])
-	return result.readAndWritten(c)
+	result := fromBase64(a, text, url, handling, elements[:0:len(elements)])
+	return result.readAndWritten(a)
 }
 
-func (ta uint8Array) setFromHex(c *es.Agent, args []value.Value) value.Value {
-	text := encodedText(c, args)
-	ta.validate(c)
+func (ta uint8Array) setFromHex(a *es.Agent, args []value.Value) value.Value {
+	text := encodedText(a, args)
+	ta.validate(a)
 	elements, _ := ta.Elements()
-	result := fromHex(c, text, elements[:0:len(elements)])
-	return result.readAndWritten(c)
+	result := fromHex(a, text, elements[:0:len(elements)])
+	return result.readAndWritten(a)
 }
 
-func (ta uint8Array) toBase64(c *es.Agent, args []value.Value) value.Value {
-	options := es.GetOptionsObject(c, es.Argument(args, 0))
+func (ta uint8Array) toBase64(a *es.Agent, args []value.Value) value.Value {
+	options := es.GetOptionsObject(a, es.Argument(args, 0))
 	encoding := base64.StdEncoding
-	if alphabetOption(c, options) {
+	if alphabetOption(a, options) {
 		encoding = base64.URLEncoding
 	}
-	if es.ToBoolean(options.Get(c, keyOmitPadding, options.Value())) {
+	if es.ToBoolean(options.Get(a, keyOmitPadding, options.Value())) {
 		encoding = encoding.WithPadding(base64.NoPadding)
 	}
-	return ta.encode(c, encoding.EncodedLen, encoding.Encode)
+	return ta.encode(a, encoding.EncodedLen, encoding.Encode)
 }
 
-func (ta uint8Array) toHex(c *es.Agent, _ []value.Value) value.Value {
-	return ta.encode(c, hex.EncodedLen, func(text, elements []byte) { hex.Encode(text, elements) })
+func (ta uint8Array) toHex(a *es.Agent, _ []value.Value) value.Value {
+	return ta.encode(a, hex.EncodedLen, func(text, elements []byte) { hex.Encode(text, elements) })
 }
 
 // encode returns the string of length characters that encoder writes for the elements.
-func (ta uint8Array) encode(c *es.Agent, length func(n int) int, encoder func(text, elements []byte)) value.Value {
-	ta.validate(c)
+func (ta uint8Array) encode(a *es.Agent, length func(n int) int, encoder func(text, elements []byte)) value.Value {
+	ta.validate(a)
 	elements, _ := ta.Elements()
 	n := length(len(elements))
 	if n > value.MaxLength {
-		es.ThrowInvalidStringLength(c)
+		es.ThrowInvalidStringLength(a)
 	}
 	text := make([]byte, n)
 	encoder(text, elements)
@@ -134,25 +134,25 @@ type decodedBytes struct {
 }
 
 // newUint8Array is the part of Uint8Array.fromBase64 and Uint8Array.fromHex after the decoding.
-func (d *decodedBytes) newUint8Array(c *es.Agent) value.Value {
-	d.throwError(c)
-	proto := c.Realm().Intrinsic(es.Uint8ArrayPrototype)
-	return es.NewTypedArray(c, proto, es.Uint8, es.NewArrayBuffer(c, d.bytes), 0, len(d.bytes)).Value()
+func (d *decodedBytes) newUint8Array(a *es.Agent) value.Value {
+	d.throwError(a)
+	proto := a.Realm().Intrinsic(es.Uint8ArrayPrototype)
+	return es.NewTypedArray(a, proto, es.Uint8, es.NewArrayBuffer(a, d.bytes), 0, len(d.bytes)).Value()
 }
 
 // readAndWritten is the part of the methods that decode into a Uint8Array after the decoding, which has stored the
 // bytes before an error too.
-func (d *decodedBytes) readAndWritten(c *es.Agent) value.Value {
-	d.throwError(c)
-	obj := es.NewObject(c, c.Realm().Intrinsic(es.ObjectPrototype))
-	es.CreateDataPropertyOrThrow(c, obj, keyRead, value.Number(float64(d.read)))
-	es.CreateDataPropertyOrThrow(c, obj, keyWritten, value.Number(float64(len(d.bytes))))
+func (d *decodedBytes) readAndWritten(a *es.Agent) value.Value {
+	d.throwError(a)
+	obj := es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype))
+	es.CreateDataPropertyOrThrow(a, obj, keyRead, value.Number(float64(d.read)))
+	es.CreateDataPropertyOrThrow(a, obj, keyWritten, value.Number(float64(len(d.bytes))))
 	return obj.Value()
 }
 
-func (d *decodedBytes) throwError(c *es.Agent) {
+func (d *decodedBytes) throwError(a *es.Agent) {
 	if d.err != "" {
-		c.ThrowSyntaxError(d.err)
+		a.ThrowSyntaxError(d.err)
 	}
 }
 
@@ -165,19 +165,19 @@ const (
 )
 
 // fromBase64 is FromBase64, which adds the bytes to the empty into, up to its capacity.
-func fromBase64(c *es.Agent, text value.String, url bool, handling lastChunkHandling, into []byte) decodedBytes {
+func fromBase64(a *es.Agent, text value.String, url bool, handling lastChunkHandling, into []byte) decodedBytes {
 	if cap(into) == 0 {
 		return decodedBytes{bytes: into}
 	}
 	if units, ok := text.Latin1(); ok {
 		decoder := base64Decoder[byte]{text: units, url: url, handling: handling, decodedBytes: decodedBytes{bytes: into}}
-		decoder.run(c)
+		decoder.run(a)
 		return decoder.decodedBytes
 	}
 	decoder := base64Decoder[uint16]{
 		text: sharedUTF16(text), url: url, handling: handling, decodedBytes: decodedBytes{bytes: into},
 	}
-	decoder.run(c)
+	decoder.run(a)
 	return decoder.decodedBytes
 }
 
@@ -195,9 +195,9 @@ const (
 	bitsOfDigit   = 6
 )
 
-func (d *base64Decoder[T]) run(c *es.Agent) {
+func (d *base64Decoder[T]) run(a *es.Agent) {
 	for d.chunk() && len(d.bytes) < cap(d.bytes) {
-		c.Safepoint()
+		a.Safepoint()
 	}
 }
 
@@ -314,14 +314,14 @@ func (d *base64Decoder[T]) final(bits uint32, length int) {
 const hexOfByte = 2 // The digits that stand for a byte.
 
 // fromHex is FromHex, which adds the bytes to the empty into, up to its capacity.
-func fromHex(c *es.Agent, text value.String, into []byte) decodedBytes {
+func fromHex(a *es.Agent, text value.String, into []byte) decodedBytes {
 	result := decodedBytes{bytes: into}
 	if text.Len()%hexOfByte != 0 {
 		result.err = "the length of a hexadecimal string must be even"
 		return result
 	}
 	for result.read < text.Len() && len(result.bytes) < cap(result.bytes) {
-		c.Safepoint()
+		a.Safepoint()
 		octet, ok := parseHexOctet(text, result.read)
 		if !ok {
 			result.err = "the string has a character that is not a hexadecimal digit"

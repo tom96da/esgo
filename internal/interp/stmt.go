@@ -47,7 +47,7 @@ func (cp *compiler) stmt(s ir.Stmt) stmt {
 	case *ir.Throw:
 		x := cp.expr(node.X)
 		return func(frm *frame) ctl {
-			frm.c.Throw(x(frm))
+			frm.agent.Throw(x(frm))
 			return ctlNormal
 		}
 	case *ir.Try:
@@ -151,7 +151,7 @@ func (l *loopParts) next(frm *frame, first bool) bool {
 		frm.slots[slot] = (&es.Cell{V: es.CellOf(frm.slots[slot]).V}).Value()
 	}
 	if !first {
-		frm.c.BackEdge()
+		frm.agent.BackEdge()
 		if l.update != nil {
 			l.update(frm)
 		}
@@ -182,7 +182,7 @@ func (cp *compiler) loop(s *ir.Loop) stmt {
 	return func(frm *frame) ctl {
 		for first := true; l.next(frm, first); first = false {
 			if l.doWhile && !first {
-				frm.c.BackEdge()
+				frm.agent.BackEdge()
 			}
 			if c, goOn := l.after(frm, l.body(frm)); !goOn {
 				return c
@@ -251,7 +251,7 @@ func (cp *compiler) catchBlock(s *ir.Try) func(frm *frame, thrown value.Value) c
 func catching(body stmt, catch func(frm *frame, thrown value.Value) ctl) stmt {
 	return func(frm *frame) ctl {
 		c := ctlNormal
-		thrown := frm.c.Catch(func() { c = body(frm) })
+		thrown := frm.agent.Catch(func() { c = body(frm) })
 		if thrown == nil {
 			return c
 		}
@@ -262,13 +262,13 @@ func catching(body stmt, catch func(frm *frame, thrown value.Value) ctl) stmt {
 func finally(body, fin stmt) stmt {
 	return func(frm *frame) ctl {
 		c := ctlNormal
-		thrown := frm.c.Catch(func() { c = body(frm) })
+		thrown := frm.agent.Catch(func() { c = body(frm) })
 		label, ret := frm.label, frm.ret
 		if f := fin(frm); f != ctlNormal {
 			return f
 		}
 		if thrown != nil {
-			frm.c.Throw(thrown.Value)
+			frm.agent.Throw(thrown.Value)
 		}
 		frm.label, frm.ret = label, ret
 		return c

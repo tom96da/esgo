@@ -18,14 +18,14 @@ func (*Agent) Throw(v value.Value) {
 	panic(&Throw{Value: v})
 }
 
-func (c *Agent) ThrowError(t ErrorType, message string) {
-	panic(&Throw{Value: NewError(c, t, message).Value()})
+func (a *Agent) ThrowError(t ErrorType, message string) {
+	panic(&Throw{Value: NewError(a, t, message).Value()})
 }
 
-func (c *Agent) ThrowTypeError(message string)      { c.ThrowError(TypeError, message) }
-func (c *Agent) ThrowRangeError(message string)     { c.ThrowError(RangeError, message) }
-func (c *Agent) ThrowReferenceError(message string) { c.ThrowError(ReferenceError, message) }
-func (c *Agent) ThrowSyntaxError(message string)    { c.ThrowError(SyntaxError, message) }
+func (a *Agent) ThrowTypeError(message string)      { a.ThrowError(TypeError, message) }
+func (a *Agent) ThrowRangeError(message string)     { a.ThrowError(RangeError, message) }
+func (a *Agent) ThrowReferenceError(message string) { a.ThrowError(ReferenceError, message) }
+func (a *Agent) ThrowSyntaxError(message string)    { a.ThrowError(SyntaxError, message) }
 
 func (*Agent) Terminate() {
 	panic(&Terminate{})
@@ -36,8 +36,8 @@ func (*Agent) Terminate() {
 // on a normal return. Termination and panics of the engine pass through.
 //
 //nolint:nonamedreturns // only a named result lets recover return a value
-func (c *Agent) Catch(body func()) (thrown *Throw) {
-	depth, weight, top, realm := c.depth, c.weight, c.Stack.Mark(), c.realm
+func (a *Agent) Catch(body func()) (thrown *Throw) {
+	depth, weight, top, realm := a.depth, a.weight, a.Stack.Mark(), a.realm
 	defer func() {
 		r := recover()
 		if r == nil {
@@ -47,11 +47,11 @@ func (c *Agent) Catch(body func()) (thrown *Throw) {
 		if !ok {
 			panic(r)
 		}
-		if c.ReleaseFrames != nil {
-			c.ReleaseFrames(depth, c.depth)
+		if a.ReleaseFrames != nil {
+			a.ReleaseFrames(depth, a.depth)
 		}
-		c.depth, c.weight, c.realm = depth, weight, realm
-		c.Stack.Release(top)
+		a.depth, a.weight, a.realm = depth, weight, realm
+		a.Stack.Release(top)
 		thrown = t
 	}()
 	body()

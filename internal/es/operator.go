@@ -30,36 +30,36 @@ const (
 )
 
 // Add is ApplyStringOrNumericBinaryOperator for +.
-func Add(c *Agent, l, r value.Value) value.Value {
+func Add(a *Agent, l, r value.Value) value.Value {
 	// Avoids the conversions to primitives for two numbers.
 	if value.BothNumbers(l, r) {
 		return value.Number(l.Float() + r.Float())
 	}
-	left, right := ToPrimitive(c, l, HintDefault), ToPrimitive(c, r, HintDefault)
+	left, right := ToPrimitive(a, l, HintDefault), ToPrimitive(a, r, HintDefault)
 	if left.IsString() || right.IsString() {
 		// Concat appends to a string built by appends, or makes a rope, where copying both parts would make a loop
 		// of appends quadratic.
-		s, ok := value.Concat(ToString(c, left), ToString(c, right))
+		s, ok := value.Concat(ToString(a, left), ToString(a, right))
 		if !ok {
-			ThrowInvalidStringLength(c)
+			ThrowInvalidStringLength(a)
 		}
 		return s.Value()
 	}
-	return applyNumeric(c, OpAdd, left, right)
+	return applyNumeric(a, OpAdd, left, right)
 }
 
 // Numeric is ApplyStringOrNumericBinaryOperator for every operator but +, which Add handles.
-func Numeric(c *Agent, op NumericOp, l, r value.Value) value.Value {
-	return applyNumeric(c, op, l, r)
+func Numeric(a *Agent, op NumericOp, l, r value.Value) value.Value {
+	return applyNumeric(a, op, l, r)
 }
 
-func applyNumeric(c *Agent, op NumericOp, l, r value.Value) value.Value {
-	ln, rn := ToNumeric(c, l), ToNumeric(c, r)
+func applyNumeric(a *Agent, op NumericOp, l, r value.Value) value.Value {
+	ln, rn := ToNumeric(a, l), ToNumeric(a, r)
 	if ln.IsBigInt() != rn.IsBigInt() {
-		c.ThrowTypeError("cannot mix BigInt and other types, use explicit conversions")
+		a.ThrowTypeError("cannot mix BigInt and other types, use explicit conversions")
 	}
 	if ln.IsBigInt() {
-		return bigIntOp(c, op, ln.BigInt(), rn.BigInt())
+		return bigIntOp(a, op, ln.BigInt(), rn.BigInt())
 	}
 	return value.Number(NumberOp(op, ln.Float(), rn.Float()))
 }
@@ -95,18 +95,18 @@ func NumberOp(op NumericOp, x, y float64) float64 {
 	return math.NaN()
 }
 
-func bigIntOp(c *Agent, operator NumericOp, x, y *big.Int) value.Value {
+func bigIntOp(a *Agent, operator NumericOp, x, y *big.Int) value.Value {
 	var result *big.Int
 	switch operator {
 	case OpExponentiate:
-		return bigIntExponentiate(c, x, y)
+		return bigIntExponentiate(a, x, y)
 	case OpMultiply:
-		return bigIntMultiply(c, x, y)
+		return bigIntMultiply(a, x, y)
 	case OpDivide, OpRemainder:
 		if y.Sign() == 0 {
-			c.ThrowRangeError("division by zero")
+			a.ThrowRangeError("division by zero")
 		}
-		q, r := bigint.QuoRem(x, y, c.Safepoint)
+		q, r := bigint.QuoRem(x, y, a.Safepoint)
 		if operator == OpDivide {
 			return value.FromBigInt(q)
 		}
@@ -116,9 +116,9 @@ func bigIntOp(c *Agent, operator NumericOp, x, y *big.Int) value.Value {
 	case OpSubtract:
 		result = new(big.Int).Sub(x, y)
 	case OpLeftShift, OpSignedRightShift:
-		return bigIntShift(c, operator, x, y)
+		return bigIntShift(a, operator, x, y)
 	case OpUnsignedRightShift:
-		c.ThrowTypeError("BigInts have no unsigned right shift, use >> instead")
+		a.ThrowTypeError("BigInts have no unsigned right shift, use >> instead")
 	case OpBitwiseAnd:
 		result = new(big.Int).And(x, y)
 	case OpBitwiseXor:
@@ -126,7 +126,7 @@ func bigIntOp(c *Agent, operator NumericOp, x, y *big.Int) value.Value {
 	case OpBitwiseOr:
 		result = new(big.Int).Or(x, y)
 	}
-	return bigIntValue(c, result)
+	return bigIntValue(a, result)
 }
 
 // maxBigIntDigits is the most decimal digits of a BigInt, which leave room for a minus sign in the longest string.
@@ -136,35 +136,35 @@ const maxBigIntDigits = value.MaxLength - 1
 // most bits log10(2) + 1 digits, and 30103/100000 lies above log10(2), which keeps the bound on the safe side.
 const MaxBigIntBits = (maxBigIntDigits - 1) * 100_000 / 30_103
 
-func ThrowBigIntTooLarge(c *Agent) { c.ThrowRangeError("maximum BigInt size exceeded") }
+func ThrowBigIntTooLarge(a *Agent) { a.ThrowRangeError("maximum BigInt size exceeded") }
 
 // BigIntTooLarge reports whether b is longer than a BigInt may be.
 func BigIntTooLarge(b *big.Int) bool { return b.BitLen() > MaxBigIntBits }
 
 // CheckBigInt throws RangeError if b is longer than a BigInt may be.
-func CheckBigInt(c *Agent, b *big.Int) {
+func CheckBigInt(a *Agent, b *big.Int) {
 	if BigIntTooLarge(b) {
-		ThrowBigIntTooLarge(c)
+		ThrowBigIntTooLarge(a)
 	}
 }
 
 // bigIntValue returns b as a value, and throws RangeError if it is longer than a BigInt may be.
-func bigIntValue(c *Agent, b *big.Int) value.Value {
-	CheckBigInt(c, b)
+func bigIntValue(a *Agent, b *big.Int) value.Value {
+	CheckBigInt(a, b)
 	return value.FromBigInt(b)
 }
 
-func bigIntMultiply(c *Agent, x, y *big.Int) value.Value {
+func bigIntMultiply(a *Agent, x, y *big.Int) value.Value {
 	// The product of numbers of m and n bits has at least m + n - 1 bits.
 	if x.Sign() != 0 && y.Sign() != 0 && x.BitLen()+y.BitLen()-1 > MaxBigIntBits {
-		ThrowBigIntTooLarge(c)
+		ThrowBigIntTooLarge(a)
 	}
-	return bigIntValue(c, bigint.Mul(x, y, c.Safepoint))
+	return bigIntValue(a, bigint.Mul(x, y, a.Safepoint))
 }
 
-func bigIntExponentiate(c *Agent, x, y *big.Int) value.Value {
+func bigIntExponentiate(a *Agent, x, y *big.Int) value.Value {
 	if y.Sign() < 0 {
-		c.ThrowRangeError("a BigInt exponent must not be negative")
+		a.ThrowRangeError("a BigInt exponent must not be negative")
 	}
 	switch {
 	case x.BitLen() <= 1 || y.Sign() == 0:
@@ -179,9 +179,9 @@ func bigIntExponentiate(c *Agent, x, y *big.Int) value.Value {
 		}
 		return value.FromBigInt(big.NewInt(r))
 	case exponentTooLarge(x, y):
-		ThrowBigIntTooLarge(c)
+		ThrowBigIntTooLarge(a)
 	}
-	return bigIntValue(c, bigint.Exp(x, int(y.Int64()), c.Safepoint))
+	return bigIntValue(a, bigint.Exp(x, int(y.Int64()), a.Safepoint))
 }
 
 // exponentTooLarge reports whether x ** y surely has more bits than a BigInt may have, for |x| above 1. It is also
@@ -198,7 +198,7 @@ func exponentTooLarge(x, y *big.Int) bool {
 	return float64(y.Int64())*logarithm > MaxBigIntBits+1
 }
 
-func bigIntShift(c *Agent, op NumericOp, x, y *big.Int) value.Value {
+func bigIntShift(a *Agent, op NumericOp, x, y *big.Int) value.Value {
 	left := op == OpLeftShift
 	if y.Sign() < 0 {
 		left = !left
@@ -211,7 +211,7 @@ func bigIntShift(c *Agent, op NumericOp, x, y *big.Int) value.Value {
 	case x.Sign() == 0:
 		return value.FromBigInt(new(big.Int))
 	case huge || left && x.BitLen()+int(n.Int64()) > MaxBigIntBits:
-		ThrowBigIntTooLarge(c)
+		ThrowBigIntTooLarge(a)
 	case left:
 		return value.FromBigInt(new(big.Int).Lsh(x, uint(n.Uint64())))
 	}
@@ -219,13 +219,13 @@ func bigIntShift(c *Agent, op NumericOp, x, y *big.Int) value.Value {
 }
 
 // BigIntToString is BigInt::toString, which throws RangeError for a text longer than a string may be.
-func BigIntToString(c *Agent, x *big.Int, radix int) value.String {
+func BigIntToString(a *Agent, x *big.Int, radix int) value.String {
 	if x.BitLen() >= value.MaxLength && float64(x.BitLen()-1)/math.Log2(float64(radix)) >= value.MaxLength {
-		ThrowInvalidStringLength(c) // Avoids making a text far too long first.
+		ThrowInvalidStringLength(a) // Avoids making a text far too long first.
 	}
-	text := bigint.Text(x, radix, c.Safepoint)
+	text := bigint.Text(x, radix, a.Safepoint)
 	if len(text) > value.MaxLength {
-		ThrowInvalidStringLength(c)
+		ThrowInvalidStringLength(a)
 	}
 	return GoString(text)
 }
@@ -270,8 +270,8 @@ func Typeof(val value.Value) value.Value {
 }
 
 // Negate is the unary - operator.
-func Negate(c *Agent, v value.Value) value.Value {
-	n := ToNumeric(c, v)
+func Negate(a *Agent, v value.Value) value.Value {
+	n := ToNumeric(a, v)
 	if n.IsBigInt() {
 		return value.FromBigInt(new(big.Int).Neg(n.BigInt()))
 	}
@@ -279,55 +279,55 @@ func Negate(c *Agent, v value.Value) value.Value {
 }
 
 // BitwiseNot is the ~ operator.
-func BitwiseNot(c *Agent, v value.Value) value.Value {
-	n := ToNumeric(c, v)
+func BitwiseNot(a *Agent, v value.Value) value.Value {
+	n := ToNumeric(a, v)
 	if n.IsBigInt() {
-		return bigIntValue(c, new(big.Int).Not(n.BigInt()))
+		return bigIntValue(a, new(big.Int).Not(n.BigInt()))
 	}
 	return value.Number(float64(^value.ToInt32(n.Float())))
 }
 
 // Increment adds delta, 1 or -1, to a numeric value, as ++ and -- do.
-func Increment(c *Agent, n value.Value, delta int64) value.Value {
+func Increment(a *Agent, n value.Value, delta int64) value.Value {
 	if n.IsBigInt() {
-		return bigIntValue(c, new(big.Int).Add(n.BigInt(), big.NewInt(delta)))
+		return bigIntValue(a, new(big.Int).Add(n.BigInt(), big.NewInt(delta)))
 	}
 	return value.Number(n.Float() + float64(delta))
 }
 
 // IsLessThan reports x < y, and whether the result is undefined, which counts as false. With leftFirst, x is
 // converted first.
-func IsLessThan(c *Agent, x, y value.Value, leftFirst bool) (bool, bool) {
+func IsLessThan(a *Agent, x, y value.Value, leftFirst bool) (bool, bool) {
 	// Avoids the conversions to primitives for two numbers.
 	if value.BothNumbers(x, y) {
 		return x.Float() < y.Float(), math.IsNaN(x.Float()) || math.IsNaN(y.Float())
 	}
 	var px, py value.Value
 	if leftFirst {
-		px = ToPrimitive(c, x, HintNumber)
-		py = ToPrimitive(c, y, HintNumber)
+		px = ToPrimitive(a, x, HintNumber)
+		py = ToPrimitive(a, y, HintNumber)
 	} else {
-		py = ToPrimitive(c, y, HintNumber)
-		px = ToPrimitive(c, x, HintNumber)
+		py = ToPrimitive(a, y, HintNumber)
+		px = ToPrimitive(a, x, HintNumber)
 	}
 	if px.IsString() && py.IsString() {
 		return value.Compare(px.Str(), py.Str()) < 0, false
 	}
 	if px.IsBigInt() && py.IsString() {
-		ny, ok := value.StringToBigInt(py.Str(), c.Safepoint)
+		ny, ok := value.StringToBigInt(py.Str(), a.Safepoint)
 		if !ok {
 			return false, true
 		}
 		return px.BigInt().Cmp(ny) < 0, false
 	}
 	if px.IsString() && py.IsBigInt() {
-		nx, ok := value.StringToBigInt(px.Str(), c.Safepoint)
+		nx, ok := value.StringToBigInt(px.Str(), a.Safepoint)
 		if !ok {
 			return false, true
 		}
 		return nx.Cmp(py.BigInt()) < 0, false
 	}
-	nx, ny := ToNumeric(c, px), ToNumeric(c, py)
+	nx, ny := ToNumeric(a, px), ToNumeric(a, py)
 	return numericLess(nx, ny)
 }
 
@@ -365,7 +365,7 @@ func compareBigIntNumber(b *big.Int, f float64) int {
 // IsLooselyEqual is the == operator.
 //
 //nolint:cyclop,gocognit // each case is one step of the specification, in its order, to be checked against it
-func IsLooselyEqual(c *Agent, x, y value.Value) bool {
+func IsLooselyEqual(a *Agent, x, y value.Value) bool {
 	for {
 		if x.Kind() == y.Kind() {
 			return value.IsStrictlyEqual(x, y)
@@ -379,18 +379,18 @@ func IsLooselyEqual(c *Agent, x, y value.Value) bool {
 		case x.IsString() && y.IsNumber():
 			return value.StringToNumber(x.Str()) == y.Float()
 		case x.IsBigInt() && y.IsString():
-			n, ok := value.StringToBigInt(y.Str(), c.Safepoint)
+			n, ok := value.StringToBigInt(y.Str(), a.Safepoint)
 			return ok && x.BigInt().Cmp(n) == 0
 		case x.IsString() && y.IsBigInt():
 			x, y = y, x
 		case x.IsBoolean():
-			x = value.Number(ToNumber(c, x))
+			x = value.Number(ToNumber(a, x))
 		case y.IsBoolean():
-			y = value.Number(ToNumber(c, y))
+			y = value.Number(ToNumber(a, y))
 		case y.IsObject() && (x.IsString() || x.IsNumber() || x.IsBigInt() || x.IsSymbol()):
-			y = ToPrimitive(c, y, HintDefault)
+			y = ToPrimitive(a, y, HintDefault)
 		case x.IsObject() && (y.IsString() || y.IsNumber() || y.IsBigInt() || y.IsSymbol()):
-			x = ToPrimitive(c, x, HintDefault)
+			x = ToPrimitive(a, x, HintDefault)
 		case x.IsBigInt() && y.IsNumber():
 			return !math.IsNaN(y.Float()) && !math.IsInf(y.Float(), 0) && compareBigIntNumber(x.BigInt(), y.Float()) == 0
 		case x.IsNumber() && y.IsBigInt():
@@ -402,48 +402,48 @@ func IsLooselyEqual(c *Agent, x, y value.Value) bool {
 }
 
 // InOperator is the in operator with a property key. The source names target name unless it is empty.
-func InOperator(c *Agent, val, target value.Value, name string) bool {
-	return inTarget(c, target, name).HasProperty(c, ToPropertyKey(c, val))
+func InOperator(a *Agent, val, target value.Value, name string) bool {
+	return inTarget(a, target, name).HasProperty(a, ToPropertyKey(a, val))
 }
 
 // PrivateInOperator is the in operator with a private name. The source names target name unless it is empty.
-func PrivateInOperator(c *Agent, pn *PrivateName, target value.Value, name string) bool {
-	return PrivateElementFind(inTarget(c, target, name), pn) != nil
+func PrivateInOperator(a *Agent, pn *PrivateName, target value.Value, name string) bool {
+	return PrivateElementFind(inTarget(a, target, name), pn) != nil
 }
 
-func inTarget(c *Agent, target value.Value, name string) *Object {
+func inTarget(a *Agent, target value.Value, name string) *Object {
 	o := ObjectOf(target)
 	if o == nil {
-		c.ThrowTypeError(NotA(NameOr(name, "the right-hand side of in"), target, "an object"))
+		a.ThrowTypeError(NotA(NameOr(name, "the right-hand side of in"), target, "an object"))
 	}
 	return o
 }
 
 // InstanceofOperator is the instanceof operator. The source names target name unless it is empty.
-func InstanceofOperator(c *Agent, val, target value.Value, name string) bool {
+func InstanceofOperator(a *Agent, val, target value.Value, name string) bool {
 	if !target.IsObject() {
-		c.ThrowTypeError(NotA(NameOr(name, "the right-hand side of instanceof"), target, "an object"))
+		a.ThrowTypeError(NotA(NameOr(name, "the right-hand side of instanceof"), target, "an object"))
 	}
-	handler := GetMethod(c, target, keyHasInstance)
+	handler := GetMethod(a, target, keyHasInstance)
 	switch {
-	case isOrdinaryHasInstance(c, handler):
-		return OrdinaryHasInstance(c, target, val, name)
+	case isOrdinaryHasInstance(a, handler):
+		return OrdinaryHasInstance(a, target, val, name)
 	case !handler.IsUndefined():
-		return ToBoolean(Call(c, handler, target, val))
+		return ToBoolean(Call(a, handler, target, val))
 	}
 	if !ObjectOf(target).IsCallable() {
-		c.ThrowTypeError(NotA(NameOr(name, "the right-hand side of instanceof"), target, "callable"))
+		a.ThrowTypeError(NotA(NameOr(name, "the right-hand side of instanceof"), target, "callable"))
 	}
-	return OrdinaryHasInstance(c, target, val, name)
+	return OrdinaryHasInstance(a, target, val, name)
 }
 
 // isOrdinaryHasInstance reports whether handler is %Function.prototype[%Symbol.hasInstance%]%. Avoids a call for every
 // instanceof with an ordinary constructor, and Go stack for every target of a chain of bound functions.
-func isOrdinaryHasInstance(c *Agent, handler value.Value) bool {
-	return handler.IsObject() && ObjectOf(handler) == c.realm.Intrinsic(FunctionPrototypeHasInstance)
+func isOrdinaryHasInstance(a *Agent, handler value.Value) bool {
+	return handler.IsObject() && ObjectOf(handler) == a.realm.Intrinsic(FunctionPrototypeHasInstance)
 }
 
 // ThrowDeleteSuper throws ReferenceError for the delete operator on a super property.
-func ThrowDeleteSuper(c *Agent) {
-	c.ThrowReferenceError("cannot delete a super property")
+func ThrowDeleteSuper(a *Agent) {
+	a.ThrowReferenceError("cannot delete a super property")
 }

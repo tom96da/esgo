@@ -34,30 +34,30 @@ type graphLoadingState struct {
 
 // LoadRequestedModules returns the promise that settles when the graph of module is loaded. The graph of a synthetic
 // module is that module alone.
-func LoadRequestedModules(c *es.Agent, state *State, module *Module) *es.Object {
-	capability := es.NewPromiseCapabilityIntrinsic(c)
+func LoadRequestedModules(a *es.Agent, state *State, module *Module) *es.Object {
+	capability := es.NewPromiseCapabilityIntrinsic(a)
 	graph := &graphLoadingState{capability: capability, isLoading: true, pendingModulesCount: 1}
-	innerModuleLoading(c, state, graph, module)
+	innerModuleLoading(a, state, graph, module)
 	return capability.Promise
 }
 
 // innerModuleLoading is InnerModuleLoading.
 //
 //nolint:gocognit // the specification's steps in order, to be checked against it
-func innerModuleLoading(c *es.Agent, state *State, graph *graphLoadingState, module *Module) {
+func innerModuleLoading(a *es.Agent, state *State, graph *graphLoadingState, module *Module) {
 	if module.isCyclic() && module.Status == StatusNew && !slices.Contains(graph.visited, module) {
 		graph.visited = append(graph.visited, module)
 		graph.pendingModulesCount += len(module.Code.Requests)
 		for i, request := range module.Code.Requests {
 			switch {
 			case !allImportAttributesSupported(state, request.Attributes):
-				err := es.NewError(c, es.SyntaxError, "an import attribute of "+es.QuoteName(request.Specifier)+
+				err := es.NewError(a, es.SyntaxError, "an import attribute of "+es.QuoteName(request.Specifier)+
 					" is not supported")
-				continueModuleLoading(c, state, graph, nil, &es.Throw{Value: err.Value()})
+				continueModuleLoading(a, state, graph, nil, &es.Throw{Value: err.Value()})
 			case module.LoadedModules[i] != nil:
-				innerModuleLoading(c, state, graph, module.LoadedModules[i])
+				innerModuleLoading(a, state, graph, module.LoadedModules[i])
 			default:
-				HostLoadImportedModule(c, state, Referrer{Module: module}, request, &Payload{graph: graph, state: state})
+				HostLoadImportedModule(a, state, Referrer{Module: module}, request, &Payload{graph: graph, state: state})
 			}
 			if !graph.isLoading {
 				return
@@ -72,21 +72,21 @@ func innerModuleLoading(c *es.Agent, state *State, graph *graphLoadingState, mod
 				loaded.Status = StatusUnlinked
 			}
 		}
-		es.Call(c, graph.capability.Resolve, value.Undefined(), value.Undefined())
+		es.Call(a, graph.capability.Resolve, value.Undefined(), value.Undefined())
 	}
 }
 
 // continueModuleLoading is ContinueModuleLoading, with the completion as the module or what was thrown.
-func continueModuleLoading(c *es.Agent, state *State, graph *graphLoadingState, module *Module, thrown *es.Throw) {
+func continueModuleLoading(a *es.Agent, state *State, graph *graphLoadingState, module *Module, thrown *es.Throw) {
 	if !graph.isLoading {
 		return
 	}
 	if thrown == nil {
-		innerModuleLoading(c, state, graph, module)
+		innerModuleLoading(a, state, graph, module)
 		return
 	}
 	graph.isLoading = false
-	es.Call(c, graph.capability.Reject, value.Undefined(), thrown.Value)
+	es.Call(a, graph.capability.Reject, value.Undefined(), thrown.Value)
 }
 
 // Payload is the payload of HostLoadImportedModule, which is the loading of a module graph or the promise of an
@@ -104,18 +104,18 @@ func ImportPayload(capability *es.PromiseCapability, state *State, tier Tier) *P
 }
 
 // HostLoadImportedModule calls the host's hook. Without a hook, the load fails with a TypeError.
-func HostLoadImportedModule(c *es.Agent, state *State, referrer Referrer, request ir.ModuleRequest, payload *Payload) {
+func HostLoadImportedModule(a *es.Agent, state *State, referrer Referrer, request ir.ModuleRequest, payload *Payload) {
 	if state.Hooks.LoadImportedModule == nil {
-		err := es.NewError(c, es.TypeError, "the host does not load modules")
-		FinishLoadingImportedModule(c, referrer, request, payload, nil, &es.Throw{Value: err.Value()})
+		err := es.NewError(a, es.TypeError, "the host does not load modules")
+		FinishLoadingImportedModule(a, referrer, request, payload, nil, &es.Throw{Value: err.Value()})
 		return
 	}
-	state.Hooks.LoadImportedModule(c, referrer, request, payload)
+	state.Hooks.LoadImportedModule(a, referrer, request, payload)
 }
 
 // FinishLoadingImportedModule is FinishLoadingImportedModule, with the result as the module or what was thrown. Only
 // the requests of a module's own code are kept, as only the assertion of this step reads the others.
-func FinishLoadingImportedModule(c *es.Agent, referrer Referrer, request ir.ModuleRequest, payload *Payload,
+func FinishLoadingImportedModule(a *es.Agent, referrer Referrer, request ir.ModuleRequest, payload *Payload,
 	module *Module, thrown *es.Throw,
 ) {
 	if thrown == nil && referrer.Module != nil {
@@ -126,10 +126,10 @@ func FinishLoadingImportedModule(c *es.Agent, referrer Referrer, request ir.Modu
 		}
 	}
 	if payload.graph != nil {
-		continueModuleLoading(c, payload.state, payload.graph, module, thrown)
+		continueModuleLoading(a, payload.state, payload.graph, module, thrown)
 		return
 	}
-	ContinueDynamicImport(c, payload, module, thrown)
+	ContinueDynamicImport(a, payload, module, thrown)
 }
 
 // allImportAttributesSupported is AllImportAttributesSupported.

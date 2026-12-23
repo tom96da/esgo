@@ -18,11 +18,11 @@ type asyncFromSyncIterator struct {
 var asyncFromSyncKind = &ObjectKind{Name: "Async-from-Sync Iterator"}
 
 // CreateAsyncFromSyncIterator returns an async iterator over a sync one.
-func CreateAsyncFromSyncIterator(c *Agent, rec *IteratorRecord) *IteratorRecord {
+func CreateAsyncFromSyncIterator(a *Agent, rec *IteratorRecord) *IteratorRecord {
 	it := &asyncFromSyncIterator{sync: rec}
-	InitHeader(c, &it.Object, c.realm.Intrinsic(AsyncFromSyncIteratorPrototype), asyncFromSyncKind)
+	InitHeader(a, &it.Object, a.realm.Intrinsic(AsyncFromSyncIteratorPrototype), asyncFromSyncKind)
 	it.slots = it.inline[:0:inlineSlots]
-	return &IteratorRecord{Iterator: &it.Object, NextMethod: it.Get(c, keyNext, it.Value())}
+	return &IteratorRecord{Iterator: &it.Object, NextMethod: it.Get(a, keyNext, it.Value())}
 }
 
 // AsyncFromSyncIteratorPrototypeBuiltin is %AsyncFromSyncIteratorPrototype%.
@@ -47,84 +47,84 @@ func asAsyncFromSyncIterator(_ *Agent, v value.Value) (*asyncFromSyncIterator, b
 }
 
 // settle returns the promise of a method whose steps are step, and rejects it with what they throw.
-func settle(c *Agent, step func(capability *PromiseCapability)) value.Value {
-	capability := NewPromiseCapabilityIntrinsic(c)
-	IfAbruptRejectPromise(c, capability, func() { step(capability) })
+func settle(a *Agent, step func(capability *PromiseCapability)) value.Value {
+	capability := NewPromiseCapabilityIntrinsic(a)
+	IfAbruptRejectPromise(a, capability, func() { step(capability) })
 	return capability.Promise.Value()
 }
 
-func (iter *asyncFromSyncIterator) next(c *Agent, args []value.Value) value.Value {
-	return settle(c, func(capability *PromiseCapability) {
+func (iter *asyncFromSyncIterator) next(a *Agent, args []value.Value) value.Value {
+	return settle(a, func(capability *PromiseCapability) {
 		var sent *value.Value
 		if len(args) > 0 {
 			sent = &args[0]
 		}
-		asyncFromSyncContinuation(c, IteratorNext(c, iter.sync, sent), capability, iter.sync, true)
+		asyncFromSyncContinuation(a, IteratorNext(a, iter.sync, sent), capability, iter.sync, true)
 	})
 }
 
 // returnValue is the return method.
-func (iter *asyncFromSyncIterator) returnValue(c *Agent, args []value.Value) value.Value {
-	return settle(c, func(capability *PromiseCapability) {
+func (iter *asyncFromSyncIterator) returnValue(a *Agent, args []value.Value) value.Value {
+	return settle(a, func(capability *PromiseCapability) {
 		iterator := iter.sync.Iterator.Value()
-		ret := GetMethod(c, iterator, keyReturn)
+		ret := GetMethod(a, iterator, keyReturn)
 		if ret.IsUndefined() {
-			result := CreateIteratorResultObject(c, Argument(args, 0), true)
-			Call(c, capability.Resolve, value.Undefined(), result.Value())
+			result := CreateIteratorResultObject(a, Argument(args, 0), true)
+			Call(a, capability.Resolve, value.Undefined(), result.Value())
 			return
 		}
-		result := callWithOptional(c, ret, iterator, args)
-		CheckReturnResult(c, result)
-		asyncFromSyncContinuation(c, ObjectOf(result), capability, iter.sync, false)
+		result := callWithOptional(a, ret, iterator, args)
+		CheckReturnResult(a, result)
+		asyncFromSyncContinuation(a, ObjectOf(result), capability, iter.sync, false)
 	})
 }
 
-func (iter *asyncFromSyncIterator) throw(c *Agent, args []value.Value) value.Value {
-	return settle(c, func(capability *PromiseCapability) {
+func (iter *asyncFromSyncIterator) throw(a *Agent, args []value.Value) value.Value {
+	return settle(a, func(capability *PromiseCapability) {
 		iterator := iter.sync.Iterator.Value()
-		throw := GetMethod(c, iterator, keyThrow)
+		throw := GetMethod(a, iterator, keyThrow)
 		if throw.IsUndefined() {
-			IteratorClose(c, iter.sync)
-			ThrowNoThrowMethod(c)
+			IteratorClose(a, iter.sync)
+			ThrowNoThrowMethod(a)
 		}
-		result := callWithOptional(c, throw, iterator, args)
+		result := callWithOptional(a, throw, iterator, args)
 		if !result.IsObject() {
-			c.ThrowTypeError(NotA("the result of the throw method of an iterator", result, "an object"))
+			a.ThrowTypeError(NotA("the result of the throw method of an iterator", result, "an object"))
 		}
-		asyncFromSyncContinuation(c, ObjectOf(result), capability, iter.sync, true)
+		asyncFromSyncContinuation(a, ObjectOf(result), capability, iter.sync, true)
 	})
 }
 
 // callWithOptional passes the first argument only when it is present.
-func callWithOptional(c *Agent, f, this value.Value, args []value.Value) value.Value {
+func callWithOptional(a *Agent, f, this value.Value, args []value.Value) value.Value {
 	if len(args) > 0 {
-		return Call(c, f, this, args[0])
+		return Call(a, f, this, args[0])
 	}
-	return Call(c, f, this)
+	return Call(a, f, this)
 }
 
 // asyncFromSyncContinuation is AsyncFromSyncIteratorContinuation. Its reactions are Go functions, as no program
 // reaches them.
-func asyncFromSyncContinuation(c *Agent, result *Object, capability *PromiseCapability, rec *IteratorRecord,
+func asyncFromSyncContinuation(a *Agent, result *Object, capability *PromiseCapability, rec *IteratorRecord,
 	closeOnRejection bool,
 ) {
-	done := IteratorComplete(c, result)
-	v := IteratorValue(c, result)
+	done := IteratorComplete(a, result)
+	v := IteratorValue(a, result)
 	var wrapper *Object
-	if thrown := c.Catch(func() { wrapper = PromiseResolveIntrinsic(c, v) }); thrown != nil {
+	if thrown := a.Catch(func() { wrapper = PromiseResolveIntrinsic(a, v) }); thrown != nil {
 		if !done && closeOnRejection {
-			IteratorCloseOnThrow(c, rec)
+			IteratorCloseOnThrow(a, rec)
 		}
-		c.Throw(thrown.Value)
+		a.Throw(thrown.Value)
 	}
-	PerformPromiseThenNative(c, wrapper,
-		func(c *Agent, v value.Value) {
-			Call(c, capability.Resolve, value.Undefined(), CreateIteratorResultObject(c, v, done).Value())
+	PerformPromiseThenNative(a, wrapper,
+		func(a *Agent, v value.Value) {
+			Call(a, capability.Resolve, value.Undefined(), CreateIteratorResultObject(a, v, done).Value())
 		},
-		func(c *Agent, reason value.Value) {
+		func(a *Agent, reason value.Value) {
 			if !done && closeOnRejection {
-				IteratorCloseOnThrow(c, rec)
+				IteratorCloseOnThrow(a, rec)
 			}
-			Call(c, capability.Reject, value.Undefined(), reason)
+			Call(a, capability.Reject, value.Undefined(), reason)
 		})
 }

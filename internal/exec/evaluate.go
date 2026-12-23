@@ -11,9 +11,9 @@ import (
 )
 
 // Evaluate returns the promise of the evaluation of mod.
-func Evaluate(c *es.Agent, state *State, mod *Module, tier Tier) *es.Object {
+func Evaluate(a *es.Agent, state *State, mod *Module, tier Tier) *es.Object {
 	if !mod.isCyclic() {
-		return evaluateSynthetic(c, mod)
+		return evaluateSynthetic(a, mod)
 	}
 	if mod.Status == StatusEvaluatingAsync || mod.Status == StatusEvaluated {
 		if mod.CycleRoot != nil {
@@ -24,25 +24,25 @@ func Evaluate(c *es.Agent, state *State, mod *Module, tier Tier) *es.Object {
 		return mod.TopLevelCapability.Promise
 	}
 	var stack []*Module
-	capability := es.NewPromiseCapabilityIntrinsic(c)
+	capability := es.NewPromiseCapabilityIntrinsic(a)
 	mod.TopLevelCapability = capability
-	thrown := c.Catch(func() { innerEvaluate(c, state, mod, &stack, 0, tier) })
+	thrown := a.Catch(func() { innerEvaluate(a, state, mod, &stack, 0, tier) })
 	if thrown != nil {
 		for _, required := range stack {
 			required.Status = StatusEvaluated
 			required.EvaluationError = thrown
 		}
-		es.Call(c, capability.Reject, value.Undefined(), thrown.Value)
+		es.Call(a, capability.Reject, value.Undefined(), thrown.Value)
 		return capability.Promise
 	}
 	if mod.Status == StatusEvaluated {
-		es.Call(c, capability.Resolve, value.Undefined(), value.Undefined())
+		es.Call(a, capability.Resolve, value.Undefined(), value.Undefined())
 	}
 	return capability.Promise
 }
 
 // innerEvaluate is InnerModuleEvaluation.
-func innerEvaluate(c *es.Agent, state *State, mod *Module, stack *[]*Module, index int, tier Tier) int {
+func innerEvaluate(a *es.Agent, state *State, mod *Module, stack *[]*Module, index int, tier Tier) int {
 	if !mod.isCyclic() {
 		mod.EvaluationSteps(mod) // Avoids a promise that nothing reads, as the steps do not throw.
 		return index
@@ -50,7 +50,7 @@ func innerEvaluate(c *es.Agent, state *State, mod *Module, stack *[]*Module, ind
 	switch mod.Status {
 	case StatusEvaluatingAsync, StatusEvaluated:
 		if mod.EvaluationError != nil {
-			c.Throw(mod.EvaluationError.Value)
+			a.Throw(mod.EvaluationError.Value)
 		}
 		return index
 	case StatusEvaluating:
@@ -64,16 +64,16 @@ func innerEvaluate(c *es.Agent, state *State, mod *Module, stack *[]*Module, ind
 	index++
 	*stack = append(*stack, mod)
 	for _, required := range mod.LoadedModules {
-		index = innerEvaluate(c, state, required, stack, index, tier)
-		depend(c, mod, required)
+		index = innerEvaluate(a, state, required, stack, index, tier)
+		depend(a, mod, required)
 	}
 	if mod.HasTLA() || mod.PendingAsyncDependencies > 0 {
 		mod.AsyncEvaluationOrder = state.IncrementModuleAsyncEvaluationCount()
 		if mod.PendingAsyncDependencies == 0 {
-			executeAsyncModule(c, state, mod, tier)
+			executeAsyncModule(a, state, mod, tier)
 		}
 	} else {
-		tier.ExecuteModule(c, mod, nil)
+		tier.ExecuteModule(a, mod, nil)
 	}
 	if mod.DFSAncestorIndex == moduleIndex {
 		popComponent(mod, stack)
@@ -83,7 +83,7 @@ func innerEvaluate(c *es.Agent, state *State, mod *Module, stack *[]*Module, ind
 
 // depend records what the evaluation of required means for mod, which requests it, as the loop over the requests of
 // InnerModuleEvaluation does.
-func depend(c *es.Agent, mod, required *Module) {
+func depend(a *es.Agent, mod, required *Module) {
 	if !required.isCyclic() {
 		return
 	}
@@ -92,7 +92,7 @@ func depend(c *es.Agent, mod, required *Module) {
 	} else {
 		required = required.CycleRoot
 		if required.EvaluationError != nil {
-			c.Throw(required.EvaluationError.Value)
+			a.Throw(required.EvaluationError.Value)
 		}
 	}
 	if required.AsyncEvaluationOrder > 0 {
@@ -119,12 +119,12 @@ func popComponent(mod *Module, stack *[]*Module) {
 }
 
 // executeAsyncModule is ExecuteAsyncModule. Its reactions are Go functions, which no program can reach.
-func executeAsyncModule(c *es.Agent, state *State, mod *Module, tier Tier) {
-	capability := es.NewPromiseCapabilityIntrinsic(c)
-	es.PerformPromiseThenNative(c, capability.Promise,
-		func(c *es.Agent, _ value.Value) { asyncModuleExecutionFulfilled(c, state, mod, tier) },
-		func(c *es.Agent, err value.Value) { asyncModuleExecutionRejected(c, mod, err) })
-	tier.ExecuteModule(c, mod, capability)
+func executeAsyncModule(a *es.Agent, state *State, mod *Module, tier Tier) {
+	capability := es.NewPromiseCapabilityIntrinsic(a)
+	es.PerformPromiseThenNative(a, capability.Promise,
+		func(a *es.Agent, _ value.Value) { asyncModuleExecutionFulfilled(a, state, mod, tier) },
+		func(a *es.Agent, err value.Value) { asyncModuleExecutionRejected(a, mod, err) })
+	tier.ExecuteModule(a, mod, capability)
 }
 
 // gatherAvailableAncestors is GatherAvailableAncestors, which skips an ancestor with an evaluation error of its own
@@ -146,14 +146,14 @@ func gatherAvailableAncestors(mod *Module, execList *[]*Module) {
 }
 
 // asyncModuleExecutionFulfilled is AsyncModuleExecutionFulfilled.
-func asyncModuleExecutionFulfilled(c *es.Agent, state *State, mod *Module, tier Tier) {
+func asyncModuleExecutionFulfilled(a *es.Agent, state *State, mod *Module, tier Tier) {
 	if mod.Status == StatusEvaluated {
 		return
 	}
 	mod.AsyncEvaluationOrder = AsyncEvaluationDone
 	mod.Status = StatusEvaluated
 	if mod.TopLevelCapability != nil {
-		es.Call(c, mod.TopLevelCapability.Resolve, value.Undefined(), value.Undefined())
+		es.Call(a, mod.TopLevelCapability.Resolve, value.Undefined(), value.Undefined())
 	}
 	var execList []*Module
 	gatherAvailableAncestors(mod, &execList)
@@ -162,23 +162,23 @@ func asyncModuleExecutionFulfilled(c *es.Agent, state *State, mod *Module, tier 
 		switch {
 		case ancestor.Status == StatusEvaluated:
 		case ancestor.HasTLA():
-			executeAsyncModule(c, state, ancestor, tier)
+			executeAsyncModule(a, state, ancestor, tier)
 		default:
-			if thrown := c.Catch(func() { tier.ExecuteModule(c, ancestor, nil) }); thrown != nil {
-				asyncModuleExecutionRejected(c, ancestor, thrown.Value)
+			if thrown := a.Catch(func() { tier.ExecuteModule(a, ancestor, nil) }); thrown != nil {
+				asyncModuleExecutionRejected(a, ancestor, thrown.Value)
 				continue
 			}
 			ancestor.AsyncEvaluationOrder = AsyncEvaluationDone
 			ancestor.Status = StatusEvaluated
 			if ancestor.TopLevelCapability != nil {
-				es.Call(c, ancestor.TopLevelCapability.Resolve, value.Undefined(), value.Undefined())
+				es.Call(a, ancestor.TopLevelCapability.Resolve, value.Undefined(), value.Undefined())
 			}
 		}
 	}
 }
 
 // asyncModuleExecutionRejected is AsyncModuleExecutionRejected.
-func asyncModuleExecutionRejected(c *es.Agent, mod *Module, err value.Value) {
+func asyncModuleExecutionRejected(a *es.Agent, mod *Module, err value.Value) {
 	if mod.Status == StatusEvaluated {
 		return
 	}
@@ -186,9 +186,9 @@ func asyncModuleExecutionRejected(c *es.Agent, mod *Module, err value.Value) {
 	mod.Status = StatusEvaluated
 	mod.AsyncEvaluationOrder = AsyncEvaluationDone
 	if mod.TopLevelCapability != nil {
-		es.Call(c, mod.TopLevelCapability.Reject, value.Undefined(), err)
+		es.Call(a, mod.TopLevelCapability.Reject, value.Undefined(), err)
 	}
 	for _, ancestor := range mod.AsyncParentModules {
-		asyncModuleExecutionRejected(c, ancestor, err)
+		asyncModuleExecutionRejected(a, ancestor, err)
 	}
 }

@@ -24,9 +24,9 @@ type Engine struct {
 	features feature.Set
 }
 
-// New returns an engine for the agent c with its state, whose hooks the host fills, and the proposals of features.
-func New(c *es.Agent, state *exec.State, features feature.Set) *Engine {
-	return &Engine{agent: c, state: state, tier: interp.New(c, state, features), features: features}
+// New returns an engine for an agent and its state, whose hooks the host fills, and the proposals of features.
+func New(a *es.Agent, state *exec.State, features feature.Set) *Engine {
+	return &Engine{agent: a, state: state, tier: interp.New(a, state, features), features: features}
 }
 
 // InitializeHostDefinedRealm does the steps of InitializeHostDefinedRealm that come before the host's own global
@@ -64,17 +64,17 @@ func (e *Engine) ParseModule(r *es.Realm, name, text string) (*exec.Module, *es.
 // ParseJSONModule is ParseJSONModule. It returns the record of a module in the realm r whose default export is the
 // value of the JSON text, or what parsing it threw.
 func (e *Engine) ParseJSONModule(r *es.Realm, text string) (*exec.Module, *es.Throw) {
-	c := e.agent
-	saved := c.Realm()
-	defer c.SetRealm(saved)
-	c.SetRealm(r)
+	a := e.agent
+	saved := a.Realm()
+	defer a.SetRealm(saved)
+	a.SetRealm(r)
 	var module *exec.Module
-	thrown := c.Catch(func() {
+	thrown := a.Catch(func() {
 		source, ok := value.FromGo(text)
 		if !ok {
-			es.ThrowInvalidStringLength(c)
+			es.ThrowInvalidStringLength(a)
 		}
-		module = exec.CreateDefaultExportSyntheticModule(r, builtins.ParseJSON(c, source))
+		module = exec.CreateDefaultExportSyntheticModule(r, builtins.ParseJSON(a, source))
 	})
 	return module, thrown
 }

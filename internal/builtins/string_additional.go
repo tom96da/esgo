@@ -33,92 +33,92 @@ var stringAdditionalMethods = es.Methods[stringPrototype]{
 	},
 }
 
-func (s stringPrototype) substr(c *es.Agent, args []value.Value) value.Value {
+func (s stringPrototype) substr(a *es.Agent, args []value.Value) value.Value {
 	size := float64(s.Len())
-	start := es.ToClampedIndex(c, es.Argument(args, 0), size)
+	start := es.ToClampedIndex(a, es.Argument(args, 0), size)
 	length := size
 	if l := es.Argument(args, 1); !l.IsUndefined() {
-		length = clamp(es.ToIntegerOrInfinity(c, l), size)
+		length = clamp(es.ToIntegerOrInfinity(a, l), size)
 	}
 	return s.Sub(int(start), int(min(start+length, size))).Value()
 }
 
-func (s stringPrototype) anchor(c *es.Agent, args []value.Value) value.Value {
-	return s.createHTML(c, "a", "name", es.Argument(args, 0))
+func (s stringPrototype) anchor(a *es.Agent, args []value.Value) value.Value {
+	return s.createHTML(a, "a", "name", es.Argument(args, 0))
 }
 
-func (s stringPrototype) big(c *es.Agent, _ []value.Value) value.Value {
-	return s.createHTML(c, "big", "", value.Undefined())
+func (s stringPrototype) big(a *es.Agent, _ []value.Value) value.Value {
+	return s.createHTML(a, "big", "", value.Undefined())
 }
 
-func (s stringPrototype) blink(c *es.Agent, _ []value.Value) value.Value {
-	return s.createHTML(c, "blink", "", value.Undefined())
+func (s stringPrototype) blink(a *es.Agent, _ []value.Value) value.Value {
+	return s.createHTML(a, "blink", "", value.Undefined())
 }
 
-func (s stringPrototype) bold(c *es.Agent, _ []value.Value) value.Value {
-	return s.createHTML(c, "b", "", value.Undefined())
+func (s stringPrototype) bold(a *es.Agent, _ []value.Value) value.Value {
+	return s.createHTML(a, "b", "", value.Undefined())
 }
 
-func (s stringPrototype) fixed(c *es.Agent, _ []value.Value) value.Value {
-	return s.createHTML(c, "tt", "", value.Undefined())
+func (s stringPrototype) fixed(a *es.Agent, _ []value.Value) value.Value {
+	return s.createHTML(a, "tt", "", value.Undefined())
 }
 
-func (s stringPrototype) fontcolor(c *es.Agent, args []value.Value) value.Value {
-	return s.createHTML(c, "font", "color", es.Argument(args, 0))
+func (s stringPrototype) fontcolor(a *es.Agent, args []value.Value) value.Value {
+	return s.createHTML(a, "font", "color", es.Argument(args, 0))
 }
 
-func (s stringPrototype) fontsize(c *es.Agent, args []value.Value) value.Value {
-	return s.createHTML(c, "font", "size", es.Argument(args, 0))
+func (s stringPrototype) fontsize(a *es.Agent, args []value.Value) value.Value {
+	return s.createHTML(a, "font", "size", es.Argument(args, 0))
 }
 
-func (s stringPrototype) italics(c *es.Agent, _ []value.Value) value.Value {
-	return s.createHTML(c, "i", "", value.Undefined())
+func (s stringPrototype) italics(a *es.Agent, _ []value.Value) value.Value {
+	return s.createHTML(a, "i", "", value.Undefined())
 }
 
-func (s stringPrototype) link(c *es.Agent, args []value.Value) value.Value {
-	return s.createHTML(c, "a", "href", es.Argument(args, 0))
+func (s stringPrototype) link(a *es.Agent, args []value.Value) value.Value {
+	return s.createHTML(a, "a", "href", es.Argument(args, 0))
 }
 
-func (s stringPrototype) small(c *es.Agent, _ []value.Value) value.Value {
-	return s.createHTML(c, "small", "", value.Undefined())
+func (s stringPrototype) small(a *es.Agent, _ []value.Value) value.Value {
+	return s.createHTML(a, "small", "", value.Undefined())
 }
 
-func (s stringPrototype) strike(c *es.Agent, _ []value.Value) value.Value {
-	return s.createHTML(c, "strike", "", value.Undefined())
+func (s stringPrototype) strike(a *es.Agent, _ []value.Value) value.Value {
+	return s.createHTML(a, "strike", "", value.Undefined())
 }
 
-func (s stringPrototype) sub(c *es.Agent, _ []value.Value) value.Value {
-	return s.createHTML(c, "sub", "", value.Undefined())
+func (s stringPrototype) sub(a *es.Agent, _ []value.Value) value.Value {
+	return s.createHTML(a, "sub", "", value.Undefined())
 }
 
-func (s stringPrototype) sup(c *es.Agent, _ []value.Value) value.Value {
-	return s.createHTML(c, "sup", "", value.Undefined())
+func (s stringPrototype) sup(a *es.Agent, _ []value.Value) value.Value {
+	return s.createHTML(a, "sup", "", value.Undefined())
 }
 
 // createHTML is CreateHTML, where attr is empty for a tag without an attribute.
-func (s stringPrototype) createHTML(c *es.Agent, tag, attr string, attrValue value.Value) value.Value {
+func (s stringPrototype) createHTML(a *es.Agent, tag, attr string, attrValue value.Value) value.Value {
 	parts := []value.String{es.GoString("<" + tag)}
 	if attr != "" {
-		parts = append(parts, es.GoString(" "+attr+`="`), escapeQuotes(c, es.ToString(c, attrValue)), es.GoString(`"`))
+		parts = append(parts, es.GoString(" "+attr+`="`), escapeQuotes(a, es.ToString(a, attrValue)), es.GoString(`"`))
 	}
 	parts = append(parts, es.GoString(">"), s.String, es.GoString("</"+tag+">"))
-	return es.Concat(c, parts...).Value()
+	return es.Concat(a, parts...).Value()
 }
 
 // escapeQuotes returns s with &quot; in the place of each quotation mark.
-func escapeQuotes(c *es.Agent, s value.String) value.String {
+func escapeQuotes(a *es.Agent, s value.String) value.String {
 	quote, escaped := value.FromUnit('"'), es.GoString("&quot;")
 	var builder value.Builder
 	start := 0
 	for at := s.IndexOf(quote, 0); at >= 0; at = s.IndexOf(quote, start) {
-		c.Safepoint()
-		addSubstring(c, &builder, s, start, at)
-		addString(c, &builder, escaped)
+		a.Safepoint()
+		addSubstring(a, &builder, s, start, at)
+		addString(a, &builder, escaped)
 		start = at + 1
 	}
 	if start == 0 {
 		return s
 	}
-	addSubstring(c, &builder, s, start, s.Len())
-	return buildString(c, &builder)
+	addSubstring(a, &builder, s, start, s.Len())
+	return buildString(a, &builder)
 }

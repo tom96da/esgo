@@ -26,17 +26,17 @@ func FunctionPrototype(src *ir.Function) es.Intrinsic {
 }
 
 // FinishFunction names fobj and gives it the prototype property that its kind has, after length.
-func FinishFunction(c *es.Agent, fobj *es.Function, src *ir.Function, name value.Value, prefix string) {
-	es.SetFunctionName(c, &fobj.Object, name, prefix)
+func FinishFunction(a *es.Agent, fobj *es.Function, src *ir.Function, name value.Value, prefix string) {
+	es.SetFunctionName(a, &fobj.Object, name, prefix)
 	switch {
 	case src.Generator:
 		proto := es.GeneratorPrototype
 		if src.Async {
 			proto = es.AsyncGeneratorPrototype
 		}
-		p := es.NewObject(c, c.Realm().Intrinsic(proto))
-		fobj.DefineOwnProperty(c, keyPrototype, es.DataDescriptor(p.Value(), es.AttrWritable))
+		p := es.NewObject(a, a.Realm().Intrinsic(proto))
+		fobj.DefineOwnProperty(a, keyPrototype, es.DataDescriptor(p.Value(), es.AttrWritable))
 	case src.Kind == ir.FuncNormal && !src.Async:
-		es.MakeConstructor(c, &fobj.Object, true, nil)
+		es.MakeConstructor(a, &fobj.Object, true, nil)
 	}
 }

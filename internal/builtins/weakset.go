@@ -50,33 +50,33 @@ var weakSetBuiltin = es.BuiltinClass{
 	},
 }
 
-func (weakSetConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+func (weakSetConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget == nil {
-		c.ThrowTypeError(es.QuoteName("WeakSet") + " cannot be called without new")
+		a.ThrowTypeError(es.QuoteName("WeakSet") + " cannot be called without new")
 	}
-	proto := es.GetPrototypeFromConstructor(c, newTarget, es.WeakSetPrototype)
-	obj := es.Create(c, proto, weakSetKind, &weakSetObject{})
+	proto := es.GetPrototypeFromConstructor(a, newTarget, es.WeakSetPrototype)
+	obj := es.Create(a, proto, weakSetKind, &weakSetObject{})
 	iterable := es.Argument(args, 0)
 	if iterable.IsNullish() {
 		return obj.Value()
 	}
-	adder := callable(c, obj.Get(c, keyAdd, obj.Value()), "the add method of the WeakSet")
-	addValuesFromIterable(c, iterable, func(v value.Value) { es.Call(c, adder.Value(), obj.Value(), v) })
+	adder := callable(a, obj.Get(a, keyAdd, obj.Value()), "the add method of the WeakSet")
+	addValuesFromIterable(a, iterable, func(v value.Value) { es.Call(a, adder.Value(), obj.Value(), v) })
 	return obj.Value()
 }
 
-func (obj *weakSetObject) add(c *es.Agent, args []value.Value) value.Value {
+func (obj *weakSetObject) add(a *es.Agent, args []value.Value) value.Value {
 	v := es.Argument(args, 0)
-	requireWeakKey(c, v, "the value of WeakSet.prototype.add")
-	obj.data.Set(c, v, value.Undefined())
+	requireWeakKey(a, v, "the value of WeakSet.prototype.add")
+	obj.data.Set(a, v, value.Undefined())
 	return obj.Value()
 }
 
-func (obj *weakSetObject) delete(c *es.Agent, args []value.Value) value.Value {
-	return value.Bool(obj.data.Delete(c, es.Argument(args, 0)))
+func (obj *weakSetObject) delete(a *es.Agent, args []value.Value) value.Value {
+	return value.Bool(obj.data.Delete(a, es.Argument(args, 0)))
 }
 
-func (obj *weakSetObject) has(c *es.Agent, args []value.Value) value.Value {
-	_, ok := obj.data.Get(c, es.Argument(args, 0))
+func (obj *weakSetObject) has(a *es.Agent, args []value.Value) value.Value {
+	_, ok := obj.data.Get(a, es.Argument(args, 0))
 	return value.Bool(ok)
 }

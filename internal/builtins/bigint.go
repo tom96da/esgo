@@ -51,33 +51,33 @@ var bigIntBuiltin = es.BuiltinClass{
 	},
 }
 
-func (bigIntConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+func (bigIntConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget != nil {
-		c.ThrowTypeError(es.QuoteName("BigInt") + " cannot be called with new")
+		a.ThrowTypeError(es.QuoteName("BigInt") + " cannot be called with new")
 	}
-	prim := es.ToPrimitive(c, es.Argument(args, 0), es.HintNumber)
+	prim := es.ToPrimitive(a, es.Argument(args, 0), es.HintNumber)
 	if prim.IsNumber() {
-		return value.FromBigInt(numberToBigInt(c, prim.Float()))
+		return value.FromBigInt(numberToBigInt(a, prim.Float()))
 	}
-	return value.FromBigInt(es.ToBigInt(c, prim))
+	return value.FromBigInt(es.ToBigInt(a, prim))
 }
 
 // numberToBigInt is NumberToBigInt, which throws RangeError for a number that is not an integer.
-func numberToBigInt(c *es.Agent, n float64) *big.Int {
+func numberToBigInt(a *es.Agent, n float64) *big.Int {
 	if n != math.Trunc(n) || math.IsInf(n, 0) {
-		c.ThrowRangeError(es.NotA("", value.Number(n), "an integer"))
+		a.ThrowRangeError(es.NotA("", value.Number(n), "an integer"))
 	}
 	b, _ := new(big.Float).SetFloat64(n).Int(nil)
 	return b
 }
 
-func (bigIntConstructor) asIntN(c *es.Agent, args []value.Value) value.Value {
-	bits := es.ToIndex(c, es.Argument(args, 0), "the number of bits")
-	x := es.ToBigInt(c, es.Argument(args, 1))
+func (bigIntConstructor) asIntN(a *es.Agent, args []value.Value) value.Value {
+	bits := es.ToIndex(a, es.Argument(args, 0), "the number of bits")
+	x := es.ToBigInt(a, es.Argument(args, 1))
 	if bits > float64(x.BitLen()) {
 		return value.FromBigInt(x)
 	}
-	remainder := moduloPower(c, x, bits)
+	remainder := moduloPower(a, x, bits)
 	if bits == 0 || remainder.Bit(int(bits)-1) == 0 {
 		return value.FromBigInt(remainder)
 	}
@@ -86,29 +86,29 @@ func (bigIntConstructor) asIntN(c *es.Agent, args []value.Value) value.Value {
 }
 
 // moduloPower returns x modulo 2^bits, and throws RangeError if it is longer than a BigInt may be.
-func moduloPower(c *es.Agent, x *big.Int, bits float64) *big.Int {
+func moduloPower(a *es.Agent, x *big.Int, bits float64) *big.Int {
 	if x.Sign() >= 0 && bits >= float64(x.BitLen()) {
 		return x
 	}
 	if bits > es.MaxBigIntBits {
-		es.ThrowBigIntTooLarge(c)
+		es.ThrowBigIntTooLarge(a)
 	}
 	mask := new(big.Int).Lsh(big.NewInt(1), uint(bits))
 	mask.Sub(mask, big.NewInt(1))
 	return mask.And(x, mask)
 }
 
-func (bigIntConstructor) asUintN(c *es.Agent, args []value.Value) value.Value {
-	bits := es.ToIndex(c, es.Argument(args, 0), "the number of bits")
-	return value.FromBigInt(moduloPower(c, es.ToBigInt(c, es.Argument(args, 1)), bits))
+func (bigIntConstructor) asUintN(a *es.Agent, args []value.Value) value.Value {
+	bits := es.ToIndex(a, es.Argument(args, 0), "the number of bits")
+	return value.FromBigInt(moduloPower(a, es.ToBigInt(a, es.Argument(args, 1)), bits))
 }
 
-func (b bigIntValue) toLocaleString(c *es.Agent, _ []value.Value) value.Value {
-	return es.ToString(c, b.Value).Value()
+func (b bigIntValue) toLocaleString(a *es.Agent, _ []value.Value) value.Value {
+	return es.ToString(a, b.Value).Value()
 }
 
-func (b bigIntValue) toString(c *es.Agent, args []value.Value) value.Value {
-	return es.BigIntToString(c, b.BigInt(), toRadix(c, es.Argument(args, 0))).Value()
+func (b bigIntValue) toString(a *es.Agent, args []value.Value) value.Value {
+	return es.BigIntToString(a, b.BigInt(), toRadix(a, es.Argument(args, 0))).Value()
 }
 
 func (b bigIntValue) valueOf(_ *es.Agent, _ []value.Value) value.Value {

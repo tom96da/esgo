@@ -68,9 +68,9 @@ var functionPrototypeHasInstanceBuiltin = es.BuiltinFunction[anyValue]{
 
 // construct is the Function constructor, which makes a function of the current realm from the source text
 // of its parameters and body.
-func (functionConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+func (functionConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget == nil {
-		newTarget = c.Realm().Intrinsic(es.FunctionConstructor)
+		newTarget = a.Realm().Intrinsic(es.FunctionConstructor)
 	}
 	var params value.Builder
 	body := value.Empty()
@@ -79,33 +79,33 @@ func (functionConstructor) construct(c *es.Agent, args []value.Value, newTarget 
 			if i > 0 {
 				params.AddUnit(',')
 			}
-			addString(c, &params, es.ToString(c, param))
+			addString(a, &params, es.ToString(a, param))
 		}
-		body = es.ToString(c, args[len(args)-1])
+		body = es.ToString(a, args[len(args)-1])
 	}
-	if c.CreateDynamicFunction == nil {
-		c.ThrowTypeError("functions cannot be created from source text in this agent")
+	if a.CreateDynamicFunction == nil {
+		a.ThrowTypeError("functions cannot be created from source text in this agent")
 	}
-	return c.CreateDynamicFunction(c, buildString(c, &params), body, newTarget).Value()
+	return a.CreateDynamicFunction(a, buildString(a, &params), body, newTarget).Value()
 }
 
-func (obj functionPrototype) apply(c *es.Agent, args []value.Value) value.Value {
+func (obj functionPrototype) apply(a *es.Agent, args []value.Value) value.Value {
 	argArray := es.Argument(args, 1)
 	if argArray.IsNullish() {
-		return es.Call(c, obj.Value(), es.Argument(args, 0))
+		return es.Call(a, obj.Value(), es.Argument(args, 0))
 	}
-	return es.Call(c, obj.Value(), es.Argument(args, 0), es.CreateListFromArrayLike(c, argArray)...)
+	return es.Call(a, obj.Value(), es.Argument(args, 0), es.CreateListFromArrayLike(a, argArray)...)
 }
 
-func (obj functionPrototype) bind(c *es.Agent, args []value.Value) value.Value {
+func (obj functionPrototype) bind(a *es.Agent, args []value.Value) value.Value {
 	var boundArgs []value.Value
 	if len(args) > 1 {
 		boundArgs = slices.Clone(args[1:])
 	}
-	bound := es.BoundFunctionCreate(c, obj.Object, es.Argument(args, 0), boundArgs)
+	bound := es.BoundFunctionCreate(a, obj.Object, es.Argument(args, 0), boundArgs)
 	length := 0.0
-	if es.HasOwnProperty(c, obj.Object, keyLength) {
-		if targetLen := obj.Get(c, keyLength, obj.Value()); targetLen.IsNumber() {
+	if es.HasOwnProperty(a, obj.Object, keyLength) {
+		if targetLen := obj.Get(a, keyLength, obj.Value()); targetLen.IsNumber() {
 			switch n := targetLen.Float(); {
 			case math.IsInf(n, 1):
 				length = n
@@ -114,22 +114,22 @@ func (obj functionPrototype) bind(c *es.Agent, args []value.Value) value.Value {
 			}
 		}
 	}
-	es.SetFunctionLength(c, bound, length)
-	name := obj.Get(c, keyName, obj.Value())
+	es.SetFunctionLength(a, bound, length)
+	name := obj.Get(a, keyName, obj.Value())
 	if !name.IsString() {
 		name = value.Empty().Value()
 	}
-	es.SetFunctionName(c, bound, name, "bound")
+	es.SetFunctionName(a, bound, name, "bound")
 	return bound.Value()
 }
 
-func (obj functionPrototype) call(c *es.Agent, args []value.Value) value.Value {
+func (obj functionPrototype) call(a *es.Agent, args []value.Value) value.Value {
 	if len(args) == 0 {
-		return es.Call(c, obj.Value(), value.Undefined())
+		return es.Call(a, obj.Value(), value.Undefined())
 	}
-	return es.Call(c, obj.Value(), args[0], args[1:]...)
+	return es.Call(a, obj.Value(), args[0], args[1:]...)
 }
 
-func (v anyValue) hasInstance(c *es.Agent, args []value.Value) value.Value {
-	return value.Bool(es.OrdinaryHasInstance(c, v.Value, es.Argument(args, 0), ""))
+func (v anyValue) hasInstance(a *es.Agent, args []value.Value) value.Value {
+	return value.Bool(es.OrdinaryHasInstance(a, v.Value, es.Argument(args, 0), ""))
 }

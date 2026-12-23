@@ -78,7 +78,7 @@ func (cp *compiler) expr(node ir.Expr) expr {
 		return cp.opCall(node)
 	}
 	return func(frm *frame) value.Value {
-		frm.c.ThrowSyntaxError("the interpreter cannot run this expression outside the normal form")
+		frm.agent.ThrowSyntaxError("the interpreter cannot run this expression outside the normal form")
 		return value.Undefined()
 	}
 }
@@ -108,11 +108,11 @@ func bigIntLiteral(lit *ir.Lit) expr {
 	var result value.Value
 	return func(frm *frame) value.Value {
 		if n == nil {
-			n, _ = value.StringToBigInt(digits, frm.c.Safepoint)
+			n, _ = value.StringToBigInt(digits, frm.agent.Safepoint)
 			result = value.FromBigInt(n)
 		}
 		if es.BigIntTooLarge(n) { // Avoids a call for a BigInt within the bound.
-			es.CheckBigInt(frm.c, n)
+			es.CheckBigInt(frm.agent, n)
 		}
 		return result
 	}
@@ -136,17 +136,17 @@ func (cp *compiler) member(node *ir.Member) expr {
 		return func(frm *frame) value.Value {
 			base := obj(frm)
 			if o := es.ObjectOf(base); o != nil { // Avoids ToObject for a base that is an object.
-				return o.Get(frm.c, k, base)
+				return o.Get(frm.agent, k, base)
 			}
-			return es.GetV(frm.c, base, k, name)
+			return es.GetV(frm.agent, base, k, name)
 		}
 	}
 	key := cp.expr(node.Key)
 	return func(frm *frame) value.Value {
 		base := obj(frm)
 		kv := key(frm)
-		baseObj := es.ReferenceBaseObject(frm.c, base, kv, name, es.BaseGet)
-		return baseObj.Get(frm.c, es.ToPropertyKey(frm.c, kv), base)
+		baseObj := es.ReferenceBaseObject(frm.agent, base, kv, name, es.BaseGet)
+		return baseObj.Get(frm.agent, es.ToPropertyKey(frm.agent, kv), base)
 	}
 }
 

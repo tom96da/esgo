@@ -12,17 +12,17 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-func (jsonFunctions) parse(c *es.Agent, args []value.Value) value.Value {
-	text, reviver := es.ToString(c, es.Argument(args, 0)), es.Argument(args, 1)
+func (jsonFunctions) parse(a *es.Agent, args []value.Value) value.Value {
+	text, reviver := es.ToString(a, es.Argument(args, 0)), es.Argument(args, 1)
 	if !es.IsCallable(reviver) {
-		return parseJSON(c, text, nil)
+		return parseJSON(a, text, nil)
 	}
 	var record jsonParseRecord
-	unfiltered := parseJSON(c, text, &record)
-	root := es.NewObject(c, c.Realm().Intrinsic(es.ObjectPrototype))
+	unfiltered := parseJSON(a, text, &record)
+	root := es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype))
 	rootName := value.KeyFromGo("")
-	es.CreateDataPropertyOrThrow(c, root, rootName, unfiltered)
-	run := jsonReviver{agent: c, reviver: reviver, text: text}
+	es.CreateDataPropertyOrThrow(a, root, rootName, unfiltered)
+	run := jsonReviver{agent: a, reviver: reviver, text: text}
 	return run.internalize(root, rootName, &record)
 }
 
@@ -35,17 +35,17 @@ type jsonParseRecord struct {
 }
 
 // ParseJSON returns the value of text in the current realm, and throws SyntaxError when text is not valid JSON.
-func ParseJSON(c *es.Agent, text value.String) value.Value { return parseJSON(c, text, nil) }
+func ParseJSON(a *es.Agent, text value.String) value.Value { return parseJSON(a, text, nil) }
 
 // parseJSON is ParseJSON. It fills record unless that is nil.
 //
 //nolint:revive // one operation with the exported one, which leaves out the record that only this package reads
-func parseJSON(c *es.Agent, text value.String, record *jsonParseRecord) value.Value {
+func parseJSON(a *es.Agent, text value.String, record *jsonParseRecord) value.Value {
 	if units, ok := text.Latin1(); ok {
-		parser := jsonParser[byte]{agent: c, source: text, text: units}
+		parser := jsonParser[byte]{agent: a, source: text, text: units}
 		return parser.parse(record)
 	}
-	parser := jsonParser[uint16]{agent: c, source: text, text: sharedUTF16(text)}
+	parser := jsonParser[uint16]{agent: a, source: text, text: sharedUTF16(text)}
 	return parser.parse(record)
 }
 
@@ -565,10 +565,10 @@ func (call *jsonInternalization) waitFor(key value.Key) (*es.Object, *jsonParseR
 }
 
 // take gives the value the new element or property in place of the one that was waited for.
-func (call *jsonInternalization) take(c *es.Agent, element value.Value) {
+func (call *jsonInternalization) take(a *es.Agent, element value.Value) {
 	if element.IsUndefined() {
-		call.walk.object.Delete(c, call.current)
+		call.walk.object.Delete(a, call.current)
 	} else {
-		es.CreateDataProperty(c, call.walk.object, call.current, element)
+		es.CreateDataProperty(a, call.walk.object, call.current, element)
 	}
 }

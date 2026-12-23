@@ -29,21 +29,21 @@ type resolveEntry struct {
 const defaultExport = "default"
 
 // Link links m. A cyclic module whose linking throws is left unlinked.
-func Link(c *es.Agent, m *Module, tier Tier) {
+func Link(a *es.Agent, m *Module, tier Tier) {
 	if !m.isCyclic() {
 		return // A synthetic module has its environment from its creation.
 	}
 	var stack []*Module
-	if thrown := c.Catch(func() { innerLink(c, m, &stack, 0, tier) }); thrown != nil {
+	if thrown := a.Catch(func() { innerLink(a, m, &stack, 0, tier) }); thrown != nil {
 		for _, required := range stack {
 			required.Status = StatusUnlinked
 		}
-		c.Throw(thrown.Value)
+		a.Throw(thrown.Value)
 	}
 }
 
 // innerLink is InnerModuleLinking.
-func innerLink(c *es.Agent, mod *Module, stack *[]*Module, index int, tier Tier) int {
+func innerLink(a *es.Agent, mod *Module, stack *[]*Module, index int, tier Tier) int {
 	if !mod.isCyclic() {
 		return index
 	}
@@ -56,12 +56,12 @@ func innerLink(c *es.Agent, mod *Module, stack *[]*Module, index int, tier Tier)
 	index++
 	*stack = append(*stack, mod)
 	for _, required := range mod.LoadedModules {
-		index = innerLink(c, required, stack, index, tier)
+		index = innerLink(a, required, stack, index, tier)
 		if required.isCyclic() && required.Status == StatusLinking {
 			mod.DFSAncestorIndex = min(mod.DFSAncestorIndex, required.DFSAncestorIndex)
 		}
 	}
-	initializeEnvironment(c, mod, tier)
+	initializeEnvironment(a, mod, tier)
 	if mod.DFSAncestorIndex == moduleIndex {
 		for {
 			last := (*stack)[len(*stack)-1]
@@ -76,10 +76,10 @@ func innerLink(c *es.Agent, mod *Module, stack *[]*Module, index int, tier Tier)
 }
 
 // initializeEnvironment is InitializeEnvironment of a Source Text Module Record.
-func initializeEnvironment(c *es.Agent, mod *Module, tier Tier) {
+func initializeEnvironment(a *es.Agent, mod *Module, tier Tier) {
 	for _, entry := range mod.Code.IndirectExports {
 		if r := resolveExport(mod, entry.ExportName); r.binding == nil {
-			c.ThrowSyntaxError("the export " + es.QuoteName(entry.ExportName) + " cannot be resolved")
+			a.ThrowSyntaxError("the export " + es.QuoteName(entry.ExportName) + " cannot be resolved")
 		}
 	}
 	for _, binding := range mod.Code.Bindings {
@@ -88,22 +88,22 @@ func initializeEnvironment(c *es.Agent, mod *Module, tier Tier) {
 		}
 		imported := mod.LoadedModules[binding.Import.Request]
 		if binding.Import.Namespace {
-			mod.Environment[binding.Key] = &es.Cell{V: GetModuleNamespace(c, imported).Value()}
+			mod.Environment[binding.Key] = &es.Cell{V: GetModuleNamespace(a, imported).Value()}
 			continue
 		}
 		r := resolveExport(imported, binding.Import.ImportName)
 		switch {
 		case r.binding == nil:
-			c.ThrowSyntaxError("the module " + es.QuoteName(mod.Code.Requests[binding.Import.Request].Specifier) +
+			a.ThrowSyntaxError("the module " + es.QuoteName(mod.Code.Requests[binding.Import.Request].Specifier) +
 				" does not provide an export named " + es.QuoteName(binding.Import.ImportName))
 		case r.binding.Namespace:
-			mod.Environment[binding.Key] = &es.Cell{V: GetModuleNamespace(c, r.binding.Module).Value()}
+			mod.Environment[binding.Key] = &es.Cell{V: GetModuleNamespace(a, r.binding.Module).Value()}
 		default:
 			mod.Environment[binding.Key] = r.binding.Module.Environment[r.binding.Key]
 		}
 	}
 	for _, init := range mod.Code.Funcs {
-		mod.Environment[init.Target.Name].V = tier.Instantiate(c, mod, init.Fn).Value()
+		mod.Environment[init.Target.Name].V = tier.Instantiate(a, mod, init.Fn).Value()
 	}
 }
 
@@ -193,7 +193,7 @@ func resolveStar(mod *Module, name string, resolveSet map[resolveEntry]bool) res
 }
 
 // GetModuleNamespace creates the namespace of mod on first use.
-func GetModuleNamespace(c *es.Agent, mod *Module) *es.Object {
+func GetModuleNamespace(a *es.Agent, mod *Module) *es.Object {
 	if mod.Namespace != nil {
 		return mod.Namespace
 	}
@@ -203,7 +203,7 @@ func GetModuleNamespace(c *es.Agent, mod *Module) *es.Object {
 			exports = append(exports, export{name: name, binding: r.binding})
 		}
 	}
-	mod.Namespace = newNamespace(c, exports)
+	mod.Namespace = newNamespace(a, exports)
 	return mod.Namespace
 }
 

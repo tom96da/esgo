@@ -76,14 +76,14 @@ var numberBuiltin = es.BuiltinClass{
 	},
 }
 
-func newNumberPrototype(c *es.Agent, proto *es.Object) *es.Object {
-	return es.NewPrimitiveObject(c, proto, value.Number(0))
+func newNumberPrototype(a *es.Agent, proto *es.Object) *es.Object {
+	return es.NewPrimitiveObject(a, proto, value.Number(0))
 }
 
-func (numberConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+func (numberConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	n := value.Number(0)
 	if len(args) > 0 {
-		n = es.ToNumeric(c, args[0])
+		n = es.ToNumeric(a, args[0])
 		if n.IsBigInt() {
 			f, _ := new(big.Float).SetInt(n.BigInt()).Float64()
 			n = value.Number(f)
@@ -92,8 +92,8 @@ func (numberConstructor) construct(c *es.Agent, args []value.Value, newTarget *e
 	if newTarget == nil {
 		return n
 	}
-	proto := es.GetPrototypeFromConstructor(c, newTarget, es.NumberPrototype)
-	return es.NewPrimitiveObject(c, proto, n).Value()
+	proto := es.GetPrototypeFromConstructor(a, newTarget, es.NumberPrototype)
+	return es.NewPrimitiveObject(a, proto, n).Value()
 }
 
 func (numberConstructor) isFinite(_ *es.Agent, args []value.Value) value.Value {
@@ -120,13 +120,13 @@ func (numberConstructor) isSafeInteger(_ *es.Agent, args []value.Value) value.Va
 	return value.Bool(isIntegralNumber(v) && math.Abs(v.Float()) <= value.MaxSafeInteger)
 }
 
-func (n numberValue) toExponential(c *es.Agent, args []value.Value) value.Value {
+func (n numberValue) toExponential(a *es.Agent, args []value.Value) value.Value {
 	fractionDigits := es.Argument(args, 0)
-	count := es.ToIntegerOrInfinity(c, fractionDigits)
+	count := es.ToIntegerOrInfinity(a, fractionDigits)
 	if !isFinite(n.Float()) {
 		return value.NumberToString(n.Float()).Value()
 	}
-	requireDigits(c, count, 0)
+	requireDigits(a, count, 0)
 	if fractionDigits.IsUndefined() {
 		count = -1
 	}
@@ -134,16 +134,16 @@ func (n numberValue) toExponential(c *es.Agent, args []value.Value) value.Value 
 }
 
 // requireDigits throws RangeError unless count is from least to the most digits that a format can be asked for.
-func requireDigits(c *es.Agent, count, least float64) {
+func requireDigits(a *es.Agent, count, least float64) {
 	if count < least || count > maxFormatDigits {
-		c.ThrowRangeError("the number of digits must be from " + strconv.Itoa(int(least)) + " to " +
+		a.ThrowRangeError("the number of digits must be from " + strconv.Itoa(int(least)) + " to " +
 			strconv.Itoa(maxFormatDigits))
 	}
 }
 
-func (n numberValue) toFixed(c *es.Agent, args []value.Value) value.Value {
-	count := es.ToIntegerOrInfinity(c, es.Argument(args, 0))
-	requireDigits(c, count, 0)
+func (n numberValue) toFixed(a *es.Agent, args []value.Value) value.Value {
+	count := es.ToIntegerOrInfinity(a, es.Argument(args, 0))
+	requireDigits(a, count, 0)
 	if !isFinite(n.Float()) {
 		return value.NumberToString(n.Float()).Value()
 	}
@@ -154,32 +154,32 @@ func (n numberValue) toLocaleString(_ *es.Agent, _ []value.Value) value.Value {
 	return value.NumberToString(n.Float()).Value()
 }
 
-func (n numberValue) toPrecision(c *es.Agent, args []value.Value) value.Value {
+func (n numberValue) toPrecision(a *es.Agent, args []value.Value) value.Value {
 	precision := es.Argument(args, 0)
 	if precision.IsUndefined() {
 		return value.NumberToString(n.Float()).Value()
 	}
-	count := es.ToIntegerOrInfinity(c, precision)
+	count := es.ToIntegerOrInfinity(a, precision)
 	if !isFinite(n.Float()) {
 		return value.NumberToString(n.Float()).Value()
 	}
-	requireDigits(c, count, 1)
+	requireDigits(a, count, 1)
 	return goValue(value.ToPrecision(n.Float(), int(count)))
 }
 
-func (n numberValue) toString(c *es.Agent, args []value.Value) value.Value {
-	return value.NumberToStringRadix(n.Float(), toRadix(c, es.Argument(args, 0))).Value()
+func (n numberValue) toString(a *es.Agent, args []value.Value) value.Value {
+	return value.NumberToStringRadix(n.Float(), toRadix(a, es.Argument(args, 0))).Value()
 }
 
 // toRadix returns the radix that the argument v of a toString method asks for, and throws RangeError for one that is
 // not from 2 to 36.
-func toRadix(c *es.Agent, v value.Value) int {
+func toRadix(a *es.Agent, v value.Value) int {
 	if v.IsUndefined() {
 		return decimalRadix
 	}
-	radix := es.ToIntegerOrInfinity(c, v)
+	radix := es.ToIntegerOrInfinity(a, v)
 	if radix < minRadix || radix > maxRadix {
-		c.ThrowRangeError("the radix must be an integer from 2 to 36")
+		a.ThrowRangeError("the radix must be an integer from 2 to 36")
 	}
 	return int(radix)
 }

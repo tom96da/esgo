@@ -38,12 +38,12 @@ func InternalOf(v value.Value) *Internal { return (*Internal)(v.Pointer()) }
 // JavaScript or a built-in counts the call depth and switches the realm on the callee side. The args of CallN and
 // Construct may lie on the value stack and stay valid only during the call, so an entry that keeps them copies them.
 type Code struct {
-	Call0     func(c *Agent, f *Function, this value.Value) value.Value
-	Call1     func(c *Agent, f *Function, this, a0 value.Value) value.Value
-	Call2     func(c *Agent, f *Function, this, a0, a1 value.Value) value.Value
-	Call3     func(c *Agent, f *Function, this, a0, a1, a2 value.Value) value.Value
-	CallN     func(c *Agent, f *Function, this value.Value, args []value.Value) value.Value
-	Construct func(c *Agent, f *Function, args []value.Value, newTarget *Object) value.Value
+	Call0     func(a *Agent, f *Function, this value.Value) value.Value
+	Call1     func(a *Agent, f *Function, this, a0 value.Value) value.Value
+	Call2     func(a *Agent, f *Function, this, a0, a1 value.Value) value.Value
+	Call3     func(a *Agent, f *Function, this, a0, a1, a2 value.Value) value.Value
+	CallN     func(a *Agent, f *Function, this value.Value, args []value.Value) value.Value
+	Construct func(a *Agent, f *Function, args []value.Value, newTarget *Object) value.Value
 }
 
 type Function struct {
@@ -69,25 +69,25 @@ var (
 	constructorKind = &ObjectKind{Name: "Function", Call: callFunction, Construct: constructFunction}
 )
 
-func callFunction(c *Agent, o *Object, this value.Value, args []value.Value) value.Value {
+func callFunction(a *Agent, o *Object, this value.Value, args []value.Value) value.Value {
 	f := (*Function)(unsafe.Pointer(o))
-	return f.Code.CallN(c, f, this, args)
+	return f.Code.CallN(a, f, this, args)
 }
 
-func constructFunction(c *Agent, o *Object, args []value.Value, newTarget *Object) value.Value {
+func constructFunction(a *Agent, o *Object, args []value.Value, newTarget *Object) value.Value {
 	f := (*Function)(unsafe.Pointer(o))
-	return f.Code.Construct(c, f, args, newTarget)
+	return f.Code.Construct(a, f, args, newTarget)
 }
 
 // NewFunction returns a function object of the realm r with the prototype proto, which is a constructor when code
 // has a Construct entry.
-func NewFunction(c *Agent, proto *Object, code *Code, r *Realm) *Function {
+func NewFunction(a *Agent, proto *Object, code *Code, r *Realm) *Function {
 	f := &Function{Code: code, Realm: r}
 	kind := functionKind
 	if code.Construct != nil {
 		kind = constructorKind
 	}
-	f.shape = rootShape(c, proto, kind)
+	f.shape = rootShape(a, proto, kind)
 	f.slots = f.inline[:0:functionSlots]
 	return f
 }
@@ -102,85 +102,85 @@ func FunctionOf(o *Object) *Function {
 
 // MakeConstructor defines the prototype property of f, which takes a new object with a constructor property when
 // proto is nil.
-func MakeConstructor(c *Agent, function *Object, writable bool, proto *Object) {
+func MakeConstructor(a *Agent, function *Object, writable bool, proto *Object) {
 	attrs := uint8(0)
 	if writable {
 		attrs = AttrWritable
 	}
 	if proto == nil {
-		proto = NewObject(c, c.realm.Intrinsic(ObjectPrototype))
-		proto.DefineOwnProperty(c, keyConstructor, DataDescriptor(function.Value(), attrs|AttrConfigurable))
+		proto = NewObject(a, a.realm.Intrinsic(ObjectPrototype))
+		proto.DefineOwnProperty(a, keyConstructor, DataDescriptor(function.Value(), attrs|AttrConfigurable))
 	}
-	function.DefineOwnProperty(c, keyPrototype, DataDescriptor(proto.Value(), attrs))
+	function.DefineOwnProperty(a, keyPrototype, DataDescriptor(proto.Value(), attrs))
 }
 
 // SetFunctionName defines the name property of function from a property key value and a prefix.
-func SetFunctionName(c *Agent, function *Object, name value.Value, prefix string) {
-	function.DefineOwnProperty(c, keyName, DataDescriptor(functionName(c, name, prefix).Value(), AttrConfigurable))
+func SetFunctionName(a *Agent, function *Object, name value.Value, prefix string) {
+	function.DefineOwnProperty(a, keyName, DataDescriptor(functionName(a, name, prefix).Value(), AttrConfigurable))
 }
 
 // functionName returns the name of a function from a property key value, a symbol becoming its description in
 // brackets, with prefix and a space before it when prefix is not empty.
-func functionName(c *Agent, name value.Value, prefix string) value.String {
+func functionName(a *Agent, name value.Value, prefix string) value.String {
 	s := value.Empty()
 	switch {
 	case name.IsSymbol():
 		if desc := name.Symbol().Description(); !desc.IsUndefined() {
-			s = Concat(c, GoString("["), desc.Str(), GoString("]"))
+			s = Concat(a, GoString("["), desc.Str(), GoString("]"))
 		}
 	case name.IsString():
 		s = name.Str()
 	default:
-		s = ToString(c, name)
+		s = ToString(a, name)
 	}
 	if prefix != "" {
-		s = Concat(c, GoString(prefix+" "), s)
+		s = Concat(a, GoString(prefix+" "), s)
 	}
 	return s
 }
 
 // SetFunctionLength defines the length property of f, which is only configurable.
-func SetFunctionLength(c *Agent, f *Object, length float64) {
-	f.DefineOwnProperty(c, keyLength, DataDescriptor(value.Number(length), AttrConfigurable))
+func SetFunctionLength(a *Agent, f *Object, length float64) {
+	f.DefineOwnProperty(a, keyLength, DataDescriptor(value.Number(length), AttrConfigurable))
 }
 
 // Native is the Go code of a built-in function. Its args stay valid only during the call, as they may lie on the
 // value stack, so a native that keeps them copies them.
-type Native func(c *Agent, this value.Value, args []value.Value) value.Value
+type Native func(a *Agent, this value.Value, args []value.Value) value.Value
 
 // NewNative returns a built-in function of the realm r with its length and name properties.
-func NewNative(c *Agent, r *Realm, name value.Value, length int, native Native) *Function {
-	code := &Code{CallN: func(c *Agent, f *Function, this value.Value, args []value.Value) value.Value {
-		saved := c.Enter(f.Realm, 1)
-		c.Safepoint() // Lets a loop that calls only built-ins be interrupted.
-		v := native(c, this, args)
-		c.Leave(saved, 1) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
+func NewNative(a *Agent, r *Realm, name value.Value, length int, native Native) *Function {
+	code := &Code{CallN: func(a *Agent, f *Function, this value.Value, args []value.Value) value.Value {
+		saved := a.Enter(f.Realm, 1)
+		a.Safepoint() // Lets a loop that calls only built-ins be interrupted.
+		v := native(a, this, args)
+		a.Leave(saved, 1) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
 		return v
 	}}
-	f := NewFunction(c, r.Intrinsic(FunctionPrototype), code, r)
-	defineLengthAndName(c, &f.Object, name, length)
+	f := NewFunction(a, r.Intrinsic(FunctionPrototype), code, r)
+	defineLengthAndName(a, &f.Object, name, length)
 	return f
 }
 
-func defineLengthAndName(c *Agent, o *Object, name value.Value, length int) {
-	o.DefineOwnProperty(c, keyLength, DataDescriptor(value.Number(float64(length)), AttrConfigurable))
-	o.DefineOwnProperty(c, keyName, DataDescriptor(name, AttrConfigurable))
+func defineLengthAndName(a *Agent, o *Object, name value.Value, length int) {
+	o.DefineOwnProperty(a, keyLength, DataDescriptor(value.Number(float64(length)), AttrConfigurable))
+	o.DefineOwnProperty(a, keyName, DataDescriptor(name, AttrConfigurable))
 }
 
 // GetFunctionRealm returns the realm of a function object, and the current realm for a function object that has
 // none of its own. It throws TypeError for a proxy that was revoked.
-func GetFunctionRealm(c *Agent, function *Object) *Realm {
+func GetFunctionRealm(a *Agent, function *Object) *Realm {
 	for {
 		switch kind := function.shape.kind; {
 		case kind.bound:
 			function = As[boundFunction](function).target
 		case kind.proxy:
-			function = validateNonRevokedProxy(c, function).target
+			function = validateNonRevokedProxy(a, function).target
 		default:
 			if f := FunctionOf(function); f != nil {
 				return f.Realm
 			}
-			return c.realm
+			return a.realm
 		}
 	}
 }
@@ -199,30 +199,30 @@ func IsCallable(v value.Value) bool {
 }
 
 // Call calls f, and throws TypeError if f is not callable.
-func Call(c *Agent, f, this value.Value, args ...value.Value) value.Value {
+func Call(a *Agent, f, this value.Value, args ...value.Value) value.Value {
 	o := ObjectOf(f)
 	if o == nil || !o.IsCallable() {
-		ThrowNotCallable(c, "", f)
+		ThrowNotCallable(a, "", f)
 	}
-	return o.shape.kind.Call(c, o, this, args)
+	return o.shape.kind.Call(a, o, this, args)
 }
 
 // ThrowNotCallable throws TypeError for a callee f that is not callable, which the source names name unless it is
 // empty.
-func ThrowNotCallable(c *Agent, name string, f value.Value) {
-	c.ThrowTypeError(NotA(NameOr(name, ""), f, "a function"))
+func ThrowNotCallable(a *Agent, name string, f value.Value) {
+	a.ThrowTypeError(NotA(NameOr(name, ""), f, "a function"))
 }
 
 // ThrowNotConstructor throws TypeError for a callee f that is not a constructor, which the source names name unless
 // it is empty.
-func ThrowNotConstructor(c *Agent, name string, f value.Value) {
-	c.ThrowTypeError(NotA(NameOr(name, ""), f, "a constructor"))
+func ThrowNotConstructor(a *Agent, name string, f value.Value) {
+	a.ThrowTypeError(NotA(NameOr(name, ""), f, "a constructor"))
 }
 
 // Construct requires that f is a constructor, and takes f itself as the new target when newTarget is nil.
-func Construct(c *Agent, f *Object, args []value.Value, newTarget *Object) value.Value {
+func Construct(a *Agent, f *Object, args []value.Value, newTarget *Object) value.Value {
 	if newTarget == nil {
 		newTarget = f
 	}
-	return f.shape.kind.Construct(c, f, args, newTarget)
+	return f.shape.kind.Construct(a, f, args, newTarget)
 }

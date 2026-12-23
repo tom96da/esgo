@@ -29,28 +29,28 @@ func AsArrayBuffer(_ *Agent, v value.Value) (*ArrayBuffer, bool) {
 }
 
 // AllocateArrayBuffer throws RangeError when the buffer cannot be had.
-func AllocateArrayBuffer(c *Agent, ctor *Object, byteLength, maxByteLength float64) *ArrayBuffer {
+func AllocateArrayBuffer(a *Agent, ctor *Object, byteLength, maxByteLength float64) *ArrayBuffer {
 	if maxByteLength != FixedLength && byteLength > maxByteLength {
-		c.ThrowRangeError("the length of the ArrayBuffer is greater than its maximum length")
+		a.ThrowRangeError("the length of the ArrayBuffer is greater than its maximum length")
 	}
-	proto := GetPrototypeFromConstructor(c, ctor, ArrayBufferPrototype)
-	data := CreateByteDataBlock(c, byteLength)
+	proto := GetPrototypeFromConstructor(a, ctor, ArrayBufferPrototype)
+	data := CreateByteDataBlock(a, byteLength)
 	if !addressesAvailable(maxByteLength) {
-		throwBlockTooLarge(c)
+		throwBlockTooLarge(a)
 	}
-	return createArrayBuffer(c, proto, data, maxByteLength)
+	return createArrayBuffer(a, proto, data, maxByteLength)
 }
 
 // NewArrayBuffer returns a fixed-length ArrayBuffer of the current realm with the bytes of block. Those past its length
 // are zero.
-func NewArrayBuffer(c *Agent, block []byte) *ArrayBuffer {
+func NewArrayBuffer(a *Agent, block []byte) *ArrayBuffer {
 	length := float64(len(block))
 	block, _ = resizeBlock(block, length, length) // Keeps a short result from holding a large block.
-	return createArrayBuffer(c, c.realm.Intrinsic(ArrayBufferPrototype), block, FixedLength)
+	return createArrayBuffer(a, a.realm.Intrinsic(ArrayBufferPrototype), block, FixedLength)
 }
 
-func createArrayBuffer(c *Agent, proto *Object, data []byte, maxByteLength float64) *ArrayBuffer {
-	return Create(c, proto, arrayBufferKind, &ArrayBuffer{data: data, maxByteLength: maxByteLength})
+func createArrayBuffer(a *Agent, proto *Object, data []byte, maxByteLength float64) *ArrayBuffer {
+	return Create(a, proto, arrayBufferKind, &ArrayBuffer{data: data, maxByteLength: maxByteLength})
 }
 
 // Bytes returns the bytes of the buffer, which a resize replaces, and nil when it is detached.
@@ -58,19 +58,19 @@ func (buf *ArrayBuffer) Bytes() []byte { return buf.data }
 
 // CopyAndDetach is ArrayBufferCopyAndDetach with a length that is converted already. It moves the bytes instead of
 // copying them where it can.
-func (buf *ArrayBuffer) CopyAndDetach(c *Agent, byteLength, maxByteLength float64) *ArrayBuffer {
+func (buf *ArrayBuffer) CopyAndDetach(a *Agent, byteLength, maxByteLength float64) *ArrayBuffer {
 	limit := maxByteLength
 	if maxByteLength == FixedLength {
 		limit = byteLength
 	} else if byteLength > maxByteLength {
-		c.ThrowRangeError("the new length is greater than the maximum length of the ArrayBuffer")
+		a.ThrowRangeError("the new length is greater than the maximum length of the ArrayBuffer")
 	}
 	data, ok := resizeBlock(buf.data, byteLength, limit)
 	if !ok {
-		throwBlockTooLarge(c)
+		throwBlockTooLarge(a)
 	}
 	buf.Detach()
-	return createArrayBuffer(c, c.realm.Intrinsic(ArrayBufferPrototype), data, maxByteLength)
+	return createArrayBuffer(a, a.realm.Intrinsic(ArrayBufferPrototype), data, maxByteLength)
 }
 
 // IsDetached is IsDetachedBuffer.
@@ -87,10 +87,10 @@ func (buf *ArrayBuffer) MaxByteLength() float64 { return buf.maxByteLength }
 
 // Resize requires a resizable buffer that is not detached and a length up to its maximum. It throws RangeError when the
 // memory cannot be had.
-func (buf *ArrayBuffer) Resize(c *Agent, byteLength float64) {
+func (buf *ArrayBuffer) Resize(a *Agent, byteLength float64) {
 	data, ok := resizeBlock(buf.data, byteLength, buf.maxByteLength)
 	if !ok {
-		throwBlockTooLarge(c)
+		throwBlockTooLarge(a)
 	}
 	buf.data = data
 }

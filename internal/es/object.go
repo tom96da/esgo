@@ -29,7 +29,7 @@ type objectExt struct {
 	sparse       map[uint32]*indexedProperty
 	ordinaryRoot *Shape                 // The root shape of the ordinary objects whose prototype this is.
 	roots        map[*ObjectKind]*Shape // The root shapes of the other kinds.
-	lazy         func(c *Agent, o *Object)
+	lazy         func(a *Agent, o *Object)
 	private      []PrivateElement
 	weak         *value.WeakEntries // The entries whose key is the object.
 }
@@ -51,36 +51,36 @@ type ordinary struct {
 }
 
 // NewObject accepts a nil prototype.
-func NewObject(c *Agent, proto *Object) *Object {
+func NewObject(a *Agent, proto *Object) *Object {
 	o := &ordinary{}
-	o.shape = rootShape(c, proto, ordinaryKind)
+	o.shape = rootShape(a, proto, ordinaryKind)
 	o.slots = o.inline[:0:inlineSlots]
 	return &o.Object
 }
 
 // OrdinaryCreateFromConstructor returns an ordinary object.
-func OrdinaryCreateFromConstructor(c *Agent, ctor *Object, fallback Intrinsic) *Object {
-	return NewObject(c, GetPrototypeFromConstructor(c, ctor, fallback))
+func OrdinaryCreateFromConstructor(a *Agent, ctor *Object, fallback Intrinsic) *Object {
+	return NewObject(a, GetPrototypeFromConstructor(a, ctor, fallback))
 }
 
 // GetPrototypeFromConstructor returns the prototype property of ctor, or the intrinsic fallback of ctor's realm when
 // that is not an object.
-func GetPrototypeFromConstructor(c *Agent, ctor *Object, fallback Intrinsic) *Object {
-	if proto := ObjectOf(ctor.Get(c, keyPrototype, ctor.Value())); proto != nil {
+func GetPrototypeFromConstructor(a *Agent, ctor *Object, fallback Intrinsic) *Object {
+	if proto := ObjectOf(ctor.Get(a, keyPrototype, ctor.Value())); proto != nil {
 		return proto
 	}
-	return GetFunctionRealm(c, ctor).Intrinsic(fallback)
+	return GetFunctionRealm(a, ctor).Intrinsic(fallback)
 }
 
 // InitHeader prepares the header of a new object of kind with the prototype proto. A kind's constructor calls it.
-func InitHeader(c *Agent, o, proto *Object, kind *ObjectKind) {
-	o.shape = rootShape(c, proto, kind)
+func InitHeader(a *Agent, o, proto *Object, kind *ObjectKind) {
+	o.shape = rootShape(a, proto, kind)
 }
 
 // Create gives o, a new object of kind, its header with the prototype proto, and returns it. It requires that T embeds
 // Object as its first field.
-func Create[T any](c *Agent, proto *Object, kind *ObjectKind, o *T) *T {
-	InitHeader(c, (*Object)(unsafe.Pointer(o)), proto, kind)
+func Create[T any](a *Agent, proto *Object, kind *ObjectKind, o *T) *T {
+	InitHeader(a, (*Object)(unsafe.Pointer(o)), proto, kind)
 	return o
 }
 
@@ -111,7 +111,7 @@ func OfKind[T any](v value.Value, kind *ObjectKind) (*T, bool) {
 }
 
 // SetLazy makes init install the own properties of o on the first operation that observes them.
-func (o *Object) SetLazy(init func(c *Agent, o *Object)) {
+func (o *Object) SetLazy(init func(a *Agent, o *Object)) {
 	o.extension().lazy = init
 	o.flags |= objectLazy
 }
@@ -125,12 +125,12 @@ func (o *Object) MakePrototype() {
 }
 
 // materialize runs a pending lazy installation.
-func (o *Object) materialize(c *Agent) {
+func (o *Object) materialize(a *Agent) {
 	if o.flags&objectLazy != 0 {
 		init := o.ext.lazy
 		o.ext.lazy = nil
 		o.flags &^= objectLazy
-		init(c, o)
+		init(a, o)
 	}
 }
 

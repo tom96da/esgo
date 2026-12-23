@@ -24,8 +24,8 @@ func AsDataView(_ *Agent, v value.Value) (*DataView, bool) {
 }
 
 // NewDataView returns a DataView of byteLength bytes, which start at byteOffset of buffer.
-func NewDataView(c *Agent, proto *Object, buffer *ArrayBuffer, byteOffset, byteLength int) *DataView {
-	return Create(c, proto, dataViewKind, &DataView{buffer: buffer, byteOffset: byteOffset, byteLength: byteLength})
+func NewDataView(a *Agent, proto *Object, buffer *ArrayBuffer, byteOffset, byteLength int) *DataView {
+	return Create(a, proto, dataViewKind, &DataView{buffer: buffer, byteOffset: byteOffset, byteLength: byteLength})
 }
 
 // Bytes returns the bytes of the view, until the buffer is resized or detached. It reports false when

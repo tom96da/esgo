@@ -22,10 +22,10 @@ func EnumerateObjectProperties(o *Object) *ForInIterator {
 }
 
 // Next returns the next key, and undefined after the last one.
-func (it *ForInIterator) Next(c *Agent) value.Value {
+func (it *ForInIterator) Next(a *Agent) value.Value {
 	for it.obj != nil {
 		if it.keys == nil {
-			it.load(c)
+			it.load(a)
 		}
 		for it.index < len(it.keys) {
 			k := it.keys[it.index]
@@ -33,22 +33,22 @@ func (it *ForInIterator) Next(c *Agent) value.Value {
 			if it.visited[k] {
 				continue
 			}
-			if desc, ok := it.obj.GetOwnProperty(c, k); ok {
+			if desc, ok := it.obj.GetOwnProperty(a, k); ok {
 				it.visited[k] = true
 				if desc.Attrs&AttrEnumerable != 0 {
 					return k.Value()
 				}
 			}
 		}
-		it.obj, it.keys = it.obj.GetPrototypeOf(c), nil
+		it.obj, it.keys = it.obj.GetPrototypeOf(a), nil
 	}
 	return value.Undefined()
 }
 
 // load takes the own string keys of the object that the iterator reached.
-func (it *ForInIterator) load(c *Agent) {
+func (it *ForInIterator) load(a *Agent) {
 	it.keys, it.index = []value.Key{}, 0
-	for _, k := range it.obj.OwnPropertyKeys(c) {
+	for _, k := range it.obj.OwnPropertyKeys(a) {
 		if !k.IsSymbol() {
 			it.keys = append(it.keys, k)
 		}

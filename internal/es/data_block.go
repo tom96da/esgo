@@ -13,16 +13,16 @@ const blockAlignment = 8
 const questionSize = 64 << 20
 
 // CreateByteDataBlock returns size bytes of zero, and throws RangeError when they cannot be had.
-func CreateByteDataBlock(c *Agent, size float64) []byte {
+func CreateByteDataBlock(a *Agent, size float64) []byte {
 	block, ok := newBlock(size, size)
 	if !ok {
-		throwBlockTooLarge(c)
+		throwBlockTooLarge(a)
 	}
 	return block
 }
 
-func throwBlockTooLarge(c *Agent) {
-	c.ThrowRangeError("there is not enough memory for the ArrayBuffer")
+func throwBlockTooLarge(a *Agent) {
+	a.ThrowRangeError("there is not enough memory for the ArrayBuffer")
 }
 
 // newBlock returns size bytes of zero with room for capacity bytes, and false when they cannot be had.

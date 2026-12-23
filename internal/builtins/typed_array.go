@@ -20,8 +20,8 @@ func asTypedArrayIntrinsic(_ *es.Agent, v value.Value) (typedArrayIntrinsic, boo
 // typedArray is the TypedArray that a method of %TypedArray.prototype% is called on.
 type typedArray struct{ *es.TypedArray }
 
-func asTypedArray(c *es.Agent, v value.Value) (typedArray, bool) {
-	ta, ok := es.AsTypedArray(c, v)
+func asTypedArray(a *es.Agent, v value.Value) (typedArray, bool) {
+	ta, ok := es.AsTypedArray(a, v)
 	return typedArray{ta}, ok
 }
 
@@ -88,35 +88,35 @@ var typedArrayBuiltin = es.BuiltinClass{
 	},
 }
 
-func (typedArrayIntrinsic) construct(c *es.Agent, _ []value.Value, _ *es.Object) value.Value {
-	c.ThrowTypeError("%TypedArray% can be neither called nor constructed")
+func (typedArrayIntrinsic) construct(a *es.Agent, _ []value.Value, _ *es.Object) value.Value {
+	a.ThrowTypeError("%TypedArray% can be neither called nor constructed")
 	return value.Undefined()
 }
 
-func (ctor typedArrayIntrinsic) from(c *es.Agent, args []value.Value) value.Value {
+func (ctor typedArrayIntrinsic) from(a *es.Agent, args []value.Value) value.Value {
 	source, mapper, thisArg := es.Argument(args, 0), es.Argument(args, 1), es.Argument(args, 2)
-	newTarget := ctor.constructor(c)
+	newTarget := ctor.constructor(a)
 	if !mapper.IsUndefined() {
-		callable(c, mapper, "the mapping function of TypedArray.from")
+		callable(a, mapper, "the mapping function of TypedArray.from")
 	}
-	elements := elementsOf(c, source)
-	target := typedArrayCreateFromConstructor(c, newTarget, value.Number(elements.length))
+	elements := elementsOf(a, source)
+	target := typedArrayCreateFromConstructor(a, newTarget, value.Number(elements.length))
 	for k := 0; float64(k) < elements.length; k++ {
-		c.Safepoint()
-		v := elements.get(c, k)
+		a.Safepoint()
+		v := elements.get(a, k)
 		if !mapper.IsUndefined() {
-			v = es.Call(c, mapper, thisArg, v, value.Number(float64(k)))
+			v = es.Call(a, mapper, thisArg, v, value.Number(float64(k)))
 		}
-		target.SetElement(c, k, v)
+		target.SetElement(a, k, v)
 	}
 	return target.Value()
 }
 
 // constructor throws TypeError when the this value is no constructor.
-func (ctor typedArrayIntrinsic) constructor(c *es.Agent) *es.Object {
+func (ctor typedArrayIntrinsic) constructor(a *es.Agent) *es.Object {
 	obj := es.ObjectOf(ctor.this)
 	if obj == nil || !obj.IsConstructor() {
-		es.ThrowNotConstructor(c, "", ctor.this)
+		es.ThrowNotConstructor(a, "", ctor.this)
 	}
 	return obj
 }
@@ -130,27 +130,27 @@ type sourceElements struct {
 }
 
 // elementsOf reads the whole list when source is iterable.
-func elementsOf(c *es.Agent, source value.Value) sourceElements {
-	if usingIterator := es.GetMethod(c, source, keyIterator); !usingIterator.IsUndefined() {
-		list := es.IteratorToList(c, es.GetIteratorFromMethod(c, source, usingIterator))
+func elementsOf(a *es.Agent, source value.Value) sourceElements {
+	if usingIterator := es.GetMethod(a, source, keyIterator); !usingIterator.IsUndefined() {
+		list := es.IteratorToList(a, es.GetIteratorFromMethod(a, source, usingIterator))
 		return sourceElements{list: list, length: float64(len(list))}
 	}
-	arrayLike := es.ToObject(c, source)
-	return sourceElements{arrayLike: arrayLike, length: es.LengthOfArrayLike(c, arrayLike)}
+	arrayLike := es.ToObject(a, source)
+	return sourceElements{arrayLike: arrayLike, length: es.LengthOfArrayLike(a, arrayLike)}
 }
 
-func (e *sourceElements) get(c *es.Agent, k int) value.Value {
+func (e *sourceElements) get(a *es.Agent, k int) value.Value {
 	if e.arrayLike == nil {
 		return e.list[k]
 	}
-	return e.arrayLike.Get(c, value.KeyFromNumber(float64(k)), e.arrayLike.Value())
+	return e.arrayLike.Get(a, value.KeyFromNumber(float64(k)), e.arrayLike.Value())
 }
 
-func (ctor typedArrayIntrinsic) of(c *es.Agent, args []value.Value) value.Value {
-	target := typedArrayCreateFromConstructor(c, ctor.constructor(c), value.Number(float64(len(args))))
+func (ctor typedArrayIntrinsic) of(a *es.Agent, args []value.Value) value.Value {
+	target := typedArrayCreateFromConstructor(a, ctor.constructor(a), value.Number(float64(len(args))))
 	for k, v := range args {
-		c.Safepoint()
-		target.SetElement(c, k, v)
+		a.Safepoint()
+		target.SetElement(a, k, v)
 	}
 	return target.Value()
 }
@@ -160,46 +160,46 @@ func (ctor typedArrayIntrinsic) species(*es.Agent) value.Value { return ctor.thi
 // Abstract Operations for TypedArray Objects (23.2.4).
 
 // typedArrayCreateFromConstructor is TypedArrayCreateFromConstructor.
-func typedArrayCreateFromConstructor(c *es.Agent, ctor *es.Object, args ...value.Value) typedArray {
-	result := es.Construct(c, ctor, args, nil)
-	ta, ok := es.AsTypedArray(c, result)
+func typedArrayCreateFromConstructor(a *es.Agent, ctor *es.Object, args ...value.Value) typedArray {
+	result := es.Construct(a, ctor, args, nil)
+	ta, ok := es.AsTypedArray(a, result)
 	if !ok {
-		c.ThrowTypeError(es.NotA("the result of the constructor", result, "a TypedArray"))
+		a.ThrowTypeError(es.NotA("the result of the constructor", result, "a TypedArray"))
 	}
-	length := typedArray{ta}.validate(c)
+	length := typedArray{ta}.validate(a)
 	if len(args) == 1 && args[0].IsNumber() && float64(length) < args[0].Float() {
-		c.ThrowTypeError("the TypedArray from the constructor is too short")
+		a.ThrowTypeError("the TypedArray from the constructor is too short")
 	}
 	return typedArray{ta}
 }
 
 // createSameType is TypedArrayCreateSameType.
-func (ta typedArray) createSameType(c *es.Agent, length int) typedArray {
+func (ta typedArray) createSameType(a *es.Agent, length int) typedArray {
 	t := ta.ElementType()
-	proto := c.Realm().Intrinsic(typedArrayConstructors[t].proto)
-	return typedArray{allocateTypedArray(c, proto, t, float64(length))}
+	proto := a.Realm().Intrinsic(typedArrayConstructors[t].proto)
+	return typedArray{allocateTypedArray(a, proto, t, float64(length))}
 }
 
 // speciesCreate is TypedArraySpeciesCreate.
-func (ta typedArray) speciesCreate(c *es.Agent, args ...value.Value) typedArray {
-	defaultCtor := c.Realm().Intrinsic(typedArrayConstructors[ta.ElementType()].ctor)
-	result := typedArrayCreateFromConstructor(c, es.SpeciesConstructor(c, &ta.Object, defaultCtor), args...)
-	requireSameContent(c, result.ElementType(), ta.ElementType())
+func (ta typedArray) speciesCreate(a *es.Agent, args ...value.Value) typedArray {
+	defaultCtor := a.Realm().Intrinsic(typedArrayConstructors[ta.ElementType()].ctor)
+	result := typedArrayCreateFromConstructor(a, es.SpeciesConstructor(a, &ta.Object, defaultCtor), args...)
+	requireSameContent(a, result.ElementType(), ta.ElementType())
 	return result
 }
 
 // requireSameContent throws TypeError when only one of the types has BigInts.
-func requireSameContent(c *es.Agent, t, other es.ElementType) {
+func requireSameContent(a *es.Agent, t, other es.ElementType) {
 	if t.IsBigInt() != other.IsBigInt() {
-		c.ThrowTypeError("a TypedArray of BigInts and one of Numbers cannot be mixed")
+		a.ThrowTypeError("a TypedArray of BigInts and one of Numbers cannot be mixed")
 	}
 }
 
 // validate is ValidateTypedArrayBounds, and returns the length.
-func (ta typedArray) validate(c *es.Agent) int {
+func (ta typedArray) validate(a *es.Agent) int {
 	length, ok := ta.Length()
 	if !ok {
-		c.ThrowTypeError("the TypedArray is out of the bounds of its ArrayBuffer, or that is detached")
+		a.ThrowTypeError("the TypedArray is out of the bounds of its ArrayBuffer, or that is detached")
 	}
 	return length
 }

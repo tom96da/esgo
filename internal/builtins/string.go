@@ -22,11 +22,11 @@ type stringConstructor struct{}
 // stringPrototype is the this value of the methods of String.prototype as a string.
 type stringPrototype struct{ value.String }
 
-func asStringPrototype(c *es.Agent, v value.Value) (stringPrototype, bool) {
+func asStringPrototype(a *es.Agent, v value.Value) (stringPrototype, bool) {
 	if v.IsNullish() {
 		return stringPrototype{}, false
 	}
-	return stringPrototype{es.ToString(c, v)}, true
+	return stringPrototype{es.ToString(a, v)}, true
 }
 
 // stringValue is the string that the this value of a method is or wraps.
@@ -111,131 +111,131 @@ var stringBuiltin = es.BuiltinClass{
 	},
 }
 
-func newStringPrototype(c *es.Agent, proto *es.Object) *es.Object {
-	return es.NewPrimitiveObject(c, proto, value.Empty().Value())
+func newStringPrototype(a *es.Agent, proto *es.Object) *es.Object {
+	return es.NewPrimitiveObject(a, proto, value.Empty().Value())
 }
 
-func (stringConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+func (stringConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	s := value.Empty()
 	if len(args) > 0 {
 		if newTarget == nil && args[0].IsSymbol() {
-			return symbolDescriptiveString(c, args[0].Symbol())
+			return symbolDescriptiveString(a, args[0].Symbol())
 		}
-		s = es.ToString(c, args[0])
+		s = es.ToString(a, args[0])
 	}
 	if newTarget == nil {
 		return s.Value()
 	}
-	proto := es.GetPrototypeFromConstructor(c, newTarget, es.StringPrototype)
-	return es.NewPrimitiveObject(c, proto, s.Value()).Value()
+	proto := es.GetPrototypeFromConstructor(a, newTarget, es.StringPrototype)
+	return es.NewPrimitiveObject(a, proto, s.Value()).Value()
 }
 
-func (stringConstructor) fromCharCode(c *es.Agent, args []value.Value) value.Value {
+func (stringConstructor) fromCharCode(a *es.Agent, args []value.Value) value.Value {
 	var builder value.Builder
 	for _, next := range args {
-		c.Safepoint()
-		builder.AddUnit(uint16(value.ToUint32(es.ToNumber(c, next)) & math.MaxUint16))
+		a.Safepoint()
+		builder.AddUnit(uint16(value.ToUint32(es.ToNumber(a, next)) & math.MaxUint16))
 	}
-	return buildString(c, &builder).Value()
+	return buildString(a, &builder).Value()
 }
 
-func (stringConstructor) fromCodePoint(c *es.Agent, args []value.Value) value.Value {
+func (stringConstructor) fromCodePoint(a *es.Agent, args []value.Value) value.Value {
 	var builder value.Builder
 	for _, next := range args {
-		c.Safepoint()
-		codePoint := es.ToNumber(c, next)
+		a.Safepoint()
+		codePoint := es.ToNumber(a, next)
 		if codePoint != math.Trunc(codePoint) || codePoint < 0 || codePoint > unicode.MaxRune {
-			c.ThrowRangeError(es.NotA("the code point", next, "an integer from 0 to 0x10FFFF"))
+			a.ThrowRangeError(es.NotA("the code point", next, "an integer from 0 to 0x10FFFF"))
 		}
 		builder.AddRune(rune(codePoint))
 	}
-	return buildString(c, &builder).Value()
+	return buildString(a, &builder).Value()
 }
 
-func (stringConstructor) raw(c *es.Agent, args []value.Value) value.Value {
-	cooked := es.ToObject(c, es.Argument(args, 0))
-	literals := es.ToObject(c, cooked.Get(c, keyRaw, cooked.Value()))
-	literalCount := es.LengthOfArrayLike(c, literals)
+func (stringConstructor) raw(a *es.Agent, args []value.Value) value.Value {
+	cooked := es.ToObject(a, es.Argument(args, 0))
+	literals := es.ToObject(a, cooked.Get(a, keyRaw, cooked.Value()))
+	literalCount := es.LengthOfArrayLike(a, literals)
 	var builder value.Builder
 	for nextIndex := 0; float64(nextIndex) < literalCount; nextIndex++ {
-		c.Safepoint()
-		literal := literals.Get(c, value.KeyFromNumber(float64(nextIndex)), literals.Value())
-		addString(c, &builder, es.ToString(c, literal))
+		a.Safepoint()
+		literal := literals.Get(a, value.KeyFromNumber(float64(nextIndex)), literals.Value())
+		addString(a, &builder, es.ToString(a, literal))
 		if float64(nextIndex+1) < literalCount && nextIndex+1 < len(args) {
-			addString(c, &builder, es.ToString(c, args[nextIndex+1]))
+			addString(a, &builder, es.ToString(a, args[nextIndex+1]))
 		}
 	}
-	return buildString(c, &builder).Value()
+	return buildString(a, &builder).Value()
 }
 
-func (s stringPrototype) at(c *es.Agent, args []value.Value) value.Value {
-	k := es.ToAbsoluteIndex(c, es.Argument(args, 0), float64(s.Len()))
+func (s stringPrototype) at(a *es.Agent, args []value.Value) value.Value {
+	k := es.ToAbsoluteIndex(a, es.Argument(args, 0), float64(s.Len()))
 	if k < 0 || k >= float64(s.Len()) {
 		return value.Undefined()
 	}
 	return s.Sub(int(k), int(k)+1).Value()
 }
 
-func (s stringPrototype) charAt(c *es.Agent, args []value.Value) value.Value {
-	pos := es.ToIntegerOrInfinity(c, es.Argument(args, 0))
+func (s stringPrototype) charAt(a *es.Agent, args []value.Value) value.Value {
+	pos := es.ToIntegerOrInfinity(a, es.Argument(args, 0))
 	if pos < 0 || pos >= float64(s.Len()) {
 		return value.Empty().Value()
 	}
 	return s.Sub(int(pos), int(pos)+1).Value()
 }
 
-func (s stringPrototype) charCodeAt(c *es.Agent, args []value.Value) value.Value {
-	pos := es.ToIntegerOrInfinity(c, es.Argument(args, 0))
+func (s stringPrototype) charCodeAt(a *es.Agent, args []value.Value) value.Value {
+	pos := es.ToIntegerOrInfinity(a, es.Argument(args, 0))
 	if pos < 0 || pos >= float64(s.Len()) {
 		return value.NaN()
 	}
 	return value.Number(float64(s.CharCodeAt(int(pos))))
 }
 
-func (s stringPrototype) codePointAt(c *es.Agent, args []value.Value) value.Value {
-	pos := es.ToIntegerOrInfinity(c, es.Argument(args, 0))
+func (s stringPrototype) codePointAt(a *es.Agent, args []value.Value) value.Value {
+	pos := es.ToIntegerOrInfinity(a, es.Argument(args, 0))
 	if pos < 0 || pos >= float64(s.Len()) {
 		return value.Undefined()
 	}
 	return value.Number(float64(s.CodePointAt(int(pos))))
 }
 
-func (s stringPrototype) concat(c *es.Agent, args []value.Value) value.Value {
+func (s stringPrototype) concat(a *es.Agent, args []value.Value) value.Value {
 	parts := make([]value.String, 1, len(args)+1)
 	parts[0] = s.String
 	for _, next := range args {
-		c.Safepoint()
-		parts = append(parts, es.ToString(c, next))
+		a.Safepoint()
+		parts = append(parts, es.ToString(a, next))
 	}
-	return es.Concat(c, parts...).Value()
+	return es.Concat(a, parts...).Value()
 }
 
-func (s stringPrototype) endsWith(c *es.Agent, args []value.Value) value.Value {
-	searchString := requireNoRegExp(c, es.Argument(args, 0))
+func (s stringPrototype) endsWith(a *es.Agent, args []value.Value) value.Value {
+	searchString := requireNoRegExp(a, es.Argument(args, 0))
 	end := float64(s.Len())
 	if endPosition := es.Argument(args, 1); !endPosition.IsUndefined() {
-		end = clamp(es.ToIntegerOrInfinity(c, endPosition), end)
+		end = clamp(es.ToIntegerOrInfinity(a, endPosition), end)
 	}
 	return value.Bool(s.HasAt(searchString, int(end)-searchString.Len()))
 }
 
 // requireNoRegExp returns the string of a search value, and throws TypeError for a regular expression.
-func requireNoRegExp(c *es.Agent, searchValue value.Value) value.String {
-	if isRegExp(c, searchValue) {
-		c.ThrowTypeError("the string to search for must not be a regular expression")
+func requireNoRegExp(a *es.Agent, searchValue value.Value) value.String {
+	if isRegExp(a, searchValue) {
+		a.ThrowTypeError("the string to search for must not be a regular expression")
 	}
-	return es.ToString(c, searchValue)
+	return es.ToString(a, searchValue)
 }
 
-func (s stringPrototype) includes(c *es.Agent, args []value.Value) value.Value {
-	searchString := requireNoRegExp(c, es.Argument(args, 0))
-	start := clamp(es.ToIntegerOrInfinity(c, es.Argument(args, 1)), float64(s.Len()))
+func (s stringPrototype) includes(a *es.Agent, args []value.Value) value.Value {
+	searchString := requireNoRegExp(a, es.Argument(args, 0))
+	start := clamp(es.ToIntegerOrInfinity(a, es.Argument(args, 1)), float64(s.Len()))
 	return value.Bool(s.IndexOf(searchString, int(start)) >= 0)
 }
 
-func (s stringPrototype) indexOf(c *es.Agent, args []value.Value) value.Value {
-	searchStr := es.ToString(c, es.Argument(args, 0))
-	start := clamp(es.ToIntegerOrInfinity(c, es.Argument(args, 1)), float64(s.Len()))
+func (s stringPrototype) indexOf(a *es.Agent, args []value.Value) value.Value {
+	searchStr := es.ToString(a, es.Argument(args, 0))
+	start := clamp(es.ToIntegerOrInfinity(a, es.Argument(args, 1)), float64(s.Len()))
 	return value.Number(float64(s.IndexOf(searchStr, int(start))))
 }
 
@@ -243,10 +243,10 @@ func (s stringPrototype) isWellFormed(*es.Agent, []value.Value) value.Value {
 	return value.Bool(s.IsWellFormed())
 }
 
-func (s stringPrototype) lastIndexOf(c *es.Agent, args []value.Value) value.Value {
-	searchStr := es.ToString(c, es.Argument(args, 0))
+func (s stringPrototype) lastIndexOf(a *es.Agent, args []value.Value) value.Value {
+	searchStr := es.ToString(a, es.Argument(args, 0))
 	pos := math.Inf(1)
-	if numPos := es.ToNumber(c, es.Argument(args, 1)); !math.IsNaN(numPos) {
+	if numPos := es.ToNumber(a, es.Argument(args, 1)); !math.IsNaN(numPos) {
 		pos = value.IntegerOrInfinity(numPos)
 	}
 	start := clamp(pos, float64(s.Len()))
@@ -254,15 +254,15 @@ func (s stringPrototype) lastIndexOf(c *es.Agent, args []value.Value) value.Valu
 }
 
 // localeCompare orders strings by the code units of their canonical forms, as there is no locale.
-func (s stringPrototype) localeCompare(c *es.Agent, args []value.Value) value.Value {
-	that := normalized(c, es.ToString(c, es.Argument(args, 0)), ucd.NFC)
-	return value.Number(float64(value.Compare(normalized(c, s.String, ucd.NFC), that)))
+func (s stringPrototype) localeCompare(a *es.Agent, args []value.Value) value.Value {
+	that := normalized(a, es.ToString(a, es.Argument(args, 0)), ucd.NFC)
+	return value.Number(float64(value.Compare(normalized(a, s.String, ucd.NFC), that)))
 }
 
-func (s stringPrototype) normalize(c *es.Agent, args []value.Value) value.Value {
+func (s stringPrototype) normalize(a *es.Agent, args []value.Value) value.Value {
 	form := ucd.NFC
 	if f := es.Argument(args, 0); !f.IsUndefined() {
-		name := es.ToString(c, f).ToGo()
+		name := es.ToString(a, f).ToGo()
 		switch name {
 		case "NFC":
 		case "NFD":
@@ -272,114 +272,114 @@ func (s stringPrototype) normalize(c *es.Agent, args []value.Value) value.Value 
 		case "NFKD":
 			form = ucd.NFKD
 		default:
-			c.ThrowRangeError("the normalization form must be NFC, NFD, NFKC or NFKD")
+			a.ThrowRangeError("the normalization form must be NFC, NFD, NFKC or NFKD")
 		}
 	}
-	return normalized(c, s.String, form).Value()
+	return normalized(a, s.String, form).Value()
 }
 
 // normalized throws RangeError past the maximum length.
-func normalized(c *es.Agent, s value.String, form ucd.Form) value.String {
-	out, ok := s.Normalize(form, c.SafepointFunc())
+func normalized(a *es.Agent, s value.String, form ucd.Form) value.String {
+	out, ok := s.Normalize(form, a.SafepointFunc())
 	if !ok {
-		es.ThrowInvalidStringLength(c)
+		es.ThrowInvalidStringLength(a)
 	}
 	return out
 }
 
-func (s stringPrototype) padEnd(c *es.Agent, args []value.Value) value.Value {
-	copies, rest := s.filler(c, args)
+func (s stringPrototype) padEnd(a *es.Agent, args []value.Value) value.Value {
+	copies, rest := s.filler(a, args)
 	if copies.Len()+rest.Len() == 0 {
 		return s.Value()
 	}
-	return es.Concat(c, s.String, copies, rest).Value()
+	return es.Concat(a, s.String, copies, rest).Value()
 }
 
-func (s stringPrototype) padStart(c *es.Agent, args []value.Value) value.Value {
-	copies, rest := s.filler(c, args)
+func (s stringPrototype) padStart(a *es.Agent, args []value.Value) value.Value {
+	copies, rest := s.filler(a, args)
 	if copies.Len()+rest.Len() == 0 {
 		return s.Value()
 	}
-	return es.Concat(c, copies, rest, s.String).Value()
+	return es.Concat(a, copies, rest, s.String).Value()
 }
 
 // filler is the part of StringPaddingBuiltinsImpl that makes what is added to the string. This is whole copies of the
 // fill string and the start of another one.
-func (s stringPrototype) filler(c *es.Agent, args []value.Value) (value.String, value.String) {
-	maxLength := es.ToLength(c, es.Argument(args, 0))
+func (s stringPrototype) filler(a *es.Agent, args []value.Value) (value.String, value.String) {
+	maxLength := es.ToLength(a, es.Argument(args, 0))
 	if maxLength <= float64(s.Len()) {
 		return value.Empty(), value.Empty()
 	}
 	fillString := value.FromUnit(' ')
 	if f := es.Argument(args, 1); !f.IsUndefined() {
-		fillString = es.ToString(c, f)
+		fillString = es.ToString(a, f)
 	}
 	if fillString.Len() == 0 {
 		return fillString, fillString
 	}
 	if maxLength > value.MaxLength {
-		es.ThrowInvalidStringLength(c)
+		es.ThrowInvalidStringLength(a)
 	}
 	fillLength := int(maxLength) - s.Len()
 	copies := fillLength / fillString.Len()
-	return repeatString(c, fillString, float64(copies)), fillString.Sub(0, fillLength-copies*fillString.Len())
+	return repeatString(a, fillString, float64(copies)), fillString.Sub(0, fillLength-copies*fillString.Len())
 }
 
 // repeatString throws RangeError past the maximum length.
-func repeatString(c *es.Agent, s value.String, n float64) value.String {
+func repeatString(a *es.Agent, s value.String, n float64) value.String {
 	out, ok := s.Repeat(int(min(n, value.MaxLength+1)))
 	if !ok {
-		es.ThrowInvalidStringLength(c)
+		es.ThrowInvalidStringLength(a)
 	}
 	return out
 }
 
-func (s stringPrototype) repeat(c *es.Agent, args []value.Value) value.Value {
-	n := es.ToIntegerOrInfinity(c, es.Argument(args, 0))
+func (s stringPrototype) repeat(a *es.Agent, args []value.Value) value.Value {
+	n := es.ToIntegerOrInfinity(a, es.Argument(args, 0))
 	if n < 0 || math.IsInf(n, 1) {
-		c.ThrowRangeError("the count of String.prototype.repeat must be a finite number that is not negative")
+		a.ThrowRangeError("the count of String.prototype.repeat must be a finite number that is not negative")
 	}
-	return repeatString(c, s.String, n).Value()
+	return repeatString(a, s.String, n).Value()
 }
 
-func (s stringPrototype) slice(c *es.Agent, args []value.Value) value.Value {
+func (s stringPrototype) slice(a *es.Agent, args []value.Value) value.Value {
 	length := float64(s.Len())
-	from := es.ToClampedIndex(c, es.Argument(args, 0), length)
-	to := toClampedEnd(c, es.Argument(args, 1), length)
+	from := es.ToClampedIndex(a, es.Argument(args, 0), length)
+	to := toClampedEnd(a, es.Argument(args, 1), length)
 	if from >= to {
 		return value.Empty().Value()
 	}
 	return s.Sub(int(from), int(to)).Value()
 }
 
-func (s stringPrototype) startsWith(c *es.Agent, args []value.Value) value.Value {
-	searchString := requireNoRegExp(c, es.Argument(args, 0))
-	start := clamp(es.ToIntegerOrInfinity(c, es.Argument(args, 1)), float64(s.Len()))
+func (s stringPrototype) startsWith(a *es.Agent, args []value.Value) value.Value {
+	searchString := requireNoRegExp(a, es.Argument(args, 0))
+	start := clamp(es.ToIntegerOrInfinity(a, es.Argument(args, 1)), float64(s.Len()))
 	return value.Bool(s.HasAt(searchString, int(start)))
 }
 
-func (s stringPrototype) substring(c *es.Agent, args []value.Value) value.Value {
+func (s stringPrototype) substring(a *es.Agent, args []value.Value) value.Value {
 	length := float64(s.Len())
-	start := clamp(es.ToIntegerOrInfinity(c, es.Argument(args, 0)), length)
+	start := clamp(es.ToIntegerOrInfinity(a, es.Argument(args, 0)), length)
 	end := length
 	if e := es.Argument(args, 1); !e.IsUndefined() {
-		end = clamp(es.ToIntegerOrInfinity(c, e), length)
+		end = clamp(es.ToIntegerOrInfinity(a, e), length)
 	}
 	return s.Sub(int(min(start, end)), int(max(start, end))).Value()
 }
 
-func (s stringPrototype) toLowerCase(c *es.Agent, _ []value.Value) value.Value {
-	lowercase, ok := s.ToLower(c.SafepointFunc())
+func (s stringPrototype) toLowerCase(a *es.Agent, _ []value.Value) value.Value {
+	lowercase, ok := s.ToLower(a.SafepointFunc())
 	if !ok {
-		es.ThrowInvalidStringLength(c)
+		es.ThrowInvalidStringLength(a)
 	}
 	return lowercase.Value()
 }
 
-func (s stringPrototype) toUpperCase(c *es.Agent, _ []value.Value) value.Value {
-	uppercase, ok := s.ToUpper(c.SafepointFunc())
+func (s stringPrototype) toUpperCase(a *es.Agent, _ []value.Value) value.Value {
+	uppercase, ok := s.ToUpper(a.SafepointFunc())
 	if !ok {
-		es.ThrowInvalidStringLength(c)
+		es.ThrowInvalidStringLength(a)
 	}
 	return uppercase.Value()
 }
@@ -404,9 +404,9 @@ func (s stringValue) valueOf(_ *es.Agent, _ []value.Value) value.Value {
 	return s.Value
 }
 
-func (s stringPrototype) iterator(c *es.Agent, _ []value.Value) value.Value {
-	proto := c.Realm().Intrinsic(es.StringIteratorPrototype)
-	iter := es.Create(c, proto, stringIteratorKind, &stringIteratorObject{
+func (s stringPrototype) iterator(a *es.Agent, _ []value.Value) value.Value {
+	proto := a.Realm().Intrinsic(es.StringIteratorPrototype)
+	iter := es.Create(a, proto, stringIteratorKind, &stringIteratorObject{
 		source: s.String,
 	})
 	return iter.Value()
@@ -441,9 +441,9 @@ var stringIteratorPrototypeBuiltin = es.BuiltinObject[*stringIteratorObject]{
 	},
 }
 
-func (iter *stringIteratorObject) next(c *es.Agent, _ []value.Value) value.Value {
+func (iter *stringIteratorObject) next(a *es.Agent, _ []value.Value) value.Value {
 	if iter.index >= iter.source.Len() {
-		return es.CreateIteratorResultObject(c, value.Undefined(), true).Value()
+		return es.CreateIteratorResultObject(a, value.Undefined(), true).Value()
 	}
 	n := 1
 	if iter.source.CodePointAt(iter.index) > math.MaxUint16 {
@@ -451,5 +451,5 @@ func (iter *stringIteratorObject) next(c *es.Agent, _ []value.Value) value.Value
 	}
 	result := iter.source.Sub(iter.index, iter.index+n)
 	iter.index += n
-	return es.CreateIteratorResultObject(c, result.Value(), false).Value()
+	return es.CreateIteratorResultObject(a, result.Value(), false).Value()
 }

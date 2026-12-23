@@ -53,18 +53,18 @@ func PrivateElementFind(o *Object, name *PrivateName) *PrivateElement {
 }
 
 // PrivateFieldAdd adds the private field name to o, and throws TypeError when o has it already.
-func PrivateFieldAdd(c *Agent, o *Object, name *PrivateName, v value.Value) {
+func PrivateFieldAdd(a *Agent, o *Object, name *PrivateName, v value.Value) {
 	if PrivateElementFind(o, name) != nil {
-		c.ThrowTypeError("the object already has the private field " + Quote(name.Description))
+		a.ThrowTypeError("the object already has the private field " + Quote(name.Description))
 	}
 	ext := o.extension()
 	ext.private = append(ext.private, PrivateElement{Key: name, Kind: PrivateField, Value: v})
 }
 
 // PrivateMethodOrAccessorAdd adds a private method or accessor to o, and throws TypeError when o has it already.
-func PrivateMethodOrAccessorAdd(c *Agent, o *Object, method *PrivateElement) {
+func PrivateMethodOrAccessorAdd(a *Agent, o *Object, method *PrivateElement) {
 	if PrivateElementFind(o, method.Key) != nil {
-		c.ThrowTypeError("the object already has the private method " + Quote(method.Key.Description))
+		a.ThrowTypeError("the object already has the private method " + Quote(method.Key.Description))
 	}
 	ext := o.extension()
 	ext.private = append(ext.private, *method)
@@ -72,10 +72,10 @@ func PrivateMethodOrAccessorAdd(c *Agent, o *Object, method *PrivateElement) {
 
 // PrivateGet reads the private member name of obj through the getter of an accessor, and throws TypeError when
 // obj lacks it.
-func PrivateGet(c *Agent, obj *Object, name *PrivateName) value.Value {
+func PrivateGet(a *Agent, obj *Object, name *PrivateName) value.Value {
 	entry := PrivateElementFind(obj, name)
 	if entry == nil {
-		c.ThrowTypeError("the object has no private member " + Quote(name.Description))
+		a.ThrowTypeError("the object has no private member " + Quote(name.Description))
 	}
 	switch entry.Kind {
 	case PrivateField, PrivateMethod:
@@ -83,41 +83,41 @@ func PrivateGet(c *Agent, obj *Object, name *PrivateName) value.Value {
 	case PrivateAccessor:
 	}
 	if entry.Get.IsUndefined() {
-		c.ThrowTypeError("the private accessor " + Quote(name.Description) + " has no getter")
+		a.ThrowTypeError("the private accessor " + Quote(name.Description) + " has no getter")
 	}
-	return Call(c, entry.Get, obj.Value())
+	return Call(a, entry.Get, obj.Value())
 }
 
 // PrivateSet writes the private member name of obj through the setter of an accessor, and throws TypeError when
 // obj lacks it or it is a method.
-func PrivateSet(c *Agent, obj *Object, name *PrivateName, val value.Value) {
+func PrivateSet(a *Agent, obj *Object, name *PrivateName, val value.Value) {
 	entry := PrivateElementFind(obj, name)
 	if entry == nil {
-		c.ThrowTypeError("the object has no private member " + Quote(name.Description))
+		a.ThrowTypeError("the object has no private member " + Quote(name.Description))
 	}
 	switch entry.Kind {
 	case PrivateField:
 		entry.Value = val
 		return
 	case PrivateMethod:
-		c.ThrowTypeError("cannot assign to the private method " + Quote(name.Description))
+		a.ThrowTypeError("cannot assign to the private method " + Quote(name.Description))
 	case PrivateAccessor:
 	}
 	if entry.Set.IsUndefined() {
-		c.ThrowTypeError("the private accessor " + Quote(name.Description) + " has no setter")
+		a.ThrowTypeError("the private accessor " + Quote(name.Description) + " has no setter")
 	}
-	Call(c, entry.Set, obj.Value(), val)
+	Call(a, entry.Set, obj.Value(), val)
 }
 
 // InitializeInstanceElements adds the private methods and the fields of the class constructor f to o.
-func InitializeInstanceElements(c *Agent, o *Object, f *Function) {
+func InitializeInstanceElements(a *Agent, o *Object, f *Function) {
 	if f.Class == nil {
 		return
 	}
 	for i := range f.Class.PrivateMethods {
-		PrivateMethodOrAccessorAdd(c, o, &f.Class.PrivateMethods[i])
+		PrivateMethodOrAccessorAdd(a, o, &f.Class.PrivateMethods[i])
 	}
 	if f.Class.Init != nil {
-		Call(c, f.Class.Init.Value(), o.Value())
+		Call(a, f.Class.Init.Value(), o.Value())
 	}
 }

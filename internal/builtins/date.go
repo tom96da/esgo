@@ -48,7 +48,7 @@ var dateBuiltin = es.BuiltinClass{
 	Prototype: &datePrototypeBuiltin,
 }
 
-func (dateConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+func (dateConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget == nil {
 		return goValue(datetime.ToDateString(now()))
 	}
@@ -57,58 +57,58 @@ func (dateConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.
 	case 0:
 		dateValue = now()
 	case 1:
-		dateValue = datetime.TimeClip(dateValueOf(c, args[0]))
+		dateValue = datetime.TimeClip(dateValueOf(a, args[0]))
 	default:
-		dateValue = datetime.TimeClip(datetime.UTC(timeFromParts(c, args)))
+		dateValue = datetime.TimeClip(datetime.UTC(timeFromParts(a, args)))
 	}
-	proto := es.GetPrototypeFromConstructor(c, newTarget, es.DatePrototype)
-	return es.Create(c, proto, dateKind, &dateObject{value: dateValue}).Value()
+	proto := es.GetPrototypeFromConstructor(a, newTarget, es.DatePrototype)
+	return es.Create(a, proto, dateKind, &dateObject{value: dateValue}).Value()
 }
 
 // dateValueOf returns the time value of a Date, of a string that it parses, or of a number.
-func dateValueOf(c *es.Agent, v value.Value) float64 {
-	if date, ok := asDate(c, v); ok {
+func dateValueOf(a *es.Agent, v value.Value) float64 {
+	if date, ok := asDate(a, v); ok {
 		return date.value
 	}
-	primitive := es.ToPrimitive(c, v, es.HintDefault)
+	primitive := es.ToPrimitive(a, v, es.HintDefault)
 	if primitive.IsString() {
-		return parseDate(c, primitive.Str())
+		return parseDate(a, primitive.Str())
 	}
-	return es.ToNumber(c, primitive)
+	return es.ToNumber(a, primitive)
 }
 
 func (dateConstructor) now(*es.Agent, []value.Value) value.Value { return value.Number(now()) }
 
-func (dateConstructor) parse(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(parseDate(c, es.ToString(c, es.Argument(args, 0))))
+func (dateConstructor) parse(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(parseDate(a, es.ToString(a, es.Argument(args, 0))))
 }
 
 // parseDate returns the time value of a date in a string.
-func parseDate(c *es.Agent, s value.String) float64 {
+func parseDate(a *es.Agent, s value.String) float64 {
 	// Reading the string in place avoids a copy of a long one.
 	if text, ok := s.Latin1(); ok {
-		return datetime.Parse(text, c.SafepointFunc())
+		return datetime.Parse(text, a.SafepointFunc())
 	}
 	text, _ := s.UTF16()
-	return datetime.Parse(text, c.SafepointFunc())
+	return datetime.Parse(text, a.SafepointFunc())
 }
 
-func (dateConstructor) utc(c *es.Agent, args []value.Value) value.Value {
-	return value.Number(datetime.TimeClip(timeFromParts(c, args)))
+func (dateConstructor) utc(a *es.Agent, args []value.Value) value.Value {
+	return value.Number(datetime.TimeClip(timeFromParts(a, args)))
 }
 
 // timeFromParts returns the time of a date given in parts from the year on, of which only the year must be there.
-func timeFromParts(c *es.Agent, args []value.Value) float64 {
+func timeFromParts(a *es.Agent, args []value.Value) float64 {
 	parts := [7]float64{2: 1}
-	toNumbers(c, args, parts[:])
+	toNumbers(a, args, parts[:])
 	day := datetime.MakeDay(datetime.MakeFullYear(parts[0]), parts[1], parts[2])
 	return datetime.MakeDate(day, datetime.MakeTime(parts[3], parts[4], parts[5], parts[6]))
 }
 
 // toNumbers converts the first argument into parts, also when it is missing, and those after it that are there.
-func toNumbers(c *es.Agent, args []value.Value, parts []float64) {
-	parts[0] = es.ToNumber(c, es.Argument(args, 0))
+func toNumbers(a *es.Agent, args []value.Value, parts []float64) {
+	parts[0] = es.ToNumber(a, es.Argument(args, 0))
 	for i := 1; i < min(len(args), len(parts)); i++ {
-		parts[i] = es.ToNumber(c, args[i])
+		parts[i] = es.ToNumber(a, args[i])
 	}
 }

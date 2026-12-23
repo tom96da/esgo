@@ -15,31 +15,31 @@ var keyWith = value.KeyFromGo("with")
 
 // ImportAttributes returns the import attributes of the options of an import call, sorted by key, and throws when
 // they are not strings or the host does not support one.
-func ImportAttributes(c *es.Agent, opts value.Value, supported []string) [][2]string {
+func ImportAttributes(a *es.Agent, opts value.Value, supported []string) [][2]string {
 	if opts.IsUndefined() {
 		return nil
 	}
 	o := es.ObjectOf(opts)
 	if o == nil {
-		c.ThrowTypeError(es.NotA("the options of import()", opts, "an object"))
+		a.ThrowTypeError(es.NotA("the options of import()", opts, "an object"))
 	}
-	with := o.Get(c, keyWith, opts)
+	with := o.Get(a, keyWith, opts)
 	if with.IsUndefined() {
 		return nil
 	}
 	attrs := es.ObjectOf(with)
 	if attrs == nil {
-		c.ThrowTypeError(es.NotA("the with option of import()", with, "an object"))
+		a.ThrowTypeError(es.NotA("the with option of import()", with, "an object"))
 	}
-	keys, values := es.EnumerableOwnProperties(c, attrs, true)
+	keys, values := es.EnumerableOwnProperties(a, attrs, true)
 	for i, k := range keys {
 		if !values[i].IsString() {
-			c.ThrowTypeError(es.NotA("the import attribute "+es.QuoteKey(k), values[i], "a string"))
+			a.ThrowTypeError(es.NotA("the import attribute "+es.QuoteKey(k), values[i], "a string"))
 		}
 	}
 	for _, k := range keys {
 		if !slices.Contains(supported, k.Value().Str().ToWTF8()) {
-			c.ThrowTypeError("the import attribute " + es.QuoteKey(k) + " is not supported")
+			a.ThrowTypeError("the import attribute " + es.QuoteKey(k) + " is not supported")
 		}
 	}
 	order := make([]int, len(keys))
@@ -55,24 +55,24 @@ func ImportAttributes(c *es.Agent, opts value.Value, supported []string) [][2]st
 }
 
 // ContinueDynamicImport is ContinueDynamicImport, with the completion as the module or what was thrown.
-func ContinueDynamicImport(c *es.Agent, payload *Payload, module *Module, thrown *es.Throw) {
+func ContinueDynamicImport(a *es.Agent, payload *Payload, module *Module, thrown *es.Throw) {
 	capability := payload.capability
 	if thrown != nil {
-		es.Call(c, capability.Reject, value.Undefined(), thrown.Value)
+		es.Call(a, capability.Reject, value.Undefined(), thrown.Value)
 		return
 	}
-	loadPromise := LoadRequestedModules(c, payload.state, module)
-	onRejected := func(c *es.Agent, reason value.Value) { es.Call(c, capability.Reject, value.Undefined(), reason) }
-	linkAndEvaluate := func(c *es.Agent, _ value.Value) {
-		if thrown := c.Catch(func() { Link(c, module, payload.tier) }); thrown != nil {
-			es.Call(c, capability.Reject, value.Undefined(), thrown.Value)
+	loadPromise := LoadRequestedModules(a, payload.state, module)
+	onRejected := func(a *es.Agent, reason value.Value) { es.Call(a, capability.Reject, value.Undefined(), reason) }
+	linkAndEvaluate := func(a *es.Agent, _ value.Value) {
+		if thrown := a.Catch(func() { Link(a, module, payload.tier) }); thrown != nil {
+			es.Call(a, capability.Reject, value.Undefined(), thrown.Value)
 			return
 		}
-		evaluatePromise := Evaluate(c, payload.state, module, payload.tier)
-		onFulfilled := func(c *es.Agent, _ value.Value) {
-			es.Call(c, capability.Resolve, value.Undefined(), GetModuleNamespace(c, module).Value())
+		evaluatePromise := Evaluate(a, payload.state, module, payload.tier)
+		onFulfilled := func(a *es.Agent, _ value.Value) {
+			es.Call(a, capability.Resolve, value.Undefined(), GetModuleNamespace(a, module).Value())
 		}
-		es.PerformPromiseThenNative(c, evaluatePromise, onFulfilled, onRejected)
+		es.PerformPromiseThenNative(a, evaluatePromise, onFulfilled, onRejected)
 	}
-	es.PerformPromiseThenNative(c, loadPromise, linkAndEvaluate, onRejected)
+	es.PerformPromiseThenNative(a, loadPromise, linkAndEvaluate, onRejected)
 }

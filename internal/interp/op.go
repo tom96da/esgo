@@ -16,7 +16,7 @@ import (
 type opCompiler func(cp *compiler, call *ir.OpCall) expr
 
 // unaryFunc is an operation of one value.
-type unaryFunc func(c *es.Agent, v value.Value) value.Value
+type unaryFunc func(a *es.Agent, v value.Value) value.Value
 
 // opTable holds the compilers of the operations, built on first use, as they refer back to the compiler.
 //
@@ -42,58 +42,58 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 			x.putValue(frm, args[0])
 			return value.Undefined()
 		}),
-		ir.OpToString: unaryOp(func(c *es.Agent, v value.Value) value.Value { return es.ToString(c, v).Value() }),
-		ir.OpToObject: namedOp(func(c *es.Agent, v value.Value, name string) value.Value {
-			return es.ToObject(c, es.RequireObjectCoercible(c, v, name)).Value()
+		ir.OpToString: unaryOp(func(a *es.Agent, v value.Value) value.Value { return es.ToString(a, v).Value() }),
+		ir.OpToObject: namedOp(func(a *es.Agent, v value.Value, name string) value.Value {
+			return es.ToObject(a, es.RequireObjectCoercible(a, v, name)).Value()
 		}),
-		ir.OpToPropertyKey: unaryOp(func(c *es.Agent, v value.Value) value.Value {
-			return es.ToPropertyKey(c, v).Value()
+		ir.OpToPropertyKey: unaryOp(func(a *es.Agent, v value.Value) value.Value {
+			return es.ToPropertyKey(a, v).Value()
 		}),
 		ir.OpRequireObjectCoercible: namedOp(es.RequireObjectCoercible),
 		ir.OpCopyDataProperties:     compileCopyDataProperties,
 		ir.OpPrivateFieldAdd:        compilePrivateFieldAdd,
-		ir.OpDefineField: valueOp(func(c *es.Agent, args []value.Value) value.Value {
-			es.CreateDataPropertyOrThrow(c, es.ObjectOf(args[0]), es.ToPropertyKey(c, args[1]), args[2])
+		ir.OpDefineField: valueOp(func(a *es.Agent, args []value.Value) value.Value {
+			es.CreateDataPropertyOrThrow(a, es.ObjectOf(args[0]), es.ToPropertyKey(a, args[1]), args[2])
 			return value.Undefined()
 		}),
-		ir.OpGetAsyncIterator: namedOp(func(c *es.Agent, v value.Value, name string) value.Value {
-			return internal(es.GetIterator(c, v, es.IteratorAsync, name))
+		ir.OpGetAsyncIterator: namedOp(func(a *es.Agent, v value.Value, name string) value.Value {
+			return internal(es.GetIterator(a, v, es.IteratorAsync, name))
 		}),
-		ir.OpGetIterator: namedOp(func(c *es.Agent, v value.Value, name string) value.Value {
-			return internal(es.GetIterator(c, v, es.IteratorSync, name))
+		ir.OpGetIterator: namedOp(func(a *es.Agent, v value.Value, name string) value.Value {
+			return internal(es.GetIterator(a, v, es.IteratorSync, name))
 		}),
 		ir.OpIteratorCallNext: internalOf(iteratorCallNext),
-		ir.OpIteratorComplete: unaryOp(func(c *es.Agent, v value.Value) value.Value {
-			return value.Bool(es.IteratorComplete(c, es.CheckIteratorResult(c, v)))
+		ir.OpIteratorComplete: unaryOp(func(a *es.Agent, v value.Value) value.Value {
+			return value.Bool(es.IteratorComplete(a, es.CheckIteratorResult(a, v)))
 		}),
-		ir.OpIteratorValue: unaryOp(func(c *es.Agent, v value.Value) value.Value {
-			return es.IteratorValue(c, es.CheckIteratorResult(c, v))
+		ir.OpIteratorValue: unaryOp(func(a *es.Agent, v value.Value) value.Value {
+			return es.IteratorValue(a, es.CheckIteratorResult(a, v))
 		}),
 		ir.OpIteratorStepValue: internalOf(func(frm *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
-			v, _ := es.IteratorStepValue(frm.c, x)
+			v, _ := es.IteratorStepValue(frm.agent, x)
 			return v
 		}),
-		ir.OpCheckObject: unaryOp(func(c *es.Agent, v value.Value) value.Value {
-			es.CheckReturnResult(c, v)
+		ir.OpCheckObject: unaryOp(func(a *es.Agent, v value.Value) value.Value {
+			es.CheckReturnResult(a, v)
 			return v
 		}),
 		ir.OpIteratorClose: internalOf(func(frm *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
-			es.IteratorClose(frm.c, x)
+			es.IteratorClose(frm.agent, x)
 			return value.Undefined()
 		}),
 		ir.OpIteratorCloseOnThrow: internalOf(func(frm *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
-			es.IteratorCloseOnThrow(frm.c, x)
+			es.IteratorCloseOnThrow(frm.agent, x)
 			return value.Undefined()
 		}),
 		ir.OpIteratorReturnMethod: internalOf(func(frm *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
-			return es.GetMethod(frm.c, x.Iterator.Value(), value.KeyFromGo("return"))
+			return es.GetMethod(frm.agent, x.Iterator.Value(), value.KeyFromGo("return"))
 		}),
 		ir.OpIteratorToList: internalOf(func(frm *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
-			return internal(es.IteratorToList(frm.c, x))
+			return internal(es.IteratorToList(frm.agent, x))
 		}),
 		ir.OpAddDisposableResource: compileAddDisposableResource,
 		ir.OpDisposeCall: internalOf(func(frm *frame, x *es.DisposableResource, _ []value.Value) value.Value {
-			return x.Dispose(frm.c)
+			return x.Dispose(frm.agent)
 		}),
 		ir.OpDisposeHasMethod: internalOf(func(_ *frame, x *es.DisposableResource, _ []value.Value) value.Value {
 			return value.Bool(x.HasMethod())
@@ -103,14 +103,14 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 		}),
 		ir.OpDisposeNext: internalOf(disposeNext),
 		ir.OpDisposeResources: internalOf(func(frm *frame, x *es.DisposeCapability, args []value.Value) value.Value {
-			x.DisposeResources(frm.c, es.ToBoolean(args[0]), args[1])
+			x.DisposeResources(frm.agent, es.ToBoolean(args[0]), args[1])
 			return value.Undefined()
 		}),
-		ir.OpSuppressError: valueOp(func(c *es.Agent, args []value.Value) value.Value {
-			return es.SuppressError(c, es.ToBoolean(args[0]), args[1], args[2])
+		ir.OpSuppressError: valueOp(func(a *es.Agent, args []value.Value) value.Value {
+			return es.SuppressError(a, es.ToBoolean(args[0]), args[1], args[2])
 		}),
 		ir.OpIteratorToArray: internalOf(func(frm *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
-			return es.CreateArrayFromList(frm.c, es.IteratorToList(frm.c, x)).Value()
+			return es.CreateArrayFromList(frm.agent, es.IteratorToList(frm.agent, x)).Value()
 		}),
 		ir.OpNewDisposableResourceStack: func(*compiler, *ir.OpCall) expr {
 			return func(*frame) value.Value { return internal(&es.DisposeCapability{}) }
@@ -128,11 +128,11 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 		ir.OpImportMeta: compileImportMeta,
 		ir.OpPrivateIn:  compilePrivateIn,
 		ir.OpForInNext: internalOf(func(frm *frame, x *es.ForInIterator, _ []value.Value) value.Value {
-			return x.Next(frm.c)
+			return x.Next(frm.agent)
 		}),
 		ir.OpForInStart: unaryOp(forInStart),
-		ir.OpClassHeritage: namedOp(func(c *es.Agent, v value.Value, name string) value.Value {
-			return internal(classHeritage(c, v, name))
+		ir.OpClassHeritage: namedOp(func(a *es.Agent, v value.Value, name string) value.Value {
+			return internal(classHeritage(a, v, name))
 		}),
 		ir.OpAnnexBDefinable: compileAnnexBDefinable,
 		ir.OpRegExpCreate:    compileRegExpCreate,
@@ -154,29 +154,29 @@ func internal(x any) value.Value { return (&es.Internal{V: x}).Value() }
 
 func unaryOp(f unaryFunc) opCompiler {
 	return func(cp *compiler, call *ir.OpCall) expr {
-		a := cp.expr(call.Args[0])
-		return func(frm *frame) value.Value { return f(frm.c, a(frm)) }
+		arg := cp.expr(call.Args[0])
+		return func(frm *frame) value.Value { return f(frm.agent, arg(frm)) }
 	}
 }
 
 // namedOp compiles an operation of one argument that a message names by the source name of the call.
-func namedOp(f func(c *es.Agent, v value.Value, name string) value.Value) opCompiler {
+func namedOp(f func(a *es.Agent, v value.Value, name string) value.Value) opCompiler {
 	return func(cp *compiler, call *ir.OpCall) expr {
-		a, name := cp.expr(call.Args[0]), call.SourceName
-		return func(frm *frame) value.Value { return f(frm.c, a(frm), name) }
+		arg, name := cp.expr(call.Args[0]), call.SourceName
+		return func(frm *frame) value.Value { return f(frm.agent, arg(frm), name) }
 	}
 }
 
 // valueOp compiles an operation that takes its arguments as values in order.
-func valueOp(f func(c *es.Agent, args []value.Value) value.Value) opCompiler {
+func valueOp(f func(a *es.Agent, args []value.Value) value.Value) opCompiler {
 	return func(cp *compiler, call *ir.OpCall) expr {
 		args := cp.exprs(call.Args)
 		return func(frm *frame) value.Value {
 			vals := make([]value.Value, len(args))
-			for i, a := range args {
-				vals[i] = a(frm)
+			for i, arg := range args {
+				vals[i] = arg(frm)
 			}
-			return f(frm.c, vals)
+			return f(frm.agent, vals)
 		}
 	}
 }
@@ -190,8 +190,8 @@ func internalOf[T any](run func(frm *frame, x T, args []value.Value) value.Value
 		return func(frm *frame) value.Value {
 			x, _ := es.InternalOf(first(frm)).V.(T)
 			vals := make([]value.Value, len(rest))
-			for i, a := range rest {
-				vals[i] = a(frm)
+			for i, arg := range rest {
+				vals[i] = arg(frm)
 			}
 			return run(frm, x, vals)
 		}
@@ -217,10 +217,10 @@ func compileCopyDataProperties(cp *compiler, call *ir.OpCall) expr {
 		target := args[0](frm)
 		source := args[1](frm)
 		excluded := make([]value.Key, len(args)-firstExcluded)
-		for i, a := range args[firstExcluded:] {
-			excluded[i] = es.ToPropertyKey(frm.c, a(frm))
+		for i, arg := range args[firstExcluded:] {
+			excluded[i] = es.ToPropertyKey(frm.agent, arg(frm))
 		}
-		es.CopyDataProperties(frm.c, es.ObjectOf(target), source, excluded)
+		es.CopyDataProperties(frm.agent, es.ObjectOf(target), source, excluded)
 		return target
 	}
 }
@@ -230,13 +230,13 @@ func compilePrivateFieldAdd(cp *compiler, call *ir.OpCall) expr {
 	return func(frm *frame) value.Value {
 		o := obj(frm)
 		pn := es.PrivateNameOf(name.read(frm))
-		es.PrivateFieldAdd(frm.c, es.ObjectOf(o), pn, v(frm))
+		es.PrivateFieldAdd(frm.agent, es.ObjectOf(o), pn, v(frm))
 		return value.Undefined()
 	}
 }
 
 func iteratorCallNext(frm *frame, rec *es.IteratorRecord, args []value.Value) value.Value {
-	return es.Call(frm.c, rec.NextMethod, rec.Iterator.Value(), args...)
+	return es.Call(frm.agent, rec.NextMethod, rec.Iterator.Value(), args...)
 }
 
 func compileAddDisposableResource(cp *compiler, call *ir.OpCall) expr {
@@ -244,7 +244,7 @@ func compileAddDisposableResource(cp *compiler, call *ir.OpCall) expr {
 	async := litString(call.Args[2]) == "async-dispose"
 	return func(frm *frame) value.Value {
 		dc, _ := es.InternalOf(stack(frm)).V.(*es.DisposeCapability)
-		dc.AddDisposableResource(frm.c, v(frm), async, name)
+		dc.AddDisposableResource(frm.agent, v(frm), async, name)
 		return value.Undefined()
 	}
 }
@@ -269,7 +269,7 @@ func compileSetFunctionName(cp *compiler, call *ir.OpCall) expr {
 		if k.IsInternal() {
 			k = es.PrivateNameOf(k).Description.Value()
 		}
-		es.SetFunctionName(frm.c, es.ObjectOf(fv), k, prefix)
+		es.SetFunctionName(frm.agent, es.ObjectOf(fv), k, prefix)
 		return fv
 	}
 }
@@ -277,11 +277,11 @@ func compileSetFunctionName(cp *compiler, call *ir.OpCall) expr {
 func compileGetTemplateObject(cp *compiler, call *ir.OpCall) expr {
 	u, site := cp.unit, cp.unit.templates[int(litOf(call.Args[0]).Num)]
 	return func(frm *frame) value.Value {
-		key := templateKey{realm: frm.c.Realm(), site: site}
+		key := templateKey{realm: frm.agent.Realm(), site: site}
 		if t := u.templateObjects[key]; t != nil {
 			return t.Value()
 		}
-		t := exec.TemplateObject(frm.c, site)
+		t := exec.TemplateObject(frm.agent, site)
 		u.templateObjects[key] = t
 		return t.Value()
 	}
@@ -295,28 +295,28 @@ func compileImportCall(cp *compiler, call *ir.OpCall) expr {
 		options = cp.expr(call.Args[1])
 	}
 	return func(frm *frame) value.Value {
-		c := frm.c
+		a := frm.agent
 		referrer := frm.fn.unit.referrer
 		if referrer.Module == nil && referrer.Script == nil {
-			referrer.Realm = c.Realm()
+			referrer.Realm = a.Realm()
 		}
 		spec := specifier(frm)
 		opts := value.Undefined()
 		if options != nil {
 			opts = options(frm)
 		}
-		capability := es.NewPromiseCapabilityIntrinsic(c)
+		capability := es.NewPromiseCapabilityIntrinsic(a)
 		var request ir.ModuleRequest
-		thrown := c.Catch(func() {
-			request.Specifier = es.ToString(c, spec).ToWTF8()
-			request.Attributes = exec.ImportAttributes(c, opts, frm.fn.in.state.Hooks.ImportAttributes)
+		thrown := a.Catch(func() {
+			request.Specifier = es.ToString(a, spec).ToWTF8()
+			request.Attributes = exec.ImportAttributes(a, opts, frm.fn.in.state.Hooks.ImportAttributes)
 		})
 		if thrown != nil {
-			es.Call(c, capability.Reject, value.Undefined(), thrown.Value)
+			es.Call(a, capability.Reject, value.Undefined(), thrown.Value)
 			return capability.Promise.Value()
 		}
 		in := frm.fn.in
-		exec.HostLoadImportedModule(c, in.state, referrer, request, exec.ImportPayload(capability, in.state, in))
+		exec.HostLoadImportedModule(a, in.state, referrer, request, exec.ImportPayload(capability, in.state, in))
 		return capability.Promise.Value()
 	}
 }
@@ -325,9 +325,9 @@ func compileImportMeta(cp *compiler, _ *ir.OpCall) expr {
 	return func(frm *frame) value.Value {
 		m := cp.unit.module
 		if m.ImportMeta == nil {
-			m.ImportMeta = es.NewObject(frm.c, nil)
+			m.ImportMeta = es.NewObject(frm.agent, nil)
 			if hook := frm.fn.in.state.Hooks.ImportMeta; hook != nil {
-				hook(frm.c, m.ImportMeta, m)
+				hook(frm.agent, m.ImportMeta, m)
 			}
 		}
 		return m.ImportMeta.Value()
@@ -338,14 +338,14 @@ func compilePrivateIn(cp *compiler, call *ir.OpCall) expr {
 	pn, obj, name := cp.binding(identRef(call.Args[0])), cp.expr(call.Args[1]), call.SourceName
 	return func(frm *frame) value.Value {
 		v := obj(frm)
-		return value.Bool(es.PrivateInOperator(frm.c, es.PrivateNameOf(pn.read(frm)), v, name))
+		return value.Bool(es.PrivateInOperator(frm.agent, es.PrivateNameOf(pn.read(frm)), v, name))
 	}
 }
 
-func forInStart(c *es.Agent, v value.Value) value.Value {
+func forInStart(a *es.Agent, v value.Value) value.Value {
 	var o *es.Object
 	if !v.IsNullish() {
-		o = es.ToObject(c, v)
+		o = es.ToObject(a, v)
 	}
 	return internal(es.EnumerateObjectProperties(o))
 }
@@ -359,10 +359,10 @@ func compileRegExpCreate(_ *compiler, call *ir.OpCall) expr {
 	pattern, flags := literal(litOf(call.Args[0])), literal(litOf(call.Args[1]))
 	var site any
 	return func(frm *frame) value.Value {
-		if frm.c.RegExpCreate == nil {
-			frm.c.ThrowTypeError("regular expressions are not available in this agent")
+		if frm.agent.RegExpCreate == nil {
+			frm.agent.ThrowTypeError("regular expressions are not available in this agent")
 		}
-		return frm.c.RegExpCreate(frm.c, pattern.Str(), flags.Str(), &site).Value()
+		return frm.agent.RegExpCreate(frm.agent, pattern.Str(), flags.Str(), &site).Value()
 	}
 }
 
@@ -380,7 +380,7 @@ func compileThrowError(_ *compiler, call *ir.OpCall) expr {
 		}
 	}
 	return func(frm *frame) value.Value {
-		frm.c.ThrowError(t, msg)
+		frm.agent.ThrowError(t, msg)
 		return value.Undefined()
 	}
 }

@@ -52,27 +52,27 @@ func unbind(first *Object, args []value.Value) (*Object, *boundFunction, []value
 }
 
 // callBound is [[Call]] of a bound function.
-func callBound(c *Agent, o *Object, _ value.Value, args []value.Value) value.Value {
+func callBound(a *Agent, o *Object, _ value.Value, args []value.Value) value.Value {
 	target, last, args := unbind(o, args)
-	return Call(c, target.Value(), last.this, args...)
+	return Call(a, target.Value(), last.this, args...)
 }
 
 // constructBound is [[Construct]] of a bound function.
-func constructBound(c *Agent, o *Object, args []value.Value, newTarget *Object) value.Value {
+func constructBound(a *Agent, o *Object, args []value.Value, newTarget *Object) value.Value {
 	for bound := boundOf(o); bound != nil; bound = boundOf(bound.target) {
 		if newTarget == &bound.Object {
 			newTarget = bound.target
 		}
 	}
 	target, _, args := unbind(o, args)
-	return Construct(c, target, args, newTarget)
+	return Construct(a, target, args, newTarget)
 }
 
 // BoundFunctionCreate returns a constructor when target is one.
-func BoundFunctionCreate(c *Agent, target *Object, this value.Value, args []value.Value) *Object {
+func BoundFunctionCreate(a *Agent, target *Object, this value.Value, args []value.Value) *Object {
 	kind := boundFunctionKind
 	if target.IsConstructor() {
 		kind = boundConstructorKind
 	}
-	return &Create(c, target.GetPrototypeOf(c), kind, &boundFunction{target: target, this: this, args: args}).Object
+	return &Create(a, target.GetPrototypeOf(a), kind, &boundFunction{target: target, this: this, args: args}).Object
 }

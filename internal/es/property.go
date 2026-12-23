@@ -63,67 +63,67 @@ var (
 )
 
 // FromPropertyDescriptor returns an object with a property for each field of desc.
-func FromPropertyDescriptor(c *Agent, desc PropertyDescriptor) *Object {
-	obj := NewObject(c, c.realm.Intrinsic(ObjectPrototype))
+func FromPropertyDescriptor(a *Agent, desc PropertyDescriptor) *Object {
+	obj := NewObject(a, a.realm.Intrinsic(ObjectPrototype))
 	if desc.has(HasValue) {
-		CreateDataPropertyOrThrow(c, obj, keyValue, desc.Value)
+		CreateDataPropertyOrThrow(a, obj, keyValue, desc.Value)
 	}
 	if desc.has(HasWritable) {
-		CreateDataPropertyOrThrow(c, obj, keyWritable, value.Bool(desc.Attrs&AttrWritable != 0))
+		CreateDataPropertyOrThrow(a, obj, keyWritable, value.Bool(desc.Attrs&AttrWritable != 0))
 	}
 	if desc.has(HasGet) {
-		CreateDataPropertyOrThrow(c, obj, keyGet, desc.Get)
+		CreateDataPropertyOrThrow(a, obj, keyGet, desc.Get)
 	}
 	if desc.has(HasSet) {
-		CreateDataPropertyOrThrow(c, obj, keySet, desc.Set)
+		CreateDataPropertyOrThrow(a, obj, keySet, desc.Set)
 	}
 	if desc.has(HasEnumerable) {
-		CreateDataPropertyOrThrow(c, obj, keyEnumerable, value.Bool(desc.Attrs&AttrEnumerable != 0))
+		CreateDataPropertyOrThrow(a, obj, keyEnumerable, value.Bool(desc.Attrs&AttrEnumerable != 0))
 	}
 	if desc.has(HasConfigurable) {
-		CreateDataPropertyOrThrow(c, obj, keyConfigurable, value.Bool(desc.Attrs&AttrConfigurable != 0))
+		CreateDataPropertyOrThrow(a, obj, keyConfigurable, value.Bool(desc.Attrs&AttrConfigurable != 0))
 	}
 	return obj
 }
 
 // ToPropertyDescriptor reads a property descriptor from the fields of val, and throws TypeError if val is not an
 // object or has the fields of both a data and an accessor descriptor.
-func ToPropertyDescriptor(c *Agent, val value.Value) PropertyDescriptor {
+func ToPropertyDescriptor(a *Agent, val value.Value) PropertyDescriptor {
 	obj := ObjectOf(val)
 	if obj == nil {
-		c.ThrowTypeError(NotA("the property descriptor", val, "an object"))
+		a.ThrowTypeError(NotA("the property descriptor", val, "an object"))
 	}
 	var desc PropertyDescriptor
 	readFlag := func(k value.Key, has, attr uint8) {
-		if obj.HasProperty(c, k) {
+		if obj.HasProperty(a, k) {
 			desc.Has |= has
-			if ToBoolean(obj.Get(c, k, val)) {
+			if ToBoolean(obj.Get(a, k, val)) {
 				desc.Attrs |= attr
 			}
 		}
 	}
 	readFunction := func(k value.Key, has uint8, role string) value.Value {
-		if !obj.HasProperty(c, k) {
+		if !obj.HasProperty(a, k) {
 			return value.Undefined()
 		}
 		desc.Has |= has
-		f := obj.Get(c, k, val)
+		f := obj.Get(a, k, val)
 		if !f.IsUndefined() && !IsCallable(f) {
-			c.ThrowTypeError(NotA(role, f, "a function"))
+			a.ThrowTypeError(NotA(role, f, "a function"))
 		}
 		return f
 	}
 	readFlag(keyEnumerable, HasEnumerable, AttrEnumerable)
 	readFlag(keyConfigurable, HasConfigurable, AttrConfigurable)
-	if obj.HasProperty(c, keyValue) {
+	if obj.HasProperty(a, keyValue) {
 		desc.Has |= HasValue
-		desc.Value = obj.Get(c, keyValue, val)
+		desc.Value = obj.Get(a, keyValue, val)
 	}
 	readFlag(keyWritable, HasWritable, AttrWritable)
 	desc.Get = readFunction(keyGet, HasGet, "the getter")
 	desc.Set = readFunction(keySet, HasSet, "the setter")
 	if desc.IsAccessor() && desc.IsData() {
-		c.ThrowTypeError("a property descriptor cannot have both a value or writable and a getter or setter")
+		a.ThrowTypeError("a property descriptor cannot have both a value or writable and a getter or setter")
 	}
 	return desc
 }
@@ -137,7 +137,7 @@ func describe(v value.Value, attrs uint8) PropertyDescriptor {
 	return DataDescriptor(v, attrs)
 }
 
-func (o *Object) OrdinarySetPrototypeOf(c *Agent, proto *Object) bool {
+func (o *Object) OrdinarySetPrototypeOf(a *Agent, proto *Object) bool {
 	current := o.shape.proto
 	if proto == current {
 		return true
@@ -153,19 +153,19 @@ func (o *Object) OrdinarySetPrototypeOf(c *Agent, proto *Object) bool {
 			break
 		}
 	}
-	o.shape = o.shape.withProto(c, proto)
+	o.shape = o.shape.withProto(a, proto)
 	return true
 }
 
-func (o *Object) OrdinaryPreventExtensions(c *Agent) {
-	o.materialize(c) // The lazy installation defines properties, which a non-extensible object would refuse.
+func (o *Object) OrdinaryPreventExtensions(a *Agent) {
+	o.materialize(a) // The lazy installation defines properties, which a non-extensible object would refuse.
 	if o.shape.extensible() {
 		o.shape = o.shape.withoutExtensions()
 	}
 }
 
-func (o *Object) OrdinaryGetOwnProperty(c *Agent, k value.Key) (PropertyDescriptor, bool) {
-	o.materialize(c)
+func (o *Object) OrdinaryGetOwnProperty(a *Agent, k value.Key) (PropertyDescriptor, bool) {
+	o.materialize(a)
 	if k.IsIndex() {
 		p, ok := o.getIndexed(k.Index())
 		if !ok {
@@ -180,9 +180,9 @@ func (o *Object) OrdinaryGetOwnProperty(c *Agent, k value.Key) (PropertyDescript
 	return describe(o.slots[i], o.shape.props[i].attrs), true
 }
 
-func (o *Object) OrdinaryDefineOwnProperty(c *Agent, k value.Key, desc PropertyDescriptor) bool {
-	current, found := o.GetOwnProperty(c, k)
-	extensible := o.IsExtensible(c)
+func (o *Object) OrdinaryDefineOwnProperty(a *Agent, k value.Key, desc PropertyDescriptor) bool {
+	current, found := o.GetOwnProperty(a, k)
+	extensible := o.IsExtensible(a)
 	return o.validateAndApply(k, extensible, desc, current, found)
 }
 
@@ -341,17 +341,17 @@ func (o *Object) store(k value.Key, desc PropertyDescriptor, exists bool) {
 	o.slots[i] = val
 }
 
-func (o *Object) OrdinaryHasProperty(c *Agent, k value.Key) bool {
+func (o *Object) OrdinaryHasProperty(a *Agent, k value.Key) bool {
 	for obj := o; ; {
-		if HasOwnProperty(c, obj, k) {
+		if HasOwnProperty(a, obj, k) {
 			return true
 		}
-		parent := obj.GetPrototypeOf(c)
+		parent := obj.GetPrototypeOf(a)
 		if parent == nil {
 			return false
 		}
 		if parent.shape.kind.HasProperty != nil && !parent.shape.kind.ordinaryAsPrototype(k) {
-			return parent.HasProperty(c, k)
+			return parent.HasProperty(a, k)
 		}
 		obj = parent
 	}
@@ -360,31 +360,31 @@ func (o *Object) OrdinaryHasProperty(c *Agent, k value.Key) bool {
 // OrdinaryGet walks the prototypes in a loop, which keeps a long chain of them from overflowing the Go stack.
 //
 //nolint:gocognit // avoids a call for each object of the chain
-func (o *Object) OrdinaryGet(c *Agent, k value.Key, receiver value.Value) value.Value {
+func (o *Object) OrdinaryGet(a *Agent, k value.Key, receiver value.Value) value.Value {
 	for obj := o; ; {
 		switch { // Avoids a descriptor for the most common reads.
 		case !obj.plain():
-			if desc, ok := obj.GetOwnProperty(c, k); ok {
-				return getFrom(c, desc, receiver)
+			if desc, ok := obj.GetOwnProperty(a, k); ok {
+				return getFrom(a, desc, receiver)
 			}
 		case k.IsIndex():
 			if dense := obj.elems.slice(); int64(k.Index()) < int64(len(dense)) && !dense[k.Index()].IsHole() {
 				return dense[k.Index()] // Avoids the attributes, which a dense element does not need.
 			}
 			if stored, ok := obj.getIndexed(k.Index()); ok {
-				return readStored(c, stored.v, stored.attrs, receiver)
+				return readStored(a, stored.v, stored.attrs, receiver)
 			}
 		default:
 			if i := obj.shape.find(k.Atom()); i >= 0 {
-				return readStored(c, obj.slots[i], obj.shape.props[i].attrs, receiver)
+				return readStored(a, obj.slots[i], obj.shape.props[i].attrs, receiver)
 			}
 		}
-		parent := obj.GetPrototypeOf(c)
+		parent := obj.GetPrototypeOf(a)
 		if parent == nil {
 			return value.Undefined()
 		}
 		if parent.shape.kind.Get != nil && !parent.shape.kind.ordinaryAsPrototype(k) {
-			return parent.Get(c, k, receiver)
+			return parent.Get(a, k, receiver)
 		}
 		obj = parent
 	}
@@ -393,50 +393,50 @@ func (o *Object) OrdinaryGet(c *Agent, k value.Key, receiver value.Value) value.
 // plain reports whether the shape and the elements of o tell all its own properties.
 func (o *Object) plain() bool { return o.flags&objectLazy == 0 && o.shape.kind.GetOwnProperty == nil }
 
-func readStored(c *Agent, v value.Value, attrs uint8, receiver value.Value) value.Value {
+func readStored(a *Agent, v value.Value, attrs uint8, receiver value.Value) value.Value {
 	if attrs&AttrAccessor == 0 {
 		return v
 	}
-	return getFrom(c, describe(v, attrs), receiver)
+	return getFrom(a, describe(v, attrs), receiver)
 }
 
 // getFrom returns the value that the complete descriptor desc gives a read with the receiver.
-func getFrom(c *Agent, desc PropertyDescriptor, receiver value.Value) value.Value {
+func getFrom(a *Agent, desc PropertyDescriptor, receiver value.Value) value.Value {
 	if desc.IsData() {
 		return desc.Value
 	}
 	if desc.Get.IsUndefined() {
 		return value.Undefined()
 	}
-	result := Call(c, desc.Get, receiver)
-	c.CodeRan = true
+	result := Call(a, desc.Get, receiver)
+	a.CodeRan = true
 	return result
 }
 
 // OrdinarySet walks the prototypes in a loop, which keeps a long chain of them from overflowing the Go stack.
-func (o *Object) OrdinarySet(c *Agent, k value.Key, val, receiver value.Value) bool {
+func (o *Object) OrdinarySet(a *Agent, k value.Key, val, receiver value.Value) bool {
 	for obj := o; ; {
-		if own, ok := obj.GetOwnProperty(c, k); ok {
-			return setWithOwnDescriptor(c, k, val, receiver, own)
+		if own, ok := obj.GetOwnProperty(a, k); ok {
+			return setWithOwnDescriptor(a, k, val, receiver, own)
 		}
-		parent := obj.GetPrototypeOf(c)
+		parent := obj.GetPrototypeOf(a)
 		if parent == nil {
-			return setWithOwnDescriptor(c, k, val, receiver, DataDescriptor(value.Undefined(), AttrDefault))
+			return setWithOwnDescriptor(a, k, val, receiver, DataDescriptor(value.Undefined(), AttrDefault))
 		}
 		if parent.shape.kind.Set != nil && !parent.shape.kind.ordinaryAsPrototype(k) {
-			return parent.Set(c, k, val, receiver)
+			return parent.Set(a, k, val, receiver)
 		}
 		obj = parent
 	}
 }
 
 // setWithOwnDescriptor is OrdinarySetWithOwnDescriptor.
-func setWithOwnDescriptor(c *Agent, k value.Key, val, receiver value.Value, own PropertyDescriptor) bool {
+func setWithOwnDescriptor(a *Agent, k value.Key, val, receiver value.Value, own PropertyDescriptor) bool {
 	if own.IsAccessor() {
 		if own.Set.IsUndefined() {
 			return false
 		}
-		Call(c, own.Set, receiver, val)
+		Call(a, own.Set, receiver, val)
 		return true
 	}
 	if own.Attrs&AttrWritable == 0 {
@@ -446,18 +446,18 @@ func setWithOwnDescriptor(c *Agent, k value.Key, val, receiver value.Value, own 
 	if target == nil {
 		return false
 	}
-	existing, ok := target.GetOwnProperty(c, k)
+	existing, ok := target.GetOwnProperty(a, k)
 	if !ok {
-		return target.DefineOwnProperty(c, k, DataDescriptor(val, AttrDefault))
+		return target.DefineOwnProperty(a, k, DataDescriptor(val, AttrDefault))
 	}
 	if existing.IsAccessor() || existing.Attrs&AttrWritable == 0 {
 		return false
 	}
-	return target.DefineOwnProperty(c, k, PropertyDescriptor{Value: val, Has: HasValue})
+	return target.DefineOwnProperty(a, k, PropertyDescriptor{Value: val, Has: HasValue})
 }
 
-func (o *Object) OrdinaryDelete(c *Agent, k value.Key) bool {
-	desc, ok := o.GetOwnProperty(c, k)
+func (o *Object) OrdinaryDelete(a *Agent, k value.Key) bool {
+	desc, ok := o.GetOwnProperty(a, k)
 	if !ok {
 		return true
 	}
@@ -497,8 +497,8 @@ func (o *Object) compact() {
 	s.props, o.slots = s.props[:n], o.slots[:n]
 }
 
-func (o *Object) OrdinaryOwnPropertyKeys(c *Agent) []value.Key {
-	o.materialize(c)
+func (o *Object) OrdinaryOwnPropertyKeys(a *Agent) []value.Key {
+	o.materialize(a)
 	indexes := o.indexKeys()
 	keys := make([]value.Key, 0, len(indexes)+len(o.shape.props)-o.shape.holes())
 	for _, i := range indexes {
@@ -518,8 +518,8 @@ func (o *Object) OrdinaryOwnPropertyKeys(c *Agent) []value.Key {
 }
 
 // enumerableKeys returns the string keys of the enumerable own properties of o, whose properties are ordinary.
-func (o *Object) enumerableKeys(c *Agent) []value.Key {
-	o.materialize(c)
+func (o *Object) enumerableKeys(a *Agent) []value.Key {
+	o.materialize(a)
 	indexes := o.indexKeys()
 	keys := make([]value.Key, 0, len(indexes)+len(o.shape.props)-o.shape.holes())
 	for _, i := range indexes {
@@ -545,18 +545,18 @@ type EnumerableKeyCache [keyCacheSize]struct {
 const keyCacheSize = 8
 
 // Keys returns the string keys of the enumerable own properties of obj.
-func (cache *EnumerableKeyCache) Keys(c *Agent, obj *Object) []value.Key {
+func (cache *EnumerableKeyCache) Keys(a *Agent, obj *Object) []value.Key {
 	shape := obj.shape
 	// Avoids a list of its own for each object that has private elements or is a key of a weak collection.
 	hasElements := obj.elems.n != 0 || obj.ext != nil && len(obj.ext.sparse) != 0
 	isOfShape := obj.flags&objectLazy == 0 && !hasElements && !shape.dictionary()
 	if !isOfShape || !obj.hasOrdinaryProperties() {
-		keys, _ := EnumerableOwnProperties(c, obj, false)
+		keys, _ := EnumerableOwnProperties(a, obj, false)
 		return keys
 	}
 	entry := &cache[shape.id%keyCacheSize]
 	if entry.shape != shape {
-		entry.shape, entry.keys = shape, obj.enumerableKeys(c)
+		entry.shape, entry.keys = shape, obj.enumerableKeys(a)
 	}
 	return entry.keys
 }

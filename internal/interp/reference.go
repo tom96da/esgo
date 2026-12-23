@@ -73,7 +73,7 @@ func (cp *compiler) reference(target ir.Expr) func(frm *frame) reference {
 	x := cp.expr(target)
 	return func(frm *frame) reference {
 		x(frm)
-		es.ThrowNotReference(frm.c)
+		es.ThrowNotReference(frm.agent)
 		return reference{}
 	}
 }
@@ -90,16 +90,16 @@ func (cp *compiler) superReference(node *ir.SuperMember) func(frm *frame) refere
 		actualThis := this.get(frm)
 		name := key(frm)
 		base := value.Null()
-		if proto := es.ObjectOf(home.read(frm)).GetPrototypeOf(frm.c); proto != nil {
+		if proto := es.ObjectOf(home.read(frm)).GetPrototypeOf(frm.agent); proto != nil {
 			base = proto.Value()
 		}
 		return reference{kind: refSuper, strict: strict, base: base, name: name, key: k, keyDone: static, this: actualThis}
 	}
 }
 
-func (r *reference) propertyKey(c *es.Agent) value.Key {
+func (r *reference) propertyKey(a *es.Agent) value.Key {
 	if !r.keyDone {
-		r.key, r.keyDone = es.ToPropertyKey(c, r.name), true
+		r.key, r.keyDone = es.ToPropertyKey(a, r.name), true
 	}
 	return r.key
 }
@@ -117,36 +117,36 @@ func (r *reference) thisValue() value.Value {
 
 // getValue is GetValue.
 func (r *reference) getValue(frm *frame) value.Value {
-	c := frm.c
+	a := frm.agent
 	switch r.kind {
 	case refBinding:
 		return r.b.getAt(frm, r.place)
 	case refPrivate:
-		baseObj := es.ReferenceBaseObject(c, r.base, r.private.Description.Value(), r.source, es.BaseGet)
-		return es.PrivateGet(c, baseObj, r.private)
+		baseObj := es.ReferenceBaseObject(a, r.base, r.private.Description.Value(), r.source, es.BaseGet)
+		return es.PrivateGet(a, baseObj, r.private)
 	case refProperty, refSuper:
 	}
-	baseObj := es.ReferenceBaseObject(c, r.base, r.name, r.source, es.BaseGet)
-	return baseObj.Get(c, r.propertyKey(c), r.thisValue())
+	baseObj := es.ReferenceBaseObject(a, r.base, r.name, r.source, es.BaseGet)
+	return baseObj.Get(a, r.propertyKey(a), r.thisValue())
 }
 
 // putValue is PutValue.
 func (r *reference) putValue(frm *frame, val value.Value) {
-	c := frm.c
+	a := frm.agent
 	switch r.kind {
 	case refBinding:
 		r.b.putAt(frm, r.place, val)
 		return
 	case refPrivate:
-		baseObj := es.ReferenceBaseObject(c, r.base, r.private.Description.Value(), r.source, es.BasePut)
-		es.PrivateSet(c, baseObj, r.private, val)
+		baseObj := es.ReferenceBaseObject(a, r.base, r.private.Description.Value(), r.source, es.BasePut)
+		es.PrivateSet(a, baseObj, r.private, val)
 		return
 	case refProperty, refSuper:
 	}
-	baseObj := es.ReferenceBaseObject(c, r.base, r.name, r.source, es.BasePut)
-	k := r.propertyKey(c)
-	if !baseObj.Set(c, k, val, r.thisValue()) && r.strict {
-		es.ThrowReadOnly(c, k)
+	baseObj := es.ReferenceBaseObject(a, r.base, r.name, r.source, es.BasePut)
+	k := r.propertyKey(a)
+	if !baseObj.Set(a, k, val, r.thisValue()) && r.strict {
+		es.ThrowReadOnly(a, k)
 	}
 }
 

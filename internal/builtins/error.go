@@ -49,20 +49,20 @@ var errorBuiltin = es.BuiltinClass{
 	},
 }
 
-func (ctor errorConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
-	return ctor.create(c, es.Argument(args, 0), es.Argument(args, 1), newTarget).Value()
+func (ctor errorConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+	return ctor.create(a, es.Argument(args, 0), es.Argument(args, 1), newTarget).Value()
 }
 
 // create makes an error with the message msg and the cause of options, as every constructor of errors does.
-func (ctor errorConstructor) create(c *es.Agent, msg, options value.Value, newTarget *es.Object) *es.Object {
+func (ctor errorConstructor) create(a *es.Agent, msg, options value.Value, newTarget *es.Object) *es.Object {
 	if newTarget == nil {
-		newTarget = c.Realm().Intrinsic(ctor.ctor)
+		newTarget = a.Realm().Intrinsic(ctor.ctor)
 	}
-	obj := es.NewErrorWithPrototype(c, es.GetPrototypeFromConstructor(c, newTarget, ctor.proto), "")
+	obj := es.NewErrorWithPrototype(a, es.GetPrototypeFromConstructor(a, newTarget, ctor.proto), "")
 	if !msg.IsUndefined() {
-		es.CreateNonEnumerableDataPropertyOrThrow(c, obj, keyMessage, es.ToString(c, msg).Value())
+		es.CreateNonEnumerableDataPropertyOrThrow(a, obj, keyMessage, es.ToString(a, msg).Value())
 	}
-	installErrorCause(c, obj, options)
+	installErrorCause(a, obj, options)
 	return obj
 }
 
@@ -71,14 +71,14 @@ func (errorConstructor) isError(_ *es.Agent, args []value.Value) value.Value {
 	return value.Bool(obj != nil && es.IsError(obj))
 }
 
-func (obj errorPrototype) toString(c *es.Agent, _ []value.Value) value.Value {
+func (obj errorPrototype) toString(a *es.Agent, _ []value.Value) value.Value {
 	name := es.GoString("Error")
-	if v := obj.Get(c, keyName, obj.Value()); !v.IsUndefined() {
-		name = es.ToString(c, v)
+	if v := obj.Get(a, keyName, obj.Value()); !v.IsUndefined() {
+		name = es.ToString(a, v)
 	}
 	msg := value.Empty()
-	if v := obj.Get(c, keyMessage, obj.Value()); !v.IsUndefined() {
-		msg = es.ToString(c, v)
+	if v := obj.Get(a, keyMessage, obj.Value()); !v.IsUndefined() {
+		msg = es.ToString(a, v)
 	}
 	switch {
 	case name.Len() == 0:
@@ -86,7 +86,7 @@ func (obj errorPrototype) toString(c *es.Agent, _ []value.Value) value.Value {
 	case msg.Len() == 0:
 		return name.Value()
 	}
-	return es.Concat(c, name, es.GoString(": "), msg).Value()
+	return es.Concat(a, name, es.GoString(": "), msg).Value()
 }
 
 // The native errors (20.5.5), whose [[Prototype]] is %Error%.
@@ -254,11 +254,11 @@ var aggregateErrorBuiltin = es.BuiltinClass{
 	},
 }
 
-func (aggregateErrorConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+func (aggregateErrorConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	kind := errorConstructor{es.AggregateErrorConstructor, es.AggregateErrorPrototype}
-	obj := kind.create(c, es.Argument(args, 1), es.Argument(args, 2), newTarget)
-	errors := es.IteratorToList(c, es.GetIterator(c, es.Argument(args, 0), es.IteratorSync, ""))
-	es.CreateNonEnumerableDataPropertyOrThrow(c, obj, keyErrors, es.CreateArrayFromList(c, errors).Value())
+	obj := kind.create(a, es.Argument(args, 1), es.Argument(args, 2), newTarget)
+	errors := es.IteratorToList(a, es.GetIterator(a, es.Argument(args, 0), es.IteratorSync, ""))
+	es.CreateNonEnumerableDataPropertyOrThrow(a, obj, keyErrors, es.CreateArrayFromList(a, errors).Value())
 	return obj.Value()
 }
 
@@ -269,8 +269,8 @@ var suppressedErrorPrototypeBuiltin = es.BuiltinObject[struct{}]{
 }
 
 // installErrorCause is InstallErrorCause.
-func installErrorCause(c *es.Agent, obj *es.Object, options value.Value) {
-	if opts := es.ObjectOf(options); opts != nil && opts.HasProperty(c, keyCause) {
-		es.CreateNonEnumerableDataPropertyOrThrow(c, obj, keyCause, opts.Get(c, keyCause, options))
+func installErrorCause(a *es.Agent, obj *es.Object, options value.Value) {
+	if opts := es.ObjectOf(options); opts != nil && opts.HasProperty(a, keyCause) {
+		es.CreateNonEnumerableDataPropertyOrThrow(a, obj, keyCause, opts.Get(a, keyCause, options))
 	}
 }

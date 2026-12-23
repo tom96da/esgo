@@ -34,94 +34,94 @@ var reflectBuiltin = es.BuiltinObject[reflectFunctions]{
 	},
 }
 
-func (reflectFunctions) apply(c *es.Agent, args []value.Value) value.Value {
-	target := callable(c, es.Argument(args, 0), "the target of Reflect.apply")
-	return es.Call(c, target.Value(), es.Argument(args, 1), es.CreateListFromArrayLike(c, es.Argument(args, 2))...)
+func (reflectFunctions) apply(a *es.Agent, args []value.Value) value.Value {
+	target := callable(a, es.Argument(args, 0), "the target of Reflect.apply")
+	return es.Call(a, target.Value(), es.Argument(args, 1), es.CreateListFromArrayLike(a, es.Argument(args, 2))...)
 }
 
-func (reflectFunctions) construct(c *es.Agent, args []value.Value) value.Value {
+func (reflectFunctions) construct(a *es.Agent, args []value.Value) value.Value {
 	target := es.ObjectOf(es.Argument(args, 0))
 	if target == nil || !target.IsConstructor() {
-		es.ThrowNotConstructor(c, "", es.Argument(args, 0))
+		es.ThrowNotConstructor(a, "", es.Argument(args, 0))
 	}
 	newTarget := target
 	if len(args) > 2 {
 		newTarget = es.ObjectOf(args[2])
 		if newTarget == nil || !newTarget.IsConstructor() {
-			c.ThrowTypeError(es.NotA("the new target", args[2], "a constructor"))
+			a.ThrowTypeError(es.NotA("the new target", args[2], "a constructor"))
 		}
 	}
-	return es.Construct(c, target, es.CreateListFromArrayLike(c, es.Argument(args, 1)), newTarget)
+	return es.Construct(a, target, es.CreateListFromArrayLike(a, es.Argument(args, 1)), newTarget)
 }
 
-func (reflectFunctions) defineProperty(c *es.Agent, args []value.Value) value.Value {
-	target := requireObject(c, es.Argument(args, 0), "the target of Reflect.defineProperty")
-	k := es.ToPropertyKey(c, es.Argument(args, 1))
-	return value.Bool(target.DefineOwnProperty(c, k, es.ToPropertyDescriptor(c, es.Argument(args, 2))))
+func (reflectFunctions) defineProperty(a *es.Agent, args []value.Value) value.Value {
+	target := requireObject(a, es.Argument(args, 0), "the target of Reflect.defineProperty")
+	k := es.ToPropertyKey(a, es.Argument(args, 1))
+	return value.Bool(target.DefineOwnProperty(a, k, es.ToPropertyDescriptor(a, es.Argument(args, 2))))
 }
 
-func (reflectFunctions) deleteProperty(c *es.Agent, args []value.Value) value.Value {
-	target := requireObject(c, es.Argument(args, 0), "the target of Reflect.deleteProperty")
-	return value.Bool(target.Delete(c, es.ToPropertyKey(c, es.Argument(args, 1))))
+func (reflectFunctions) deleteProperty(a *es.Agent, args []value.Value) value.Value {
+	target := requireObject(a, es.Argument(args, 0), "the target of Reflect.deleteProperty")
+	return value.Bool(target.Delete(a, es.ToPropertyKey(a, es.Argument(args, 1))))
 }
 
-func (reflectFunctions) get(c *es.Agent, args []value.Value) value.Value {
-	target := requireObject(c, es.Argument(args, 0), "the target of Reflect.get")
-	k := es.ToPropertyKey(c, es.Argument(args, 1))
+func (reflectFunctions) get(a *es.Agent, args []value.Value) value.Value {
+	target := requireObject(a, es.Argument(args, 0), "the target of Reflect.get")
+	k := es.ToPropertyKey(a, es.Argument(args, 1))
 	receiver := target.Value()
 	if len(args) > 2 {
 		receiver = args[2]
 	}
-	return target.Get(c, k, receiver)
+	return target.Get(a, k, receiver)
 }
 
-func (reflectFunctions) getOwnPropertyDescriptor(c *es.Agent, args []value.Value) value.Value {
-	target := requireObject(c, es.Argument(args, 0), "the target of Reflect.getOwnPropertyDescriptor")
-	desc, ok := target.GetOwnProperty(c, es.ToPropertyKey(c, es.Argument(args, 1)))
+func (reflectFunctions) getOwnPropertyDescriptor(a *es.Agent, args []value.Value) value.Value {
+	target := requireObject(a, es.Argument(args, 0), "the target of Reflect.getOwnPropertyDescriptor")
+	desc, ok := target.GetOwnProperty(a, es.ToPropertyKey(a, es.Argument(args, 1)))
 	if !ok {
 		return value.Undefined()
 	}
-	return es.FromPropertyDescriptor(c, desc).Value()
+	return es.FromPropertyDescriptor(a, desc).Value()
 }
 
-func (reflectFunctions) getPrototypeOf(c *es.Agent, args []value.Value) value.Value {
-	target := requireObject(c, es.Argument(args, 0), "the target of Reflect.getPrototypeOf")
-	return orNull(target.GetPrototypeOf(c))
+func (reflectFunctions) getPrototypeOf(a *es.Agent, args []value.Value) value.Value {
+	target := requireObject(a, es.Argument(args, 0), "the target of Reflect.getPrototypeOf")
+	return orNull(target.GetPrototypeOf(a))
 }
 
-func (reflectFunctions) has(c *es.Agent, args []value.Value) value.Value {
-	target := requireObject(c, es.Argument(args, 0), "the target of Reflect.has")
-	return value.Bool(target.HasProperty(c, es.ToPropertyKey(c, es.Argument(args, 1))))
+func (reflectFunctions) has(a *es.Agent, args []value.Value) value.Value {
+	target := requireObject(a, es.Argument(args, 0), "the target of Reflect.has")
+	return value.Bool(target.HasProperty(a, es.ToPropertyKey(a, es.Argument(args, 1))))
 }
 
-func (reflectFunctions) isExtensible(c *es.Agent, args []value.Value) value.Value {
-	target := requireObject(c, es.Argument(args, 0), "the target of Reflect.isExtensible")
-	return value.Bool(target.IsExtensible(c))
+func (reflectFunctions) isExtensible(a *es.Agent, args []value.Value) value.Value {
+	target := requireObject(a, es.Argument(args, 0), "the target of Reflect.isExtensible")
+	return value.Bool(target.IsExtensible(a))
 }
 
-func (reflectFunctions) ownKeys(c *es.Agent, args []value.Value) value.Value {
-	target := requireObject(c, es.Argument(args, 0), "the target of Reflect.ownKeys")
-	return arrayOfKeys(c, target.OwnPropertyKeys(c))
+func (reflectFunctions) ownKeys(a *es.Agent, args []value.Value) value.Value {
+	target := requireObject(a, es.Argument(args, 0), "the target of Reflect.ownKeys")
+	return arrayOfKeys(a, target.OwnPropertyKeys(a))
 }
 
-func (reflectFunctions) preventExtensions(c *es.Agent, args []value.Value) value.Value {
-	target := requireObject(c, es.Argument(args, 0), "the target of Reflect.preventExtensions")
-	return value.Bool(target.PreventExtensions(c))
+func (reflectFunctions) preventExtensions(a *es.Agent, args []value.Value) value.Value {
+	target := requireObject(a, es.Argument(args, 0), "the target of Reflect.preventExtensions")
+	return value.Bool(target.PreventExtensions(a))
 }
 
-func (reflectFunctions) set(c *es.Agent, args []value.Value) value.Value {
-	target := requireObject(c, es.Argument(args, 0), "the target of Reflect.set")
-	k := es.ToPropertyKey(c, es.Argument(args, 1))
+func (reflectFunctions) set(a *es.Agent, args []value.Value) value.Value {
+	target := requireObject(a, es.Argument(args, 0), "the target of Reflect.set")
+	k := es.ToPropertyKey(a, es.Argument(args, 1))
 	receiver := target.Value()
 	if len(args) > 3 {
 		receiver = args[3]
 	}
-	return value.Bool(target.Set(c, k, es.Argument(args, 2), receiver))
+	return value.Bool(target.Set(a, k, es.Argument(args, 2), receiver))
 }
 
-func (reflectFunctions) setPrototypeOf(c *es.Agent, args []value.Value) value.Value {
-	target := requireObject(c, es.Argument(args, 0), "the target of Reflect.setPrototypeOf")
+func (reflectFunctions) setPrototypeOf(a *es.Agent, args []value.Value) value.Value {
+	target := requireObject(a, es.Argument(args, 0), "the target of Reflect.setPrototypeOf")
 	proto := es.Argument(args, 1)
-	requirePrototype(c, proto, "Reflect.setPrototypeOf")
-	return value.Bool(target.SetPrototypeOf(c, es.ObjectOf(proto)))
+	requirePrototype(a, proto, "Reflect.setPrototypeOf")
+	return value.Bool(target.SetPrototypeOf(a, es.ObjectOf(proto)))
 }

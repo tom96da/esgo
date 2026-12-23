@@ -36,11 +36,11 @@ func (cp *compiler) unary(node *ir.Unary) expr {
 	case ir.UnaryTypeof:
 		return func(frm *frame) value.Value { return es.Typeof(operand(frm)) }
 	case ir.UnaryPlus:
-		return func(frm *frame) value.Value { return value.Number(es.ToNumber(frm.c, operand(frm))) }
+		return func(frm *frame) value.Value { return value.Number(es.ToNumber(frm.agent, operand(frm))) }
 	case ir.UnaryMinus:
-		return func(frm *frame) value.Value { return es.Negate(frm.c, operand(frm)) }
+		return func(frm *frame) value.Value { return es.Negate(frm.agent, operand(frm)) }
 	case ir.UnaryBitNot:
-		return func(frm *frame) value.Value { return es.BitwiseNot(frm.c, operand(frm)) }
+		return func(frm *frame) value.Value { return es.BitwiseNot(frm.agent, operand(frm)) }
 	case ir.UnaryNot, ir.UnaryDelete:
 	}
 	return func(frm *frame) value.Value { return value.Bool(!es.ToBoolean(operand(frm))) }
@@ -62,11 +62,11 @@ func (cp *compiler) deleteExpr(target ir.Expr) expr {
 		ref, strict := cp.reference(node), cp.src.Strict
 		return func(frm *frame) value.Value {
 			r := ref(frm)
-			baseObj := es.ReferenceBaseObject(frm.c, r.base, r.name, r.source, es.BaseDelete)
-			k := r.propertyKey(frm.c)
-			ok := baseObj.Delete(frm.c, k)
+			baseObj := es.ReferenceBaseObject(frm.agent, r.base, r.name, r.source, es.BaseDelete)
+			k := r.propertyKey(frm.agent)
+			ok := baseObj.Delete(frm.agent, k)
 			if !ok && strict {
-				es.ThrowNotDeletable(frm.c, k)
+				es.ThrowNotDeletable(frm.agent, k)
 			}
 			return value.Bool(ok)
 		}
@@ -74,7 +74,7 @@ func (cp *compiler) deleteExpr(target ir.Expr) expr {
 		ref := cp.reference(node)
 		return func(frm *frame) value.Value {
 			ref(frm)
-			es.ThrowDeleteSuper(frm.c)
+			es.ThrowDeleteSuper(frm.agent)
 			return value.Undefined()
 		}
 	}
@@ -97,48 +97,48 @@ var numericOps = map[ir.BinaryOp]es.NumericOp{
 
 // binaryOp returns the operation of a binary operator on two values. The source names the right side name unless it
 // is empty, which in and instanceof report.
-func binaryOp(operator ir.BinaryOp, name string) func(c *es.Agent, l, r value.Value) value.Value {
+func binaryOp(operator ir.BinaryOp, name string) func(a *es.Agent, l, r value.Value) value.Value {
 	if operator == ir.BinaryAdd {
 		return es.Add
 	}
 	if nop, ok := numericOps[operator]; ok {
-		return func(c *es.Agent, l, r value.Value) value.Value {
+		return func(a *es.Agent, l, r value.Value) value.Value {
 			// Avoids the conversions of es.Numeric for two numbers.
 			if value.BothNumbers(l, r) {
 				return value.Number(es.NumberOp(nop, l.Float(), r.Float()))
 			}
-			return es.Numeric(c, nop, l, r)
+			return es.Numeric(a, nop, l, r)
 		}
 	}
 	test := relation(operator, name)
-	return func(c *es.Agent, l, r value.Value) value.Value { return value.Bool(test(c, l, r)) }
+	return func(a *es.Agent, l, r value.Value) value.Value { return value.Bool(test(a, l, r)) }
 }
 
 // relation returns the test of a relational or equality operator, as binaryOp returns the operation.
-func relation(op ir.BinaryOp, name string) func(c *es.Agent, l, r value.Value) bool {
+func relation(op ir.BinaryOp, name string) func(a *es.Agent, l, r value.Value) bool {
 	switch op {
 	case ir.BinaryLt:
-		return func(c *es.Agent, l, r value.Value) bool { less, _ := es.IsLessThan(c, l, r, true); return less }
+		return func(a *es.Agent, l, r value.Value) bool { less, _ := es.IsLessThan(a, l, r, true); return less }
 	case ir.BinaryGt:
-		return func(c *es.Agent, l, r value.Value) bool { less, _ := es.IsLessThan(c, r, l, false); return less }
+		return func(a *es.Agent, l, r value.Value) bool { less, _ := es.IsLessThan(a, r, l, false); return less }
 	case ir.BinaryLe:
-		return func(c *es.Agent, l, r value.Value) bool {
-			less, undef := es.IsLessThan(c, r, l, false)
+		return func(a *es.Agent, l, r value.Value) bool {
+			less, undef := es.IsLessThan(a, r, l, false)
 			return !less && !undef
 		}
 	case ir.BinaryGe:
-		return func(c *es.Agent, l, r value.Value) bool {
-			less, undef := es.IsLessThan(c, l, r, true)
+		return func(a *es.Agent, l, r value.Value) bool {
+			less, undef := es.IsLessThan(a, l, r, true)
 			return !less && !undef
 		}
 	case ir.BinaryInstanceof:
-		return func(c *es.Agent, l, r value.Value) bool { return es.InstanceofOperator(c, l, r, name) }
+		return func(a *es.Agent, l, r value.Value) bool { return es.InstanceofOperator(a, l, r, name) }
 	case ir.BinaryIn:
-		return func(c *es.Agent, l, r value.Value) bool { return es.InOperator(c, l, r, name) }
+		return func(a *es.Agent, l, r value.Value) bool { return es.InOperator(a, l, r, name) }
 	case ir.BinaryEq:
 		return es.IsLooselyEqual
 	case ir.BinaryNe:
-		return func(c *es.Agent, l, r value.Value) bool { return !es.IsLooselyEqual(c, l, r) }
+		return func(a *es.Agent, l, r value.Value) bool { return !es.IsLooselyEqual(a, l, r) }
 	case ir.BinaryStrictEq:
 		return func(_ *es.Agent, l, r value.Value) bool { return value.IsStrictlyEqual(l, r) }
 	case ir.BinaryStrictNe:
@@ -153,7 +153,7 @@ func (cp *compiler) binary(node *ir.Binary) expr {
 	left, right, op := cp.expr(node.L), cp.expr(node.R), binaryOp(node.Op, node.SourceName)
 	return func(frm *frame) value.Value {
 		lv := left(frm)
-		return op(frm.c, lv, right(frm))
+		return op(frm.agent, lv, right(frm))
 	}
 }
 
@@ -172,12 +172,12 @@ func (cp *compiler) comparison(node *ir.Binary) func(frm *frame) bool {
 			if value.BothNumbers(lv, rv) {
 				return lv.Float() < rv.Float()
 			}
-			less, _ := es.IsLessThan(frm.c, lv, rv, true)
+			less, _ := es.IsLessThan(frm.agent, lv, rv, true)
 			return less
 		}
 	}
 	return func(frm *frame) bool {
 		lv := left(frm)
-		return test(frm.c, lv, right(frm))
+		return test(frm.agent, lv, right(frm))
 	}
 }

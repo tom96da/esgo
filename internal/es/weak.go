@@ -19,8 +19,8 @@ type WeakCollection struct {
 }
 
 // CanBeHeldWeakly is CanBeHeldWeakly.
-func CanBeHeldWeakly(c *Agent, v value.Value) bool {
-	return v.IsObject() || v.IsSymbol() && KeyForSymbol(c, v.Symbol()).IsUndefined()
+func CanBeHeldWeakly(a *Agent, v value.Value) bool {
+	return v.IsObject() || v.IsSymbol() && KeyForSymbol(a, v.Symbol()).IsUndefined()
 }
 
 // weakEntries returns the entries whose key is k, and nil when there are none, unless create is set.
@@ -40,12 +40,12 @@ func weakEntries(k value.Value, create bool) *value.WeakEntries {
 }
 
 // Get returns the value of the key k, which is any value, and false when there is none.
-func (data *WeakCollection) Get(c *Agent, k value.Value) (value.Value, bool) {
+func (data *WeakCollection) Get(a *Agent, k value.Value) (value.Value, bool) {
 	if k.IsSymbol() && k.Symbol().IsWellKnown() {
 		v, ok := data.wellKnown[k.Symbol()]
 		return v, ok
 	}
-	entry := data.find(c, k)
+	entry := data.find(a, k)
 	if entry == nil {
 		return value.Undefined(), false
 	}
@@ -56,7 +56,7 @@ func (data *WeakCollection) Get(c *Agent, k value.Value) (value.Value, bool) {
 }
 
 // Set gives the key k, for which CanBeHeldWeakly is true, the value val.
-func (data *WeakCollection) Set(c *Agent, k, val value.Value) {
+func (data *WeakCollection) Set(a *Agent, k, val value.Value) {
 	if k.IsSymbol() && k.Symbol().IsWellKnown() {
 		if data.wellKnown == nil {
 			data.wellKnown = map[*value.Atom]value.Value{}
@@ -66,9 +66,9 @@ func (data *WeakCollection) Set(c *Agent, k, val value.Value) {
 	}
 	if data.keys == nil {
 		data.keys = &value.WeakKeys{}
-		c.weakRounds.add(c, data)
+		a.weakRounds.add(a, data)
 	}
-	data.used = c.weakRounds.round
+	data.used = a.weakRounds.round
 	data.refers = data.refers || val.IsObject() || val.IsSymbol()
 	entries := weakEntries(k, true)
 	if entry := entries.Find(data.keys); entry != nil {
@@ -82,13 +82,13 @@ func (data *WeakCollection) Set(c *Agent, k, val value.Value) {
 }
 
 // Delete deletes the entry with the key k, which is any value, and returns false when there is none.
-func (data *WeakCollection) Delete(c *Agent, k value.Value) bool {
+func (data *WeakCollection) Delete(a *Agent, k value.Value) bool {
 	if k.IsSymbol() && k.Symbol().IsWellKnown() {
 		_, ok := data.wellKnown[k.Symbol()]
 		delete(data.wellKnown, k.Symbol())
 		return ok
 	}
-	entry := data.find(c, k)
+	entry := data.find(a, k)
 	if entry != nil {
 		data.replace(entry, value.Hole())
 	}
@@ -96,8 +96,8 @@ func (data *WeakCollection) Delete(c *Agent, k value.Value) bool {
 }
 
 // find returns the entry of the key k, and nil when there is none.
-func (data *WeakCollection) find(c *Agent, k value.Value) *value.WeakEntry {
-	data.used = c.weakRounds.round
+func (data *WeakCollection) find(a *Agent, k value.Value) *value.WeakEntry {
+	data.used = a.weakRounds.round
 	entries := weakEntries(k, false)
 	if entries == nil || data.keys == nil {
 		return nil

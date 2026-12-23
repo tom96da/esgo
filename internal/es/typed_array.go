@@ -40,27 +40,27 @@ func AsTypedArray(_ *Agent, v value.Value) (*TypedArray, bool) {
 }
 
 // NewTypedArray returns a TypedArray of arrayLength elements, which start at byteOffset of buffer.
-func NewTypedArray(c *Agent, proto *Object, t ElementType, buffer *ArrayBuffer,
+func NewTypedArray(a *Agent, proto *Object, t ElementType, buffer *ArrayBuffer,
 	byteOffset, arrayLength int,
 ) *TypedArray {
-	return Create(c, proto, typedArrayKind, &TypedArray{
+	return Create(a, proto, typedArrayKind, &TypedArray{
 		buffer: buffer, elementType: t, byteOffset: byteOffset, arrayLength: arrayLength,
 	})
 }
 
-func typedArrayPreventExtensions(c *Agent, o *Object) bool {
+func typedArrayPreventExtensions(a *Agent, o *Object) bool {
 	if ta := As[TypedArray](o); ta.HasAutoLength() || !ta.buffer.IsFixedLength() {
 		return false
 	}
-	o.OrdinaryPreventExtensions(c)
+	o.OrdinaryPreventExtensions(a)
 	return true
 }
 
-func typedArrayGetOwnProperty(c *Agent, o *Object, k value.Key) (PropertyDescriptor, bool) {
+func typedArrayGetOwnProperty(a *Agent, o *Object, k value.Key) (PropertyDescriptor, bool) {
 	ta := As[TypedArray](o)
 	element, numeric := ta.at(k)
 	if !numeric {
-		return o.OrdinaryGetOwnProperty(c, k)
+		return o.OrdinaryGetOwnProperty(a, k)
 	}
 	if element == nil {
 		return PropertyDescriptor{}, false
@@ -68,18 +68,18 @@ func typedArrayGetOwnProperty(c *Agent, o *Object, k value.Key) (PropertyDescrip
 	return DataDescriptor(ta.elementType.Get(element), AttrDefault), true
 }
 
-func typedArrayHasProperty(c *Agent, o *Object, k value.Key) bool {
+func typedArrayHasProperty(a *Agent, o *Object, k value.Key) bool {
 	if element, numeric := As[TypedArray](o).at(k); numeric {
 		return element != nil
 	}
-	return o.OrdinaryHasProperty(c, k)
+	return o.OrdinaryHasProperty(a, k)
 }
 
-func typedArrayDefineOwnProperty(c *Agent, o *Object, k value.Key, desc PropertyDescriptor) bool {
+func typedArrayDefineOwnProperty(a *Agent, o *Object, k value.Key, desc PropertyDescriptor) bool {
 	array := As[TypedArray](o)
 	element, numeric := array.at(k)
 	if !numeric {
-		return o.OrdinaryDefineOwnProperty(c, k, desc)
+		return o.OrdinaryDefineOwnProperty(a, k, desc)
 	}
 	if element == nil || desc.IsAccessor() ||
 		desc.has(HasConfigurable) && desc.Attrs&AttrConfigurable == 0 ||
@@ -88,16 +88,16 @@ func typedArrayDefineOwnProperty(c *Agent, o *Object, k value.Key, desc Property
 		return false
 	}
 	if desc.has(HasValue) {
-		array.setKey(c, k, desc.Value)
+		array.setKey(a, k, desc.Value)
 	}
 	return true
 }
 
-func typedArrayGet(c *Agent, o *Object, k value.Key, receiver value.Value) value.Value {
+func typedArrayGet(a *Agent, o *Object, k value.Key, receiver value.Value) value.Value {
 	ta := As[TypedArray](o)
 	element, numeric := ta.at(k)
 	if !numeric {
-		return o.OrdinaryGet(c, k, receiver)
+		return o.OrdinaryGet(a, k, receiver)
 	}
 	if element == nil {
 		return value.Undefined()
@@ -105,32 +105,32 @@ func typedArrayGet(c *Agent, o *Object, k value.Key, receiver value.Value) value
 	return ta.elementType.Get(element)
 }
 
-func typedArraySet(c *Agent, obj *Object, k value.Key, val, receiver value.Value) bool {
+func typedArraySet(a *Agent, obj *Object, k value.Key, val, receiver value.Value) bool {
 	array := As[TypedArray](obj)
 	element, numeric := array.at(k)
 	if numeric && ObjectOf(receiver) == obj {
-		array.setKey(c, k, val)
+		array.setKey(a, k, val)
 		return true
 	}
 	if numeric && element == nil {
 		return true
 	}
-	return obj.OrdinarySet(c, k, val, receiver)
+	return obj.OrdinarySet(a, k, val, receiver)
 }
 
-func typedArrayDelete(c *Agent, o *Object, k value.Key) bool {
+func typedArrayDelete(a *Agent, o *Object, k value.Key) bool {
 	if element, numeric := As[TypedArray](o).at(k); numeric {
 		return element == nil
 	}
-	return o.OrdinaryDelete(c, k)
+	return o.OrdinaryDelete(a, k)
 }
 
-func typedArrayOwnPropertyKeys(c *Agent, o *Object) []value.Key {
-	named := o.OrdinaryOwnPropertyKeys(c)
+func typedArrayOwnPropertyKeys(a *Agent, o *Object) []value.Key {
+	named := o.OrdinaryOwnPropertyKeys(a)
 	length, _ := As[TypedArray](o).Length()
 	keys := make([]value.Key, 0, length+len(named))
 	for i := range length {
-		c.Safepoint()
+		a.Safepoint()
 		keys = append(keys, value.KeyFromNumber(float64(i)))
 	}
 	return append(keys, named...)
@@ -170,8 +170,8 @@ func (ta *TypedArray) Element(i int) value.Value {
 }
 
 // SetElement is TypedArraySetElement for an index that is not negative.
-func (ta *TypedArray) SetElement(c *Agent, i int, v value.Value) {
-	converted := ta.elementType.Convert(c, v)
+func (ta *TypedArray) SetElement(a *Agent, i int, v value.Value) {
+	converted := ta.elementType.Convert(a, v)
 	if element := ta.from(i); element != nil { // The conversion may have resized the buffer.
 		ta.elementType.Set(element, converted)
 	}
@@ -203,8 +203,8 @@ func (ta *TypedArray) from(i int) []byte {
 }
 
 // setKey is TypedArraySetElement for a numeric key.
-func (ta *TypedArray) setKey(c *Agent, k value.Key, v value.Value) {
-	converted := ta.elementType.Convert(c, v)
+func (ta *TypedArray) setKey(a *Agent, k value.Key, v value.Value) {
+	converted := ta.elementType.Convert(a, v)
 	if element, _ := ta.at(k); element != nil { // The conversion may have resized the buffer.
 		ta.elementType.Set(element, converted)
 	}

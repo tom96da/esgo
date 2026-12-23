@@ -11,8 +11,8 @@ import (
 )
 
 // classHeritage is the result of %ClassHeritage, kept in an internal value until the class definition reads it.
-func classHeritage(c *es.Agent, superclass value.Value, name string) *es.ClassParents {
-	parents := es.ClassHeritage(c, superclass, name)
+func classHeritage(a *es.Agent, superclass value.Value, name string) *es.ClassParents {
+	parents := es.ClassHeritage(a, superclass, name)
 	return &parents
 }
 
@@ -55,7 +55,7 @@ func (cp *compiler) classDefinition(node *ir.Class) func(frm *frame, name value.
 	return func(frm *frame, name value.Value) value.Value {
 		entry.enter(frm)
 		parents := classParents(frm, superclass, node.HeritageName)
-		cls := &classState{proto: es.NewObject(frm.c, parents.Proto)}
+		cls := &classState{proto: es.NewObject(frm.agent, parents.Proto)}
 		ctorObj := frm.classConstructor(ctor, parents.Constructor, cls.proto, name)
 		cls.f = &ctorObj.Object
 		for _, el := range elems {
@@ -71,9 +71,9 @@ func (cp *compiler) classDefinition(node *ir.Class) func(frm *frame, name value.
 
 // classParents evaluates the heritage of a class, which the normal form may have checked already.
 func classParents(frm *frame, superclass expr, name string) *es.ClassParents {
-	c := frm.c
+	a := frm.agent
 	if superclass == nil {
-		r := c.Realm()
+		r := a.Realm()
 		return &es.ClassParents{Proto: r.Intrinsic(es.ObjectPrototype), Constructor: r.Intrinsic(es.FunctionPrototype)}
 	}
 	v := superclass(frm)
@@ -81,7 +81,7 @@ func classParents(frm *frame, superclass expr, name string) *es.ClassParents {
 		parents, _ := es.InternalOf(v).V.(*es.ClassParents)
 		return parents
 	}
-	return classHeritage(c, v, name)
+	return classHeritage(a, v, name)
 }
 
 // finish gives the constructor its fields and private methods, adds the static private methods and runs the static
@@ -94,18 +94,18 @@ func (cls *classState) finish(frm *frame, ctor *es.Function, instanceInit, stati
 		}
 	}
 	for i := range cls.static {
-		es.PrivateMethodOrAccessorAdd(frm.c, &ctor.Object, &cls.static[i])
+		es.PrivateMethodOrAccessorAdd(frm.agent, &ctor.Object, &cls.static[i])
 	}
 	if staticInit != nil {
-		es.Call(frm.c, frm.closure(staticInit, &ctor.Object).Value(), ctor.Value())
+		es.Call(frm.agent, frm.closure(staticInit, &ctor.Object).Value(), ctor.Value())
 	}
 }
 
 // classConstructor creates the constructor F of a class with its prototype property.
 func (frm *frame) classConstructor(src *ir.Function, parent, proto *es.Object, name value.Value) *es.Function {
-	c := frm.c
-	r := c.Realm()
-	ctor := es.NewFunction(c, parent, frm.fn.unit.codes.Of(src), r)
+	a := frm.agent
+	r := a.Realm()
+	ctor := es.NewFunction(a, parent, frm.fn.unit.codes.Of(src), r)
 	if len(src.Captures) > 0 {
 		ctor.Captures = make([]*es.Cell, len(src.Captures))
 		for i, capture := range src.Captures {
@@ -113,10 +113,10 @@ func (frm *frame) classConstructor(src *ir.Function, parent, proto *es.Object, n
 		}
 	}
 	ctor.Home = proto
-	es.SetFunctionLength(c, &ctor.Object, float64(src.Length))
-	es.SetFunctionName(c, &ctor.Object, name, "")
-	es.MakeConstructor(c, &ctor.Object, false, proto)
-	proto.DefineOwnProperty(c, value.KeyFromGo("constructor"),
+	es.SetFunctionLength(a, &ctor.Object, float64(src.Length))
+	es.SetFunctionName(a, &ctor.Object, name, "")
+	es.MakeConstructor(a, &ctor.Object, false, proto)
+	proto.DefineOwnProperty(a, value.KeyFromGo("constructor"),
 		es.DataDescriptor(ctor.Value(), es.AttrWritable|es.AttrConfigurable))
 	return ctor
 }
@@ -141,7 +141,7 @@ func (cp *compiler) classElem(elem *ir.ClassElem) classElem {
 			pn := es.PrivateNameOf(name.read(frm))
 			home := cls.homeFor(static)
 			method := frm.closure(src, home)
-			exec.FinishFunction(frm.c, method, src, pn.Description.Value(), prefix)
+			exec.FinishFunction(frm.agent, method, src, pn.Description.Value(), prefix)
 			addPrivateMethod(cls.privateList(static), pn, kind, method.Value())
 		}
 	}
@@ -150,7 +150,7 @@ func (cp *compiler) classElem(elem *ir.ClassElem) classElem {
 		k := key(frm)
 		home := cls.homeFor(static)
 		method := frm.closure(src, home)
-		exec.FinishFunction(frm.c, method, src, k.Value(), prefix)
+		exec.FinishFunction(frm.agent, method, src, k.Value(), prefix)
 		desc := es.PropertyDescriptor{Attrs: es.AttrConfigurable, Has: es.HasEnumerable | es.HasConfigurable}
 		switch kind {
 		case ir.ClassGetter:
@@ -160,7 +160,7 @@ func (cp *compiler) classElem(elem *ir.ClassElem) classElem {
 		case ir.ClassMethod, ir.ClassFieldKey:
 			desc = es.DataDescriptor(method.Value(), es.AttrWritable|es.AttrConfigurable)
 		}
-		es.DefinePropertyOrThrow(frm.c, home, k, desc)
+		es.DefinePropertyOrThrow(frm.agent, home, k, desc)
 	}
 }
 

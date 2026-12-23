@@ -107,9 +107,9 @@ func (l *Loop) Run(ctx context.Context) error {
 
 // terminateRun stops the agent at its next safepoint if Run has not been called again since the run numbered run.
 func (l *Loop) terminateRun(run uint64) {
-	l.agent.RequestSafepoint(func(c *es.Agent) {
+	l.agent.RequestSafepoint(func(a *es.Agent) {
 		if l.runs.Load() == run {
-			c.Terminate()
+			a.Terminate()
 		}
 	})
 	l.signal()
@@ -145,11 +145,11 @@ func (l *Loop) signal() {
 
 // runTask runs one macrotask and the microtask checkpoint after it.
 func (l *Loop) runTask(task es.Job) error {
-	c := l.agent
-	if thrown := c.Catch(func() { task(c) }); thrown != nil {
+	a := l.agent
+	if thrown := a.Catch(func() { task(a) }); thrown != nil {
 		return &UncaughtError{Value: thrown.Value}
 	}
-	if thrown := c.RunMicrotasks(); thrown != nil {
+	if thrown := a.RunMicrotasks(); thrown != nil {
 		return &UncaughtError{Value: thrown.Value}
 	}
 	if len(l.rejected) > 0 {

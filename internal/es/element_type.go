@@ -49,14 +49,14 @@ func (t ElementType) IsBigInt() bool { return t == BigInt64 || t == BigUint64 }
 func (t ElementType) IsFloat() bool { return t >= Float16 && t <= Float64 }
 
 // Convert is ToBigInt for an element type of BigInts, and ToNumber otherwise.
-func (t ElementType) Convert(c *Agent, v value.Value) value.Value {
+func (t ElementType) Convert(a *Agent, v value.Value) value.Value {
 	if v.IsNumber() && !t.IsBigInt() {
 		return v // Avoids a conversion for the most common values.
 	}
 	if t.IsBigInt() {
-		return value.FromBigInt(ToBigInt(c, v))
+		return value.FromBigInt(ToBigInt(a, v))
 	}
-	return value.Number(ToNumber(c, v))
+	return value.Number(ToNumber(a, v))
 }
 
 // Bits returns the bits of the element that b starts with.

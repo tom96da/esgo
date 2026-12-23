@@ -86,15 +86,15 @@ func (cp *compiler) suspensionExpr(e ir.Expr) rexpr {
 
 func await(arg expr) rexpr {
 	return func(frm *frame) (value.Value, ctl) {
-		a := frm.act
-		if a.resuming {
-			a.resuming = false
-			if a.mode == es.CompletionThrow {
-				frm.c.Throw(a.sent)
+		act := frm.act
+		if act.resuming {
+			act.resuming = false
+			if act.mode == es.CompletionThrow {
+				frm.agent.Throw(act.sent)
 			}
-			return a.sent, ctlNormal
+			return act.sent, ctlNormal
 		}
-		a.suspend(suspendAwait, arg(frm))
+		act.suspend(suspendAwait, arg(frm))
 		return value.Undefined(), ctlSuspend
 	}
 }
@@ -109,7 +109,7 @@ func syncYield(arg expr) rexpr {
 		act.resuming = false
 		switch act.mode {
 		case es.CompletionThrow:
-			frm.c.Throw(act.sent)
+			frm.agent.Throw(act.sent)
 		case es.CompletionReturn:
 			frm.ret = act.sent
 			return value.Undefined(), ctlReturn
@@ -139,7 +139,7 @@ func asyncYield(arg expr) rexpr {
 		act.resuming = false
 		phase := act.pop()
 		if act.mode == es.CompletionThrow {
-			frm.c.Throw(act.sent)
+			frm.agent.Throw(act.sent)
 		}
 		switch phase {
 		case phaseAwaitOperand:
@@ -227,7 +227,7 @@ func (cp *compiler) resumableLoop(s *ir.Loop) stmt {
 		}
 		for first := true; resumed || parts.next(frm, first); first = false {
 			if parts.doWhile && !first && !resumed {
-				frm.c.BackEdge()
+				frm.agent.BackEdge()
 			}
 			resumed = false
 			c := parts.body(frm)
@@ -268,7 +268,7 @@ func (cp *compiler) resumableTry(s *ir.Try) stmt {
 			state, _ = act.popSaved().(finState)
 		} else {
 			c := ctlNormal
-			thrown := frm.c.Catch(func() { c = inner(frm) })
+			thrown := frm.agent.Catch(func() { c = inner(frm) })
 			if thrown == nil && c == ctlSuspend {
 				act.push(0)
 				return c
@@ -291,7 +291,7 @@ func (state finState) finish(frm *frame, f ctl) ctl {
 		return f
 	}
 	if state.thrown != nil {
-		frm.c.Throw(state.thrown.Value)
+		frm.agent.Throw(state.thrown.Value)
 	}
 	frm.ret, frm.label = state.ret, state.label
 	return state.c
@@ -324,7 +324,7 @@ func resumableCatching(body stmt, catch func(frm *frame, thrown value.Value) ctl
 			return act.at(1, catch(frm, value.Undefined()))
 		}
 		c := ctlNormal
-		if thrown := frm.c.Catch(func() { c = body(frm) }); thrown != nil {
+		if thrown := frm.agent.Catch(func() { c = body(frm) }); thrown != nil {
 			return act.at(1, catch(frm, thrown.Value))
 		}
 		return act.at(0, c)

@@ -17,19 +17,19 @@ const arrayLengthSlot = 0
 //nolint:gochecknoglobals // a kind is a fixed table that every agent shares
 var arrayKind = &ObjectKind{Name: "Array", DefineOwnProperty: arrayDefineOwnProperty}
 
-func arrayDefineOwnProperty(c *Agent, obj *Object, k value.Key, desc PropertyDescriptor) bool {
+func arrayDefineOwnProperty(a *Agent, obj *Object, k value.Key, desc PropertyDescriptor) bool {
 	if k == keyLength {
-		return ArraySetLength(c, obj, desc)
+		return ArraySetLength(a, obj, desc)
 	}
 	if !k.IsIndex() || k.Index() == maxUint32 {
-		return obj.OrdinaryDefineOwnProperty(c, k, desc)
+		return obj.OrdinaryDefineOwnProperty(a, k, desc)
 	}
 	length := ArrayLength(obj)
 	index := k.Index()
 	if index >= length && !arrayLengthWritable(obj) {
 		return false
 	}
-	if !obj.OrdinaryDefineOwnProperty(c, k, desc) {
+	if !obj.OrdinaryDefineOwnProperty(a, k, desc) {
 		return false
 	}
 	if index >= length {
@@ -39,22 +39,22 @@ func arrayDefineOwnProperty(c *Agent, obj *Object, k value.Key, desc PropertyDes
 }
 
 // ThrowInvalidArrayLength throws RangeError for a length that no array can have.
-func ThrowInvalidArrayLength(c *Agent) { c.ThrowRangeError("invalid array length") }
+func ThrowInvalidArrayLength(a *Agent) { a.ThrowRangeError("invalid array length") }
 
 // ArrayCreate returns an Array of length with the prototype proto, or %Array.prototype% when proto is nil.
-func ArrayCreate(c *Agent, length float64, proto *Object) *Object {
+func ArrayCreate(a *Agent, length float64, proto *Object) *Object {
 	if length > math.MaxUint32 {
-		ThrowInvalidArrayLength(c)
+		ThrowInvalidArrayLength(a)
 	}
 	if proto == nil {
-		proto = c.realm.Intrinsic(ArrayPrototype)
+		proto = a.realm.Intrinsic(ArrayPrototype)
 	}
-	return newArray(c, proto, length)
+	return newArray(a, proto, length)
 }
 
-func newArray(c *Agent, proto *Object, length float64) *Object {
+func newArray(a *Agent, proto *Object, length float64) *Object {
 	array := &ordinary{}
-	InitHeader(c, &array.Object, proto, arrayKind)
+	InitHeader(a, &array.Object, proto, arrayKind)
 	array.slots = array.inline[:0:inlineSlots]
 	array.store(keyLength, DataDescriptor(value.Number(length), AttrWritable), false)
 	return &array.Object
@@ -62,47 +62,47 @@ func newArray(c *Agent, proto *Object, length float64) *Object {
 
 // ArraySpeciesCreate returns a new array of length that the constructor of originalArray makes, which is an Array
 // of the current realm when originalArray is not an Array or its constructor gives no other.
-func ArraySpeciesCreate(c *Agent, originalArray *Object, length float64) *Object {
-	if !IsArray(c, originalArray.Value()) {
-		return ArrayCreate(c, length, nil)
+func ArraySpeciesCreate(a *Agent, originalArray *Object, length float64) *Object {
+	if !IsArray(a, originalArray.Value()) {
+		return ArrayCreate(a, length, nil)
 	}
-	ctor := originalArray.Get(c, keyConstructor, originalArray.Value())
+	ctor := originalArray.Get(a, keyConstructor, originalArray.Value())
 	if o := ObjectOf(ctor); o != nil && o.IsConstructor() {
-		if realm := GetFunctionRealm(c, o); realm != c.realm && o == realm.Intrinsic(ArrayConstructor) {
+		if realm := GetFunctionRealm(a, o); realm != a.realm && o == realm.Intrinsic(ArrayConstructor) {
 			ctor = value.Undefined()
 		}
 	}
 	if o := ObjectOf(ctor); o != nil {
-		ctor = o.Get(c, keySpecies, ctor)
+		ctor = o.Get(a, keySpecies, ctor)
 		if ctor.IsNull() {
 			ctor = value.Undefined()
 		}
 	}
 	if ctor.IsUndefined() {
-		return ArrayCreate(c, length, nil)
+		return ArrayCreate(a, length, nil)
 	}
 	o := ObjectOf(ctor)
 	if o == nil || !o.IsConstructor() {
-		ThrowNotConstructor(c, "", ctor)
+		ThrowNotConstructor(a, "", ctor)
 	}
-	return ObjectOf(Construct(c, o, []value.Value{value.Number(length)}, nil))
+	return ObjectOf(Construct(a, o, []value.Value{value.Number(length)}, nil))
 }
 
 // ArraySetLength is the [[DefineOwnProperty]] of an Array for its length.
 //
 //nolint:gocognit // the specification's steps in order, as deleting needs the length and writability the steps set
-func ArraySetLength(c *Agent, array *Object, desc PropertyDescriptor) bool {
+func ArraySetLength(a *Agent, array *Object, desc PropertyDescriptor) bool {
 	if !desc.has(HasValue) {
-		return array.OrdinaryDefineOwnProperty(c, keyLength, desc)
+		return array.OrdinaryDefineOwnProperty(a, keyLength, desc)
 	}
-	newLength := value.ToUint32(ToNumber(c, desc.Value))
-	if float64(newLength) != ToNumber(c, desc.Value) {
-		ThrowInvalidArrayLength(c)
+	newLength := value.ToUint32(ToNumber(a, desc.Value))
+	if float64(newLength) != ToNumber(a, desc.Value) {
+		ThrowInvalidArrayLength(a)
 	}
 	desc.Value = value.Number(float64(newLength))
 	oldLength := ArrayLength(array)
 	if newLength >= oldLength {
-		return array.OrdinaryDefineOwnProperty(c, keyLength, desc)
+		return array.OrdinaryDefineOwnProperty(a, keyLength, desc)
 	}
 	if !arrayLengthWritable(array) {
 		return false
@@ -111,7 +111,7 @@ func ArraySetLength(c *Agent, array *Object, desc PropertyDescriptor) bool {
 	if !newWritable {
 		desc.Attrs |= AttrWritable
 	}
-	if !array.OrdinaryDefineOwnProperty(c, keyLength, desc) {
+	if !array.OrdinaryDefineOwnProperty(a, keyLength, desc) {
 		return false
 	}
 	keys := array.indexKeys()
@@ -119,17 +119,17 @@ func ArraySetLength(c *Agent, array *Object, desc PropertyDescriptor) bool {
 		if i < newLength {
 			break
 		}
-		if !array.Delete(c, value.IndexKey(i)) {
+		if !array.Delete(a, value.IndexKey(i)) {
 			desc.Value = value.Number(float64(i) + 1)
 			if !newWritable {
 				desc.Attrs &^= AttrWritable
 			}
-			array.OrdinaryDefineOwnProperty(c, keyLength, desc)
+			array.OrdinaryDefineOwnProperty(a, keyLength, desc)
 			return false
 		}
 	}
 	if !newWritable {
-		array.OrdinaryDefineOwnProperty(c, keyLength, PropertyDescriptor{Has: HasWritable})
+		array.OrdinaryDefineOwnProperty(a, keyLength, PropertyDescriptor{Has: HasWritable})
 	}
 	return true
 }
@@ -145,18 +145,18 @@ func arrayLengthWritable(o *Object) bool {
 
 // CreateArrayFromList returns an Array of the current realm with the elements of list, which becomes the memory of the
 // array. The caller leaves list alone afterwards.
-func CreateArrayFromList(c *Agent, list []value.Value) *Object {
-	array := ArrayCreate(c, 0, nil)
+func CreateArrayFromList(a *Agent, list []value.Value) *Object {
+	array := ArrayCreate(a, 0, nil)
 	array.elems.set(list)
 	array.slots[arrayLengthSlot] = value.Number(float64(len(list)))
 	return array
 }
 
 // IsArray reports whether v is an Array or a proxy for one, and throws TypeError for a proxy that was revoked.
-func IsArray(c *Agent, v value.Value) bool {
+func IsArray(a *Agent, v value.Value) bool {
 	o := ObjectOf(v)
 	for o != nil && o.shape.kind.proxy {
-		o = validateNonRevokedProxy(c, o).target
+		o = validateNonRevokedProxy(a, o).target
 	}
 	return o != nil && o.shape.kind == arrayKind
 }

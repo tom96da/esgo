@@ -7,7 +7,7 @@ import "github.com/tom96da/esgo/internal/es"
 
 // libraryBuiltins are the definitions of the library's intrinsics, each after the one of its [[Prototype]].
 var libraryBuiltins = []interface {
-	Create(c *es.Agent, r *es.Realm)
+	Create(a *es.Agent, r *es.Realm)
 }{
 	&iteratorBuiltin,
 	&iteratorHelperPrototypeBuiltin,
@@ -84,9 +84,9 @@ var libraryBuiltins = []interface {
 
 // CreateIntrinsics adds the library's intrinsics to the realm r and gives the intrinsics that es made their
 // properties. Each object gets its properties on its first touch.
-func CreateIntrinsics(c *es.Agent, r *es.Realm) {
-	c.RegExpCreate = regExpLiteral
+func CreateIntrinsics(a *es.Agent, r *es.Realm) {
+	a.RegExpCreate = regExpLiteral
 	for _, builtin := range libraryBuiltins {
-		builtin.Create(c, r)
+		builtin.Create(a, r)
 	}
 }

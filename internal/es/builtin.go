@@ -22,9 +22,9 @@ type Property[T any] struct {
 	Name   string
 	Symbol value.WellKnown // The key when Name is empty.
 	Length int
-	Method func(recv T, c *Agent, args []value.Value) value.Value
-	Getter func(recv T, c *Agent) value.Value
-	Setter func(recv T, c *Agent, v value.Value)
+	Method func(recv T, a *Agent, args []value.Value) value.Value
+	Getter func(recv T, a *Agent) value.Value
+	Setter func(recv T, a *Agent, v value.Value)
 	// Value is a constant of Go, or one of the types of this file that stand for what a realm has or makes.
 	Value any
 	// Attrs are the attributes that differ from those the specification gives by default.
@@ -64,10 +64,10 @@ type BuiltinObject[T any] struct {
 	Intrinsic Intrinsic
 	Proto     Intrinsic // Its [[Prototype]], NoIntrinsic for %Object.prototype%, or NullProto.
 	// New makes the object when it is not an ordinary one.
-	New func(c *Agent, proto *Object) *Object
+	New func(a *Agent, proto *Object) *Object
 	// This returns the receiver of a call with the this value v, and false when v is not What. Without it, the
 	// receiver is the zero T.
-	This       func(c *Agent, v value.Value) (T, bool)
+	This       func(a *Agent, v value.Value) (T, bool)
 	What       string
 	Properties []Property[T]
 	Also       builtinMethods
@@ -77,7 +77,7 @@ type BuiltinObject[T any] struct {
 
 // Methods are more properties of a BuiltinObject, whose methods take another receiver.
 type Methods[T any] struct {
-	This       func(c *Agent, v value.Value) (T, bool)
+	This       func(a *Agent, v value.Value) (T, bool)
 	What       string
 	Properties []Property[T]
 	Also       builtinMethods
@@ -90,8 +90,8 @@ type BuiltinConstructor[T any] struct {
 	Length    int
 	Self      T // The receiver of Construct, and of the methods when there is no This.
 	// Construct runs a call or a construction. The new target is nil for a call.
-	Construct  func(recv T, c *Agent, args []value.Value, newTarget *Object) value.Value
-	This       func(c *Agent, v value.Value) (T, bool)
+	Construct  func(recv T, a *Agent, args []value.Value, newTarget *Object) value.Value
+	This       func(a *Agent, v value.Value) (T, bool)
 	What       string
 	Properties []Property[T]
 
@@ -113,9 +113,9 @@ type BuiltinFunction[T any] struct {
 	Intrinsic Intrinsic
 	Name      string
 	Length    int
-	This      func(c *Agent, v value.Value) (T, bool)
+	This      func(a *Agent, v value.Value) (T, bool)
 	What      string
-	Method    func(recv T, c *Agent, args []value.Value) value.Value
+	Method    func(recv T, a *Agent, args []value.Value) value.Value
 	Fixed     bool // Its length and name cannot change, and it is not extensible.
 
 	once    sync.Once
@@ -135,50 +135,50 @@ func (m *Methods[T]) prepare(t *contents, object string) {
 }
 
 type builtinConstructor interface {
-	createConstructor(c *Agent, r *Realm, name string)
+	createConstructor(a *Agent, r *Realm, name string)
 }
 
 type builtinPrototype interface {
-	createPrototype(c *Agent, r *Realm, name string)
+	createPrototype(a *Agent, r *Realm, name string)
 }
 
 // Create makes the objects of the realm r.
-func (b *BuiltinClass) Create(c *Agent, r *Realm) {
+func (b *BuiltinClass) Create(a *Agent, r *Realm) {
 	if b.Prototype != nil {
-		b.Prototype.createPrototype(c, r, b.Name+".prototype")
+		b.Prototype.createPrototype(a, r, b.Name+".prototype")
 	}
-	b.Constructor.createConstructor(c, r, b.Name)
+	b.Constructor.createConstructor(a, r, b.Name)
 }
 
 // Create makes the object of the realm r.
-func (b *BuiltinObject[T]) Create(c *Agent, r *Realm) { b.createPrototype(c, r, b.Name) }
+func (b *BuiltinObject[T]) Create(a *Agent, r *Realm) { b.createPrototype(a, r, b.Name) }
 
 // Create makes the function of the realm r.
-func (b *BuiltinFunction[T]) Create(c *Agent, r *Realm) {
+func (b *BuiltinFunction[T]) Create(a *Agent, r *Realm) {
 	b.once.Do(func() {
 		b.code = methodCode[T]{method: b.Method, this: b.This, object: b.Object, what: b.What, key: value.KeyFromGo(b.Name)}
 		b.code.CallN = callMethod[T]
 		b.content = content{v: GoString(b.Name).Value(), code: &b.code.Code, length: b.Length}
 	})
-	function := &r.newBuiltinFunction(c, &b.content).Object
+	function := &r.newBuiltinFunction(a, &b.content).Object
 	if b.Fixed {
 		fixed := PropertyDescriptor{Has: HasWritable | HasEnumerable | HasConfigurable}
-		function.DefineOwnProperty(c, keyLength, fixed)
-		function.DefineOwnProperty(c, keyName, fixed)
-		function.PreventExtensions(c)
+		function.DefineOwnProperty(a, keyLength, fixed)
+		function.DefineOwnProperty(a, keyName, fixed)
+		function.PreventExtensions(a)
 	}
 	r.SetIntrinsic(b.Intrinsic, function)
 }
 
 // createPrototype makes the object of the realm r, unless the realm has it already, and leaves its properties to the
 // first operation that observes them.
-func (b *BuiltinObject[T]) createPrototype(c *Agent, r *Realm, name string) {
+func (b *BuiltinObject[T]) createPrototype(a *Agent, r *Realm, name string) {
 	obj, proto := r.Intrinsic(b.Intrinsic), b.proto(r)
 	switch {
 	case obj == nil && b.New != nil:
-		obj = b.New(c, proto)
+		obj = b.New(a, proto)
 	case obj == nil:
-		obj = NewObject(c, proto)
+		obj = NewObject(a, proto)
 	case obj.shape.proto != proto:
 		definitionMistake("the [[Prototype]] of " + name + " is not the one it was made with")
 	}
@@ -203,26 +203,26 @@ func (b *BuiltinObject[T]) proto(r *Realm) *Object {
 func (b *BuiltinObject[T]) Extend(r *Realm, obj *Object) { b.addProperties(r, obj, b.Name) }
 
 // newObject returns a new object of the definition, which is the value of a property.
-func (b *BuiltinObject[T]) newObject(c *Agent, r *Realm) *Object {
-	obj := NewObject(c, b.proto(r))
+func (b *BuiltinObject[T]) newObject(a *Agent, r *Realm) *Object {
+	obj := NewObject(a, b.proto(r))
 	b.Extend(r, obj)
 	return obj
 }
 
 func (b *BuiltinObject[T]) addProperties(r *Realm, obj *Object, name string) {
-	var before func(c *Agent, obj *Object)
+	var before func(a *Agent, obj *Object)
 	if obj.flags&objectLazy != 0 {
 		before = obj.ext.lazy
 	}
-	obj.SetLazy(func(c *Agent, obj *Object) {
+	obj.SetLazy(func(a *Agent, obj *Object) {
 		if before != nil {
-			before(c, obj)
+			before(a, obj)
 		}
 		b.contents.once.Do(func() {
 			all := Methods[T]{This: b.This, What: b.What, Properties: b.Properties, Also: b.Also}
 			all.prepare(&b.contents, name)
 		})
-		b.contents.fill(c, r, obj)
+		b.contents.fill(a, r, obj)
 	})
 }
 
@@ -239,7 +239,7 @@ func definitionMistake(what string) {
 	panic("esgo: a definition of a built-in object is wrong: " + what) //nolint:forbidigo // a mistake in the engine
 }
 
-func (b *BuiltinConstructor[T]) createConstructor(c *Agent, r *Realm, name string) {
+func (b *BuiltinConstructor[T]) createConstructor(a *Agent, r *Realm, name string) {
 	b.once.Do(func() {
 		b.code = constructorCode[T]{
 			Code: Code{CallN: callConstructor[T], Construct: constructConstructor[T]}, self: b.Self, construct: b.Construct,
@@ -249,15 +249,15 @@ func (b *BuiltinConstructor[T]) createConstructor(c *Agent, r *Realm, name strin
 	if parent == NoIntrinsic {
 		parent = FunctionPrototype
 	}
-	o := &NewFunction(c, r.defined(parent), &b.code.Code, r).Object
+	o := &NewFunction(a, r.defined(parent), &b.code.Code, r).Object
 	r.SetIntrinsic(b.Intrinsic, o)
-	o.SetLazy(func(c *Agent, o *Object) {
+	o.SetLazy(func(a *Agent, o *Object) {
 		b.contents.once.Do(func() {
 			b.contents.add(keyLength, AttrConfigurable, content{v: value.Number(float64(b.Length))})
 			b.contents.add(keyName, AttrConfigurable, content{v: GoString(name).Value()})
 			prepare(&b.contents, name, b.Properties, b.This, b.What, b.Self)
 		})
-		b.contents.fill(c, r, o)
+		b.contents.fill(a, r, o)
 	})
 }
 
@@ -267,19 +267,19 @@ type constructorCode[T any] struct {
 	Code
 
 	self      T
-	construct func(recv T, c *Agent, args []value.Value, newTarget *Object) value.Value
+	construct func(recv T, a *Agent, args []value.Value, newTarget *Object) value.Value
 }
 
-func callConstructor[T any](c *Agent, f *Function, _ value.Value, args []value.Value) value.Value {
-	return constructConstructor[T](c, f, args, nil)
+func callConstructor[T any](a *Agent, f *Function, _ value.Value, args []value.Value) value.Value {
+	return constructConstructor[T](a, f, args, nil)
 }
 
-func constructConstructor[T any](c *Agent, f *Function, args []value.Value, newTarget *Object) value.Value {
+func constructConstructor[T any](a *Agent, f *Function, args []value.Value, newTarget *Object) value.Value {
 	code := (*constructorCode[T])(unsafe.Pointer(f.Code))
-	saved := c.Enter(f.Realm, 1)
-	c.Safepoint() // Lets a loop that calls only built-ins be interrupted.
-	v := code.construct(code.self, c, args, newTarget)
-	c.Leave(saved, 1) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
+	saved := a.Enter(f.Realm, 1)
+	a.Safepoint() // Lets a loop that calls only built-ins be interrupted.
+	v := code.construct(code.self, a, args, newTarget)
+	a.Leave(saved, 1) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
 	return v
 }
 
@@ -289,36 +289,36 @@ type methodCode[T any] struct {
 	Code
 
 	self   T
-	method func(recv T, c *Agent, args []value.Value) value.Value
-	getter func(recv T, c *Agent) value.Value
-	setter func(recv T, c *Agent, v value.Value)
-	this   func(c *Agent, v value.Value) (T, bool)
+	method func(recv T, a *Agent, args []value.Value) value.Value
+	getter func(recv T, a *Agent) value.Value
+	setter func(recv T, a *Agent, v value.Value)
+	this   func(a *Agent, v value.Value) (T, bool)
 	object string
 	what   string
 	key    value.Key
 }
 
-func callMethod[T any](c *Agent, f *Function, this value.Value, args []value.Value) value.Value {
+func callMethod[T any](a *Agent, f *Function, this value.Value, args []value.Value) value.Value {
 	code := (*methodCode[T])(unsafe.Pointer(f.Code))
-	saved := c.Enter(f.Realm, 1)
-	c.Safepoint() // Lets a loop that calls only built-ins be interrupted.
+	saved := a.Enter(f.Realm, 1)
+	a.Safepoint() // Lets a loop that calls only built-ins be interrupted.
 	recv := code.self
 	if code.this != nil {
 		var ok bool
-		if recv, ok = code.this(c, this); !ok {
-			c.ThrowTypeError(NotA("the this value of "+code.functionName(), this, code.what))
+		if recv, ok = code.this(a, this); !ok {
+			a.ThrowTypeError(NotA("the this value of "+code.functionName(), this, code.what))
 		}
 	}
 	result := value.Undefined()
 	switch {
 	case code.method != nil:
-		result = code.method(recv, c, args)
+		result = code.method(recv, a, args)
 	case code.getter != nil:
-		result = code.getter(recv, c)
+		result = code.getter(recv, a)
 	default:
-		code.setter(recv, c, Argument(args, 0))
+		code.setter(recv, a, Argument(args, 0))
 	}
-	c.Leave(saved, 1) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
+	a.Leave(saved, 1) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
 	return result
 }
 
@@ -354,7 +354,7 @@ type accessorContent struct{ get, set content }
 
 // builtinValue is a definition whose objects are the values of a property.
 type builtinValue interface {
-	newObject(c *Agent, r *Realm) *Object
+	newObject(a *Agent, r *Realm) *Object
 }
 
 func (t *contents) add(k value.Key, attrs uint8, v content) {
@@ -483,10 +483,10 @@ func (t *contents) sameAs(name *value.Atom) content {
 
 // fill gives obj the properties of t. An object without any shares the keys and the table of t. Another one, such as a
 // global object that a host extends, gets them one by one.
-func (t *contents) fill(c *Agent, r *Realm, obj *Object) {
+func (t *contents) fill(a *Agent, r *Realm, obj *Object) {
 	slots := make([]value.Value, len(t.values))
 	for i := range t.values {
-		slots[i] = t.values[i].valueIn(c, r, slots)
+		slots[i] = t.values[i].valueIn(a, r, slots)
 	}
 	if len(obj.shape.props) == 0 && !obj.shape.dictionary() {
 		obj.shape = newShape(obj.shape.proto, obj.shape.kind, t.props, obj.shape.flags|shapeUnique)
@@ -500,17 +500,17 @@ func (t *contents) fill(c *Agent, r *Realm, obj *Object) {
 			pair := pairOf(slots[i])
 			desc = AccessorDescriptor(pair.get, pair.set, p.attrs&^AttrAccessor)
 		}
-		DefinePropertyOrThrow(c, obj, value.AtomKey(p.key), desc)
+		DefinePropertyOrThrow(a, obj, value.AtomKey(p.key), desc)
 	}
 }
 
 // valueIn returns what the slot of a property holds for the realm r. The slots before it are filled.
-func (p *content) valueIn(c *Agent, r *Realm, slots []value.Value) value.Value {
+func (p *content) valueIn(a *Agent, r *Realm, slots []value.Value) value.Value {
 	switch {
 	case p.code != nil:
-		return r.newBuiltinFunction(c, p).Value()
+		return r.newBuiltinFunction(a, p).Value()
 	case p.accessor != nil:
-		return pairValue(p.accessor.get.valueIn(c, r, slots), p.accessor.set.valueIn(c, r, slots))
+		return pairValue(p.accessor.get.valueIn(a, r, slots), p.accessor.set.valueIn(a, r, slots))
 	case p.same != 0:
 		return slots[p.same-1]
 	case p.link != NoIntrinsic:
@@ -518,15 +518,15 @@ func (p *content) valueIn(c *Agent, r *Realm, slots []value.Value) value.Value {
 	case p.global:
 		return r.global.Value()
 	case p.object != nil:
-		return p.object.newObject(c, r).Value()
+		return p.object.newObject(a, r).Value()
 	default:
 		return p.v
 	}
 }
 
-func (r *Realm) newBuiltinFunction(c *Agent, p *content) *Function {
+func (r *Realm) newBuiltinFunction(a *Agent, p *content) *Function {
 	if r.builtinShape == nil {
-		r.builtinShape = rootShape(c, r.defined(FunctionPrototype), functionKind).
+		r.builtinShape = rootShape(a, r.defined(FunctionPrototype), functionKind).
 			withAdded(keyLength.Atom(), AttrConfigurable).withAdded(keyName.Atom(), AttrConfigurable)
 	}
 	f := &Function{Code: p.code, Realm: r}

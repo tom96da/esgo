@@ -26,7 +26,7 @@ func (cp *compiler) assign(node *ir.Assign) expr {
 		return func(frm *frame) value.Value {
 			r := ref(frm)
 			old := r.getValue(frm)
-			v := op(frm.c, old, val(frm))
+			v := op(frm.agent, old, val(frm))
 			r.putValue(frm, v)
 			return v
 		}
@@ -102,8 +102,8 @@ func (cp *compiler) update(node *ir.Update) expr {
 	prefix := node.Prefix
 	return func(frm *frame) value.Value {
 		r := ref(frm)
-		old := es.ToNumeric(frm.c, r.getValue(frm))
-		v := es.Increment(frm.c, old, delta)
+		old := es.ToNumeric(frm.agent, r.getValue(frm))
+		v := es.Increment(frm.agent, old, delta)
 		r.putValue(frm, v)
 		if prefix {
 			return v

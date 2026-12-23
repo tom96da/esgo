@@ -37,15 +37,15 @@ func IsArguments(o *Object) bool {
 	return o.shape.kind == unmappedArgumentsKind || o.shape.kind == mappedArgumentsKind
 }
 
-func newArguments(c *Agent, list []value.Value, kind *ObjectKind) *arguments {
+func newArguments(a *Agent, list []value.Value, kind *ObjectKind) *arguments {
 	args := &arguments{}
-	InitHeader(c, &args.Object, c.realm.Intrinsic(ObjectPrototype), kind)
+	InitHeader(a, &args.Object, a.realm.Intrinsic(ObjectPrototype), kind)
 	args.slots = args.inline[:0:inlineSlots]
 	args.store(keyLength, DataDescriptor(value.Number(float64(len(list))), AttrWritable|AttrConfigurable), false)
 	dense := make([]value.Value, len(list))
 	copy(dense, list)
 	args.elems.set(dense)
-	values := c.realm.Intrinsic(ArrayPrototypeValues)
+	values := a.realm.Intrinsic(ArrayPrototypeValues)
 	iterator := value.Undefined()
 	if values != nil {
 		iterator = values.Value()
@@ -56,17 +56,17 @@ func newArguments(c *Agent, list []value.Value, kind *ObjectKind) *arguments {
 
 // CreateUnmappedArgumentsObject returns the arguments object of a strict function or one with a parameter list that
 // is not simple.
-func CreateUnmappedArgumentsObject(c *Agent, list []value.Value) *Object {
-	args := newArguments(c, list, unmappedArgumentsKind)
-	thrower := c.realm.Intrinsic(ThrowTypeError).Value()
+func CreateUnmappedArgumentsObject(a *Agent, list []value.Value) *Object {
+	args := newArguments(a, list, unmappedArgumentsKind)
+	thrower := a.realm.Intrinsic(ThrowTypeError).Value()
 	args.store(keyCallee, AccessorDescriptor(thrower, thrower, 0), false)
 	return &args.Object
 }
 
 // CreateMappedArgumentsObject returns the arguments object of f whose index i aliases the cell params[i], unless
 // that is nil.
-func CreateMappedArgumentsObject(c *Agent, f *Function, params []*Cell, list []value.Value) *Object {
-	args := newArguments(c, list, mappedArgumentsKind)
+func CreateMappedArgumentsObject(a *Agent, f *Function, params []*Cell, list []value.Value) *Object {
+	args := newArguments(a, list, mappedArgumentsKind)
 	args.mapped = map[uint32]*Cell{}
 	for i, cell := range params {
 		if cell != nil && i < len(list) {
@@ -85,8 +85,8 @@ func mappedCell(o *Object, k value.Key) *Cell {
 	return As[arguments](o).mapped[k.Index()]
 }
 
-func argumentsGetOwnProperty(c *Agent, o *Object, k value.Key) (PropertyDescriptor, bool) {
-	desc, ok := o.OrdinaryGetOwnProperty(c, k)
+func argumentsGetOwnProperty(a *Agent, o *Object, k value.Key) (PropertyDescriptor, bool) {
+	desc, ok := o.OrdinaryGetOwnProperty(a, k)
 	if !ok {
 		return desc, false
 	}
@@ -96,14 +96,14 @@ func argumentsGetOwnProperty(c *Agent, o *Object, k value.Key) (PropertyDescript
 	return desc, true
 }
 
-func argumentsDefineOwnProperty(c *Agent, obj *Object, k value.Key, desc PropertyDescriptor) bool {
+func argumentsDefineOwnProperty(a *Agent, obj *Object, k value.Key, desc PropertyDescriptor) bool {
 	cell := mappedCell(obj, k)
 	newDesc := desc
 	if cell != nil && desc.IsData() && !desc.has(HasValue) && desc.has(HasWritable) && desc.Attrs&AttrWritable == 0 {
 		newDesc.Value = cell.V
 		newDesc.Has |= HasValue
 	}
-	if !obj.OrdinaryDefineOwnProperty(c, k, newDesc) {
+	if !obj.OrdinaryDefineOwnProperty(a, k, newDesc) {
 		return false
 	}
 	if cell == nil {
@@ -122,25 +122,25 @@ func argumentsDefineOwnProperty(c *Agent, obj *Object, k value.Key, desc Propert
 	return true
 }
 
-func argumentsGet(c *Agent, o *Object, k value.Key, receiver value.Value) value.Value {
+func argumentsGet(a *Agent, o *Object, k value.Key, receiver value.Value) value.Value {
 	if cell := mappedCell(o, k); cell != nil {
 		return cell.V
 	}
-	return o.OrdinaryGet(c, k, receiver)
+	return o.OrdinaryGet(a, k, receiver)
 }
 
-func argumentsSet(c *Agent, o *Object, k value.Key, v, receiver value.Value) bool {
+func argumentsSet(a *Agent, o *Object, k value.Key, v, receiver value.Value) bool {
 	if value.SameValue(o.Value(), receiver) {
 		if cell := mappedCell(o, k); cell != nil {
 			cell.V = v
 		}
 	}
-	return o.OrdinarySet(c, k, v, receiver)
+	return o.OrdinarySet(a, k, v, receiver)
 }
 
-func argumentsDelete(c *Agent, o *Object, k value.Key) bool {
+func argumentsDelete(a *Agent, o *Object, k value.Key) bool {
 	cell := mappedCell(o, k)
-	if !o.OrdinaryDelete(c, k) {
+	if !o.OrdinaryDelete(a, k) {
 		return false
 	}
 	if cell != nil {

@@ -34,7 +34,7 @@ const (
 type Continuation interface {
 	// Resume runs the body of a sync generator with the completion until it yields or ends. It returns the iterator
 	// result object of a yield, or the return value with done set.
-	Resume(c *Agent, t CompletionType, v value.Value) (result value.Value, done bool)
+	Resume(a *Agent, t CompletionType, v value.Value) (result value.Value, done bool)
 }
 
 // AsyncGeneratorRequest is a call of next, return or throw that waits in the queue of an async generator.
@@ -61,13 +61,13 @@ var (
 )
 
 // NewGenerator returns a generator object in the state suspended-start, async when async is set.
-func NewGenerator(c *Agent, proto *Object, body Continuation, async bool) *Generator {
+func NewGenerator(a *Agent, proto *Object, body Continuation, async bool) *Generator {
 	g := &Generator{Body: body}
 	kind := generatorKind
 	if async {
 		kind = asyncGeneratorKind
 	}
-	InitHeader(c, &g.Object, proto, kind)
+	InitHeader(a, &g.Object, proto, kind)
 	g.slots = g.inline[:0:inlineSlots]
 	return g
 }
@@ -89,57 +89,57 @@ func AsyncGeneratorOf(v value.Value) *Generator {
 }
 
 // GeneratorValidate returns the generator and throws TypeError if v is no generator of the brand or is running.
-func GeneratorValidate(c *Agent, v value.Value, brand string) *Generator {
+func GeneratorValidate(a *Agent, v value.Value, brand string) *Generator {
 	g := GeneratorOf(v)
 	if g == nil || g.Brand != brand {
-		c.ThrowTypeError(NotA("", v, "a generator"))
+		a.ThrowTypeError(NotA("", v, "a generator"))
 	}
 	if g.State == GeneratorExecuting {
-		c.ThrowTypeError("the " + cmp.Or(brand, "generator") + " is already running")
+		a.ThrowTypeError("the " + cmp.Or(brand, "generator") + " is already running")
 	}
 	return g
 }
 
 // GeneratorResume resumes the generator v with a normal completion.
-func GeneratorResume(c *Agent, v, resumption value.Value, brand string) value.Value {
-	g := GeneratorValidate(c, v, brand)
+func GeneratorResume(a *Agent, v, resumption value.Value, brand string) value.Value {
+	g := GeneratorValidate(a, v, brand)
 	if g.State == GeneratorCompleted {
-		return CreateIteratorResultObject(c, value.Undefined(), true).Value()
+		return CreateIteratorResultObject(a, value.Undefined(), true).Value()
 	}
-	return g.run(c, CompletionNormal, resumption)
+	return g.run(a, CompletionNormal, resumption)
 }
 
 // GeneratorResumeAbrupt resumes the generator v with a return or throw completion.
-func GeneratorResumeAbrupt(c *Agent, v value.Value, t CompletionType, resumption value.Value,
+func GeneratorResumeAbrupt(a *Agent, v value.Value, t CompletionType, resumption value.Value,
 	brand string,
 ) value.Value {
-	gen := GeneratorValidate(c, v, brand)
+	gen := GeneratorValidate(a, v, brand)
 	if gen.State == GeneratorSuspendedStart {
 		gen.State = GeneratorCompleted
 		gen.Body = nil
 	}
 	if gen.State == GeneratorCompleted {
 		if t == CompletionReturn {
-			return CreateIteratorResultObject(c, resumption, true).Value()
+			return CreateIteratorResultObject(a, resumption, true).Value()
 		}
-		c.Throw(resumption)
+		a.Throw(resumption)
 	}
-	return gen.run(c, t, resumption)
+	return gen.run(a, t, resumption)
 }
 
 // FinishAsyncBody completes an async generator whose body returned or threw, as the steps of AsyncGeneratorStart after
 // the body do.
-func (g *Generator) FinishAsyncBody(c *Agent, t CompletionType, v value.Value) {
+func (g *Generator) FinishAsyncBody(a *Agent, t CompletionType, v value.Value) {
 	g.State, g.Body = GeneratorDrainingQueue, nil
-	g.AsyncGeneratorCompleteStep(c, t, v, true, nil)
-	g.AsyncGeneratorDrainQueue(c)
+	g.AsyncGeneratorCompleteStep(a, t, v, true, nil)
+	g.AsyncGeneratorDrainQueue(a)
 }
 
 // AsyncGeneratorValidate returns the async generator and throws TypeError if v is no async generator of the brand.
-func AsyncGeneratorValidate(c *Agent, v value.Value, brand string) *Generator {
+func AsyncGeneratorValidate(a *Agent, v value.Value, brand string) *Generator {
 	g := AsyncGeneratorOf(v)
 	if g == nil || g.Brand != brand {
-		c.ThrowTypeError(NotA("", v, "an async generator"))
+		a.ThrowTypeError(NotA("", v, "an async generator"))
 	}
 	return g
 }
@@ -150,34 +150,34 @@ func (g *Generator) AsyncGeneratorEnqueue(t CompletionType, v value.Value, capab
 }
 
 // AsyncGeneratorCompleteStep settles the first request, making its iterator result in realm unless realm is nil.
-func (g *Generator) AsyncGeneratorCompleteStep(c *Agent, t CompletionType, val value.Value, done bool, realm *Realm) {
+func (g *Generator) AsyncGeneratorCompleteStep(a *Agent, t CompletionType, val value.Value, done bool, realm *Realm) {
 	next := g.Queue[0]
 	g.Queue[0] = AsyncGeneratorRequest{}
 	g.Queue = g.Queue[1:]
 	if t == CompletionThrow {
-		Call(c, next.Capability.Reject, value.Undefined(), val)
+		Call(a, next.Capability.Reject, value.Undefined(), val)
 		return
 	}
-	saved := c.realm
+	saved := a.realm
 	if realm != nil {
-		c.realm = realm
+		a.realm = realm
 	}
-	result := CreateIteratorResultObject(c, val, done)
-	c.realm = saved
-	Call(c, next.Capability.Resolve, value.Undefined(), result.Value())
+	result := CreateIteratorResultObject(a, val, done)
+	a.realm = saved
+	Call(a, next.Capability.Resolve, value.Undefined(), result.Value())
 }
 
 // AsyncGeneratorResume runs the body with the completion. The body suspends at an await or a yield and settles the
 // requests itself.
-func (g *Generator) AsyncGeneratorResume(c *Agent, t CompletionType, v value.Value) {
+func (g *Generator) AsyncGeneratorResume(a *Agent, t CompletionType, v value.Value) {
 	g.State = GeneratorExecuting
-	g.Body.Resume(c, t, v)
+	g.Body.Resume(a, t, v)
 }
 
 // AsyncGeneratorYield completes the first request with v. It returns the completion of the next request, which
 // resumes the body at once, or false after suspending the generator when no request waits.
-func (g *Generator) AsyncGeneratorYield(c *Agent, v value.Value, previousRealm *Realm) (AsyncGeneratorRequest, bool) {
-	g.AsyncGeneratorCompleteStep(c, CompletionNormal, v, false, previousRealm)
+func (g *Generator) AsyncGeneratorYield(a *Agent, v value.Value, previousRealm *Realm) (AsyncGeneratorRequest, bool) {
+	g.AsyncGeneratorCompleteStep(a, CompletionNormal, v, false, previousRealm)
 	if len(g.Queue) > 0 {
 		return g.Queue[0], true
 	}
@@ -186,19 +186,19 @@ func (g *Generator) AsyncGeneratorYield(c *Agent, v value.Value, previousRealm *
 }
 
 // AsyncGeneratorAwaitReturn awaits the value of the return request at the front of the queue, then settles it.
-func (g *Generator) AsyncGeneratorAwaitReturn(c *Agent) {
-	if !g.awaitReturn(c) {
-		g.AsyncGeneratorDrainQueue(c)
+func (g *Generator) AsyncGeneratorAwaitReturn(a *Agent) {
+	if !g.awaitReturn(a) {
+		g.AsyncGeneratorDrainQueue(a)
 	}
 }
 
 // AsyncGeneratorDrainQueue settles the requests that the completed generator g answers without running.
-func (g *Generator) AsyncGeneratorDrainQueue(c *Agent) {
+func (g *Generator) AsyncGeneratorDrainQueue(a *Agent) {
 	for len(g.Queue) > 0 {
-		c.Safepoint()
+		a.Safepoint()
 		next := g.Queue[0]
 		if next.Type == CompletionReturn {
-			if g.awaitReturn(c) {
+			if g.awaitReturn(a) {
 				return
 			}
 			continue // Keeps the Go stack from growing with each request, as the specification's recursion would.
@@ -207,33 +207,33 @@ func (g *Generator) AsyncGeneratorDrainQueue(c *Agent) {
 		if next.Type == CompletionNormal {
 			v = value.Undefined()
 		}
-		g.AsyncGeneratorCompleteStep(c, next.Type, v, true, nil)
+		g.AsyncGeneratorCompleteStep(a, next.Type, v, true, nil)
 	}
 	g.State = GeneratorCompleted
 }
 
 // awaitReturn is AsyncGeneratorAwaitReturn up to where it drains the queue, and reports whether it waits for the value.
-func (g *Generator) awaitReturn(c *Agent) bool {
+func (g *Generator) awaitReturn(a *Agent) bool {
 	next := g.Queue[0]
 	var promise *Object
-	if thrown := c.Catch(func() { promise = PromiseResolveIntrinsic(c, next.Value) }); thrown != nil {
-		g.AsyncGeneratorCompleteStep(c, CompletionThrow, thrown.Value, true, nil)
+	if thrown := a.Catch(func() { promise = PromiseResolveIntrinsic(a, next.Value) }); thrown != nil {
+		g.AsyncGeneratorCompleteStep(a, CompletionThrow, thrown.Value, true, nil)
 		return false
 	}
-	PerformPromiseThenNative(c, promise,
-		func(c *Agent, v value.Value) {
-			g.AsyncGeneratorCompleteStep(c, CompletionNormal, v, true, nil)
-			g.AsyncGeneratorDrainQueue(c)
+	PerformPromiseThenNative(a, promise,
+		func(a *Agent, v value.Value) {
+			g.AsyncGeneratorCompleteStep(a, CompletionNormal, v, true, nil)
+			g.AsyncGeneratorDrainQueue(a)
 		},
-		func(c *Agent, reason value.Value) {
-			g.AsyncGeneratorCompleteStep(c, CompletionThrow, reason, true, nil)
-			g.AsyncGeneratorDrainQueue(c)
+		func(a *Agent, reason value.Value) {
+			g.AsyncGeneratorCompleteStep(a, CompletionThrow, reason, true, nil)
+			g.AsyncGeneratorDrainQueue(a)
 		})
 	return true
 }
 
 // run resumes the body, which completes the generator when it ends or throws.
-func (g *Generator) run(c *Agent, t CompletionType, v value.Value) value.Value {
+func (g *Generator) run(a *Agent, t CompletionType, v value.Value) value.Value {
 	g.State = GeneratorExecuting
 	ok := false
 	defer func() {
@@ -241,12 +241,12 @@ func (g *Generator) run(c *Agent, t CompletionType, v value.Value) value.Value {
 			g.State, g.Body = GeneratorCompleted, nil
 		}
 	}()
-	result, done := g.Body.Resume(c, t, v)
+	result, done := g.Body.Resume(a, t, v)
 	ok = true
 	if !done {
 		g.State = GeneratorSuspendedYield
 		return result
 	}
 	g.State, g.Body = GeneratorCompleted, nil
-	return CreateIteratorResultObject(c, result, true).Value()
+	return CreateIteratorResultObject(a, result, true).Value()
 }

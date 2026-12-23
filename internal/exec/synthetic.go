@@ -34,9 +34,9 @@ func resolveSyntheticExport(m *Module, name string) resolution {
 }
 
 // evaluateSynthetic is Evaluate of a synthetic module, whose steps do not throw.
-func evaluateSynthetic(c *es.Agent, m *Module) *es.Object {
+func evaluateSynthetic(a *es.Agent, m *Module) *es.Object {
 	m.EvaluationSteps(m)
-	capability := es.NewPromiseCapabilityIntrinsic(c)
-	es.Call(c, capability.Resolve, value.Undefined(), value.Undefined())
+	capability := es.NewPromiseCapabilityIntrinsic(a)
+	es.Call(a, capability.Resolve, value.Undefined(), value.Undefined())
 	return capability.Promise
 }

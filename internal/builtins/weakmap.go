@@ -53,62 +53,62 @@ var weakMapBuiltin = es.BuiltinClass{
 	},
 }
 
-func (weakMapConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+func (weakMapConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget == nil {
-		c.ThrowTypeError(es.QuoteName("WeakMap") + " cannot be called without new")
+		a.ThrowTypeError(es.QuoteName("WeakMap") + " cannot be called without new")
 	}
-	proto := es.GetPrototypeFromConstructor(c, newTarget, es.WeakMapPrototype)
-	obj := es.Create(c, proto, weakMapKind, &weakMapObject{})
+	proto := es.GetPrototypeFromConstructor(a, newTarget, es.WeakMapPrototype)
+	obj := es.Create(a, proto, weakMapKind, &weakMapObject{})
 	iterable := es.Argument(args, 0)
 	if iterable.IsNullish() {
 		return obj.Value()
 	}
-	adder := callable(c, obj.Get(c, keySet, obj.Value()), "the set method of the WeakMap")
-	addEntriesFromIterable(c, iterable, func(k, v value.Value) { es.Call(c, adder.Value(), obj.Value(), k, v) })
+	adder := callable(a, obj.Get(a, keySet, obj.Value()), "the set method of the WeakMap")
+	addEntriesFromIterable(a, iterable, func(k, v value.Value) { es.Call(a, adder.Value(), obj.Value(), k, v) })
 	return obj.Value()
 }
 
-func (obj *weakMapObject) delete(c *es.Agent, args []value.Value) value.Value {
-	return value.Bool(obj.data.Delete(c, es.Argument(args, 0)))
+func (obj *weakMapObject) delete(a *es.Agent, args []value.Value) value.Value {
+	return value.Bool(obj.data.Delete(a, es.Argument(args, 0)))
 }
 
-func (obj *weakMapObject) get(c *es.Agent, args []value.Value) value.Value {
-	if v, ok := obj.data.Get(c, es.Argument(args, 0)); ok {
+func (obj *weakMapObject) get(a *es.Agent, args []value.Value) value.Value {
+	if v, ok := obj.data.Get(a, es.Argument(args, 0)); ok {
 		return v
 	}
 	return value.Undefined()
 }
 
-func (obj *weakMapObject) getOrInsert(c *es.Agent, args []value.Value) value.Value {
+func (obj *weakMapObject) getOrInsert(a *es.Agent, args []value.Value) value.Value {
 	k, v := es.Argument(args, 0), es.Argument(args, 1)
-	requireWeakKey(c, k, "the key of WeakMap.prototype.getOrInsert")
-	if present, ok := obj.data.Get(c, k); ok {
+	requireWeakKey(a, k, "the key of WeakMap.prototype.getOrInsert")
+	if present, ok := obj.data.Get(a, k); ok {
 		return present
 	}
-	obj.data.Set(c, k, v)
+	obj.data.Set(a, k, v)
 	return v
 }
 
-func (obj *weakMapObject) getOrInsertComputed(c *es.Agent, args []value.Value) value.Value {
+func (obj *weakMapObject) getOrInsertComputed(a *es.Agent, args []value.Value) value.Value {
 	k := es.Argument(args, 0)
-	requireWeakKey(c, k, "the key of WeakMap.prototype.getOrInsertComputed")
-	callback := callable(c, es.Argument(args, 1), "the callback of WeakMap.prototype.getOrInsertComputed")
-	if present, ok := obj.data.Get(c, k); ok {
+	requireWeakKey(a, k, "the key of WeakMap.prototype.getOrInsertComputed")
+	callback := callable(a, es.Argument(args, 1), "the callback of WeakMap.prototype.getOrInsertComputed")
+	if present, ok := obj.data.Get(a, k); ok {
 		return present
 	}
-	v := es.Call(c, callback.Value(), value.Undefined(), k)
-	obj.data.Set(c, k, v)
+	v := es.Call(a, callback.Value(), value.Undefined(), k)
+	obj.data.Set(a, k, v)
 	return v
 }
 
-func (obj *weakMapObject) has(c *es.Agent, args []value.Value) value.Value {
-	_, ok := obj.data.Get(c, es.Argument(args, 0))
+func (obj *weakMapObject) has(a *es.Agent, args []value.Value) value.Value {
+	_, ok := obj.data.Get(a, es.Argument(args, 0))
 	return value.Bool(ok)
 }
 
-func (obj *weakMapObject) set(c *es.Agent, args []value.Value) value.Value {
+func (obj *weakMapObject) set(a *es.Agent, args []value.Value) value.Value {
 	k := es.Argument(args, 0)
-	requireWeakKey(c, k, "the key of WeakMap.prototype.set")
-	obj.data.Set(c, k, es.Argument(args, 1))
+	requireWeakKey(a, k, "the key of WeakMap.prototype.set")
+	obj.data.Set(a, k, es.Argument(args, 1))
 	return obj.Value()
 }

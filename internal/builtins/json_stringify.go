@@ -16,36 +16,36 @@ var keyToJSON = value.KeyFromGo("toJSON")
 // maxJSONGap is the most code units of an indentation step.
 const maxJSONGap = 10
 
-func (jsonFunctions) stringify(c *es.Agent, args []value.Value) value.Value {
+func (jsonFunctions) stringify(a *es.Agent, args []value.Value) value.Value {
 	replacer, space := es.Argument(args, 1), es.Argument(args, 2)
-	state := jsonSerializationRecord{agent: c}
+	state := jsonSerializationRecord{agent: a}
 	if es.IsCallable(replacer) {
 		state.replacer = es.ObjectOf(replacer)
-	} else if es.IsArray(c, replacer) {
+	} else if es.IsArray(a, replacer) {
 		state.hasPropertyList = true
-		state.propertyList = jsonPropertyList(c, es.ObjectOf(replacer))
+		state.propertyList = jsonPropertyList(a, es.ObjectOf(replacer))
 	}
-	state.gap = jsonGap(c, space)
-	wrapper := es.NewObject(c, c.Realm().Intrinsic(es.ObjectPrototype))
+	state.gap = jsonGap(a, space)
+	wrapper := es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype))
 	key := value.KeyFromGo("")
-	es.CreateDataPropertyOrThrow(c, wrapper, key, es.Argument(args, 0))
+	es.CreateDataPropertyOrThrow(a, wrapper, key, es.Argument(args, 0))
 	return state.serialize(wrapper, key)
 }
 
 // jsonPropertyList returns the keys that the array replacer names, each once.
-func jsonPropertyList(c *es.Agent, replacer *es.Object) []value.Key {
+func jsonPropertyList(a *es.Agent, replacer *es.Object) []value.Key {
 	var list []value.Key
 	seen := map[value.Key]bool{}
-	length := es.LengthOfArrayLike(c, replacer)
+	length := es.LengthOfArrayLike(a, replacer)
 	for k := float64(0); k < length; k++ {
-		c.Safepoint()
-		v := replacer.Get(c, value.KeyFromNumber(k), replacer.Value())
+		a.Safepoint()
+		v := replacer.Get(a, value.KeyFromNumber(k), replacer.Value())
 		_, isString := primitiveOf(v, value.KindString)
 		_, isNumber := primitiveOf(v, value.KindNumber)
 		if !isString && !isNumber {
 			continue
 		}
-		if key := value.KeyFromString(es.ToString(c, v)); !seen[key] {
+		if key := value.KeyFromString(es.ToString(a, v)); !seen[key] {
 			seen[key] = true
 			list = append(list, key)
 		}
@@ -54,13 +54,13 @@ func jsonPropertyList(c *es.Agent, replacer *es.Object) []value.Key {
 }
 
 // jsonGap returns the indentation step that the argument space asks for.
-func jsonGap(c *es.Agent, space value.Value) value.String {
+func jsonGap(a *es.Agent, space value.Value) value.String {
 	if _, ok := primitiveOf(space, value.KindNumber); ok {
-		count := clamp(es.ToIntegerOrInfinity(c, space), maxJSONGap)
+		count := clamp(es.ToIntegerOrInfinity(a, space), maxJSONGap)
 		return es.GoString("          ").Sub(0, int(count))
 	}
 	if _, ok := primitiveOf(space, value.KindString); ok {
-		gap := es.ToString(c, space)
+		gap := es.ToString(a, space)
 		return gap.Sub(0, min(gap.Len(), maxJSONGap))
 	}
 	return value.Empty()
@@ -143,18 +143,18 @@ func (state *jsonSerializationRecord) serializePart(key value.Key) {
 // prepare returns the value of the property key of holder that is to be serialized, after toJSON and the replacer, and
 // as a primitive when it is an object that wraps one.
 func (state *jsonSerializationRecord) prepare(holder *es.Object, key value.Key) value.Value {
-	c := state.agent
-	c.CodeRan = false
-	part := holder.Get(c, key, holder.Value())
+	a := state.agent
+	a.CodeRan = false
+	part := holder.Get(a, key, holder.Value())
 	if part.IsObject() || part.IsBigInt() {
-		if toJSON := es.GetV(c, part, keyToJSON, ""); es.IsCallable(toJSON) {
-			part = es.Call(c, toJSON, part, key.Value())
+		if toJSON := es.GetV(a, part, keyToJSON, ""); es.IsCallable(toJSON) {
+			part = es.Call(a, toJSON, part, key.Value())
 			state.hasRun = true
 		}
 	}
-	state.hasRun = state.hasRun || c.CodeRan || state.replacer != nil
+	state.hasRun = state.hasRun || a.CodeRan || state.replacer != nil
 	if state.replacer != nil {
-		part = es.Call(c, state.replacer.Value(), holder.Value(), key.Value(), part)
+		part = es.Call(a, state.replacer.Value(), holder.Value(), key.Value(), part)
 	}
 	obj := es.ObjectOf(part)
 	if obj == nil {
@@ -166,10 +166,10 @@ func (state *jsonSerializationRecord) prepare(holder *es.Object, key value.Key) 
 		return part
 	case primitive.IsNumber():
 		state.hasRun = true // The conversion may call a method of the program.
-		return value.Number(es.ToNumber(c, part))
+		return value.Number(es.ToNumber(a, part))
 	case primitive.IsString():
 		state.hasRun = true
-		return es.ToString(c, part).Value()
+		return es.ToString(a, part).Value()
 	}
 	return primitive
 }
@@ -179,7 +179,7 @@ func hasJSONText(v value.Value) bool { return !v.IsUndefined() && !v.IsSymbol() 
 
 // write adds the text of part, which has one, and only the start of it for an object, which goes onto the stack.
 func (state *jsonSerializationRecord) write(part value.Value) {
-	c := state.agent
+	a := state.agent
 	switch {
 	case part.IsString():
 		state.quote(part.Str())
@@ -188,11 +188,11 @@ func (state *jsonSerializationRecord) write(part value.Value) {
 	case part.IsNumber():
 		state.add(es.GoString("null"))
 	case part.IsBigInt():
-		c.ThrowTypeError("a BigInt has no JSON text")
+		a.ThrowTypeError("a BigInt has no JSON text")
 	case !part.IsObject():
-		state.add(es.ToString(c, part))
+		state.add(es.ToString(a, part))
 	case isRawJSONObject(es.ObjectOf(part)):
-		state.add(es.ObjectOf(part).Get(c, keyRawJSON, part).Str())
+		state.add(es.ObjectOf(part).Get(a, keyRawJSON, part).Str())
 	default:
 		state.openObject(es.ObjectOf(part))
 	}
@@ -281,36 +281,36 @@ func (state *jsonSerializationRecord) escape(unit uint16) {
 const maxScannedJSONStack = 32
 
 func (state *jsonSerializationRecord) openObject(obj *es.Object) {
-	c := state.agent
+	a := state.agent
 	if state.isOnStack(obj) {
-		c.ThrowTypeError("an object that contains itself has no JSON text")
+		a.ThrowTypeError("an object that contains itself has no JSON text")
 	}
 	entry := jsonSerializedObject{
-		walk: jsonWalk{object: obj, isArray: es.IsArray(c, obj.Value())}, isCounted: state.hasRun,
+		walk: jsonWalk{object: obj, isArray: es.IsArray(a, obj.Value())}, isCounted: state.hasRun,
 	}
 	if entry.isCounted {
-		c.Enter(c.Realm(), 1) // Counts the level as a call, as a program that runs at each can make them without end.
+		a.Enter(a.Realm(), 1) // Counts the level as a call, as a program that runs at each can make them without end.
 	}
-	c.CodeRan = false
+	a.CodeRan = false
 	switch {
 	case entry.walk.isArray:
 		state.text.AddUnit('[')
-		entry.walk.length = es.LengthOfArrayLike(c, obj)
+		entry.walk.length = es.LengthOfArrayLike(a, obj)
 	case state.hasPropertyList:
 		state.text.AddUnit('{')
 		entry.walk.keys = state.propertyList
 	default:
 		state.text.AddUnit('{')
 		if len(state.stack) == 0 {
-			entry.walk.keys, _ = es.EnumerableOwnProperties(c, obj, false) // Avoids the cache for a single object.
+			entry.walk.keys, _ = es.EnumerableOwnProperties(a, obj, false) // Avoids the cache for a single object.
 			break
 		}
 		if state.keys == nil {
 			state.keys = new(es.EnumerableKeyCache)
 		}
-		entry.walk.keys = state.keys.Keys(c, obj)
+		entry.walk.keys = state.keys.Keys(a, obj)
 	}
-	state.hasRun = c.CodeRan // Reading the keys or the length runs the traps of a proxy.
+	state.hasRun = a.CodeRan // Reading the keys or the length runs the traps of a proxy.
 	state.stack = appendDoubling(state.stack, entry)
 	if state.onStack != nil {
 		state.onStack[obj] = true

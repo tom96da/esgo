@@ -115,14 +115,14 @@ const (
 )
 
 // setDay sets the parts of the day from first on that args has. Setting the year makes an invalid Date valid.
-func (date *dateObject) setDay(c *es.Agent, args []value.Value, scale timeScale, first int) value.Value {
+func (date *dateObject) setDay(a *es.Agent, args []value.Value, scale timeScale, first int) value.Value {
 	t := scale.fromUTC(date.value)
 	if math.IsNaN(t) && first == yearPart {
 		t = 0
 	}
 	f := fieldsOrZero(t)
 	parts := [dayParts]float64{float64(f.Year), float64(f.Month), float64(f.Date)}
-	toNumbers(c, args, parts[first:])
+	toNumbers(a, args, parts[first:])
 	if math.IsNaN(t) {
 		return value.Number(t)
 	}
@@ -131,11 +131,11 @@ func (date *dateObject) setDay(c *es.Agent, args []value.Value, scale timeScale,
 }
 
 // setClock sets the parts of the time of day from first on that args has.
-func (date *dateObject) setClock(c *es.Agent, args []value.Value, scale timeScale, first int) value.Value {
+func (date *dateObject) setClock(a *es.Agent, args []value.Value, scale timeScale, first int) value.Value {
 	t := scale.fromUTC(date.value)
 	f := fieldsOrZero(t)
 	parts := [clockParts]float64{float64(f.Hour), float64(f.Minute), float64(f.Second), float64(f.Millisecond)}
-	toNumbers(c, args, parts[first:])
+	toNumbers(a, args, parts[first:])
 	if math.IsNaN(t) {
 		return value.Number(t)
 	}
@@ -227,84 +227,84 @@ func (date *dateObject) getUTCSeconds(*es.Agent, []value.Value) value.Value {
 	return date.part(sameTime, func(f datetime.Fields) int { return f.Second })
 }
 
-func (date *dateObject) setDate(c *es.Agent, args []value.Value) value.Value {
-	return date.setDay(c, args, localScale, datePart)
+func (date *dateObject) setDate(a *es.Agent, args []value.Value) value.Value {
+	return date.setDay(a, args, localScale, datePart)
 }
 
-func (date *dateObject) setFullYear(c *es.Agent, args []value.Value) value.Value {
-	return date.setDay(c, args, localScale, yearPart)
+func (date *dateObject) setFullYear(a *es.Agent, args []value.Value) value.Value {
+	return date.setDay(a, args, localScale, yearPart)
 }
 
-func (date *dateObject) setHours(c *es.Agent, args []value.Value) value.Value {
-	return date.setClock(c, args, localScale, hourPart)
+func (date *dateObject) setHours(a *es.Agent, args []value.Value) value.Value {
+	return date.setClock(a, args, localScale, hourPart)
 }
 
-func (date *dateObject) setMilliseconds(c *es.Agent, args []value.Value) value.Value {
-	return date.setClock(c, args, localScale, millisecondPart)
+func (date *dateObject) setMilliseconds(a *es.Agent, args []value.Value) value.Value {
+	return date.setClock(a, args, localScale, millisecondPart)
 }
 
-func (date *dateObject) setMinutes(c *es.Agent, args []value.Value) value.Value {
-	return date.setClock(c, args, localScale, minutePart)
+func (date *dateObject) setMinutes(a *es.Agent, args []value.Value) value.Value {
+	return date.setClock(a, args, localScale, minutePart)
 }
 
-func (date *dateObject) setMonth(c *es.Agent, args []value.Value) value.Value {
-	return date.setDay(c, args, localScale, monthPart)
+func (date *dateObject) setMonth(a *es.Agent, args []value.Value) value.Value {
+	return date.setDay(a, args, localScale, monthPart)
 }
 
-func (date *dateObject) setSeconds(c *es.Agent, args []value.Value) value.Value {
-	return date.setClock(c, args, localScale, secondPart)
+func (date *dateObject) setSeconds(a *es.Agent, args []value.Value) value.Value {
+	return date.setClock(a, args, localScale, secondPart)
 }
 
-func (date *dateObject) setTime(c *es.Agent, args []value.Value) value.Value {
-	date.value = datetime.TimeClip(es.ToNumber(c, es.Argument(args, 0)))
+func (date *dateObject) setTime(a *es.Agent, args []value.Value) value.Value {
+	date.value = datetime.TimeClip(es.ToNumber(a, es.Argument(args, 0)))
 	return value.Number(date.value)
 }
 
-func (date *dateObject) setUTCDate(c *es.Agent, args []value.Value) value.Value {
-	return date.setDay(c, args, utcScale, datePart)
+func (date *dateObject) setUTCDate(a *es.Agent, args []value.Value) value.Value {
+	return date.setDay(a, args, utcScale, datePart)
 }
 
-func (date *dateObject) setUTCFullYear(c *es.Agent, args []value.Value) value.Value {
-	return date.setDay(c, args, utcScale, yearPart)
+func (date *dateObject) setUTCFullYear(a *es.Agent, args []value.Value) value.Value {
+	return date.setDay(a, args, utcScale, yearPart)
 }
 
-func (date *dateObject) setUTCHours(c *es.Agent, args []value.Value) value.Value {
-	return date.setClock(c, args, utcScale, hourPart)
+func (date *dateObject) setUTCHours(a *es.Agent, args []value.Value) value.Value {
+	return date.setClock(a, args, utcScale, hourPart)
 }
 
-func (date *dateObject) setUTCMilliseconds(c *es.Agent, args []value.Value) value.Value {
-	return date.setClock(c, args, utcScale, millisecondPart)
+func (date *dateObject) setUTCMilliseconds(a *es.Agent, args []value.Value) value.Value {
+	return date.setClock(a, args, utcScale, millisecondPart)
 }
 
-func (date *dateObject) setUTCMinutes(c *es.Agent, args []value.Value) value.Value {
-	return date.setClock(c, args, utcScale, minutePart)
+func (date *dateObject) setUTCMinutes(a *es.Agent, args []value.Value) value.Value {
+	return date.setClock(a, args, utcScale, minutePart)
 }
 
-func (date *dateObject) setUTCMonth(c *es.Agent, args []value.Value) value.Value {
-	return date.setDay(c, args, utcScale, monthPart)
+func (date *dateObject) setUTCMonth(a *es.Agent, args []value.Value) value.Value {
+	return date.setDay(a, args, utcScale, monthPart)
 }
 
-func (date *dateObject) setUTCSeconds(c *es.Agent, args []value.Value) value.Value {
-	return date.setClock(c, args, utcScale, secondPart)
+func (date *dateObject) setUTCSeconds(a *es.Agent, args []value.Value) value.Value {
+	return date.setClock(a, args, utcScale, secondPart)
 }
 
 func (date *dateObject) toDateString(*es.Agent, []value.Value) value.Value {
 	return date.text(func(tv float64) string { return datetime.DateString(datetime.FieldsOf(datetime.LocalTime(tv))) })
 }
 
-func (date *dateObject) toISOString(c *es.Agent, _ []value.Value) value.Value {
+func (date *dateObject) toISOString(a *es.Agent, _ []value.Value) value.Value {
 	if math.IsNaN(date.value) {
-		c.ThrowRangeError("an invalid Date has no ISO string")
+		a.ThrowRangeError("an invalid Date has no ISO string")
 	}
 	return goValue(datetime.ISOString(datetime.FieldsOf(date.value)))
 }
 
-func (v anyValue) dateToJSON(c *es.Agent, _ []value.Value) value.Value {
-	obj := es.ToObject(c, v.Value).Value()
-	if tv := es.ToPrimitive(c, obj, es.HintNumber); tv.IsNumber() && !isFinite(tv.Float()) {
+func (v anyValue) dateToJSON(a *es.Agent, _ []value.Value) value.Value {
+	obj := es.ToObject(a, v.Value).Value()
+	if tv := es.ToPrimitive(a, obj, es.HintNumber); tv.IsNumber() && !isFinite(tv.Float()) {
 		return value.Null()
 	}
-	return es.Invoke(c, obj, keyToISOString)
+	return es.Invoke(a, obj, keyToISOString)
 }
 
 var keyToISOString = value.KeyFromGo("toISOString")
@@ -333,16 +333,16 @@ func (date *dateObject) valueOf(*es.Agent, []value.Value) value.Value {
 	return value.Number(date.value)
 }
 
-func (v anyValue) dateToPrimitive(c *es.Agent, args []value.Value) value.Value {
-	obj := requireObject(c, v.Value, "the this value of Date.prototype[Symbol.toPrimitive]")
+func (v anyValue) dateToPrimitive(a *es.Agent, args []value.Value) value.Value {
+	obj := requireObject(a, v.Value, "the this value of Date.prototype[Symbol.toPrimitive]")
 	hint := es.HintString
 	switch name := es.Argument(args, 0); {
 	case !name.IsString():
-		c.ThrowTypeError(es.NotA("the hint", name, "string, number or default"))
+		a.ThrowTypeError(es.NotA("the hint", name, "string, number or default"))
 	case name.Str().ToGo() == "number":
 		hint = es.HintNumber
 	case name.Str().ToGo() != "string" && name.Str().ToGo() != "default":
-		c.ThrowTypeError(es.NotA("the hint", name, "string, number or default"))
+		a.ThrowTypeError(es.NotA("the hint", name, "string, number or default"))
 	}
-	return es.OrdinaryToPrimitive(c, obj, hint)
+	return es.OrdinaryToPrimitive(a, obj, hint)
 }

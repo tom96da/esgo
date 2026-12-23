@@ -78,239 +78,239 @@ var objectBuiltin = es.BuiltinClass{
 	},
 }
 
-func (objectConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
-	if newTarget != nil && newTarget != c.Realm().Intrinsic(es.ObjectConstructor) {
-		return es.OrdinaryCreateFromConstructor(c, newTarget, es.ObjectPrototype).Value()
+func (objectConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+	if newTarget != nil && newTarget != a.Realm().Intrinsic(es.ObjectConstructor) {
+		return es.OrdinaryCreateFromConstructor(a, newTarget, es.ObjectPrototype).Value()
 	}
 	v := es.Argument(args, 0)
 	if v.IsNullish() {
-		return es.NewObject(c, c.Realm().Intrinsic(es.ObjectPrototype)).Value()
+		return es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype)).Value()
 	}
-	return es.ToObject(c, v).Value()
+	return es.ToObject(a, v).Value()
 }
 
-func (objectConstructor) assign(c *es.Agent, args []value.Value) value.Value {
-	target := es.ToObject(c, es.Argument(args, 0))
+func (objectConstructor) assign(a *es.Agent, args []value.Value) value.Value {
+	target := es.ToObject(a, es.Argument(args, 0))
 	for _, source := range args[min(1, len(args)):] {
 		if source.IsNullish() {
 			continue
 		}
-		from := es.ToObject(c, source)
-		for _, k := range from.OwnPropertyKeys(c) {
-			c.Safepoint()
-			if desc, ok := from.GetOwnProperty(c, k); ok && desc.Attrs&es.AttrEnumerable != 0 {
-				es.Set(c, target, k, from.Get(c, k, from.Value()), true)
+		from := es.ToObject(a, source)
+		for _, k := range from.OwnPropertyKeys(a) {
+			a.Safepoint()
+			if desc, ok := from.GetOwnProperty(a, k); ok && desc.Attrs&es.AttrEnumerable != 0 {
+				es.Set(a, target, k, from.Get(a, k, from.Value()), true)
 			}
 		}
 	}
 	return target.Value()
 }
 
-func (objectConstructor) create(c *es.Agent, args []value.Value) value.Value {
+func (objectConstructor) create(a *es.Agent, args []value.Value) value.Value {
 	proto := es.Argument(args, 0)
-	requirePrototype(c, proto, "Object.create")
-	obj := es.NewObject(c, es.ObjectOf(proto))
+	requirePrototype(a, proto, "Object.create")
+	obj := es.NewObject(a, es.ObjectOf(proto))
 	if properties := es.Argument(args, 1); !properties.IsUndefined() {
-		objectDefineProperties(c, obj, properties)
+		objectDefineProperties(a, obj, properties)
 	}
 	return obj.Value()
 }
 
-func (objectConstructor) defineProperties(c *es.Agent, args []value.Value) value.Value {
-	obj := requireObject(c, es.Argument(args, 0), "the target of Object.defineProperties")
-	objectDefineProperties(c, obj, es.Argument(args, 1))
+func (objectConstructor) defineProperties(a *es.Agent, args []value.Value) value.Value {
+	obj := requireObject(a, es.Argument(args, 0), "the target of Object.defineProperties")
+	objectDefineProperties(a, obj, es.Argument(args, 1))
 	return obj.Value()
 }
 
 // objectDefineProperties is ObjectDefineProperties, which defines on obj the properties that the enumerable own
 // properties of properties describe.
-func objectDefineProperties(c *es.Agent, obj *es.Object, properties value.Value) {
-	props := es.ToObject(c, properties)
+func objectDefineProperties(a *es.Agent, obj *es.Object, properties value.Value) {
+	props := es.ToObject(a, properties)
 	type definition struct {
 		key  value.Key
 		desc es.PropertyDescriptor
 	}
 	var descriptors []definition
-	for _, k := range props.OwnPropertyKeys(c) {
-		c.Safepoint()
-		if propDesc, ok := props.GetOwnProperty(c, k); ok && propDesc.Attrs&es.AttrEnumerable != 0 {
-			descObj := props.Get(c, k, props.Value())
-			descriptors = append(descriptors, definition{key: k, desc: es.ToPropertyDescriptor(c, descObj)})
+	for _, k := range props.OwnPropertyKeys(a) {
+		a.Safepoint()
+		if propDesc, ok := props.GetOwnProperty(a, k); ok && propDesc.Attrs&es.AttrEnumerable != 0 {
+			descObj := props.Get(a, k, props.Value())
+			descriptors = append(descriptors, definition{key: k, desc: es.ToPropertyDescriptor(a, descObj)})
 		}
 	}
 	for _, d := range descriptors {
-		c.Safepoint()
-		es.DefinePropertyOrThrow(c, obj, d.key, d.desc)
+		a.Safepoint()
+		es.DefinePropertyOrThrow(a, obj, d.key, d.desc)
 	}
 }
 
-func (objectConstructor) defineProperty(c *es.Agent, args []value.Value) value.Value {
-	obj := requireObject(c, es.Argument(args, 0), "the target of Object.defineProperty")
-	k := es.ToPropertyKey(c, es.Argument(args, 1))
-	es.DefinePropertyOrThrow(c, obj, k, es.ToPropertyDescriptor(c, es.Argument(args, 2)))
+func (objectConstructor) defineProperty(a *es.Agent, args []value.Value) value.Value {
+	obj := requireObject(a, es.Argument(args, 0), "the target of Object.defineProperty")
+	k := es.ToPropertyKey(a, es.Argument(args, 1))
+	es.DefinePropertyOrThrow(a, obj, k, es.ToPropertyDescriptor(a, es.Argument(args, 2)))
 	return obj.Value()
 }
 
-func (objectConstructor) entries(c *es.Agent, args []value.Value) value.Value {
-	keys, values := es.EnumerableOwnProperties(c, es.ToObject(c, es.Argument(args, 0)), true)
+func (objectConstructor) entries(a *es.Agent, args []value.Value) value.Value {
+	keys, values := es.EnumerableOwnProperties(a, es.ToObject(a, es.Argument(args, 0)), true)
 	entries := make([]value.Value, len(keys))
 	for i, k := range keys {
-		entries[i] = es.CreateArrayFromList(c, []value.Value{k.Value(), values[i]}).Value()
+		entries[i] = es.CreateArrayFromList(a, []value.Value{k.Value(), values[i]}).Value()
 	}
-	return es.CreateArrayFromList(c, entries).Value()
+	return es.CreateArrayFromList(a, entries).Value()
 }
 
-func (objectConstructor) freeze(c *es.Agent, args []value.Value) value.Value {
-	return setIntegrityLevelOrThrow(c, es.Argument(args, 0), es.Frozen)
+func (objectConstructor) freeze(a *es.Agent, args []value.Value) value.Value {
+	return setIntegrityLevelOrThrow(a, es.Argument(args, 0), es.Frozen)
 }
 
 // setIntegrityLevelOrThrow brings v to the level when it is an object, and returns v. It throws TypeError if v refuses.
-func setIntegrityLevelOrThrow(c *es.Agent, v value.Value, level es.IntegrityLevel) value.Value {
-	if obj := es.ObjectOf(v); obj != nil && !es.SetIntegrityLevel(c, obj, level) {
-		throwStillExtensible(c)
+func setIntegrityLevelOrThrow(a *es.Agent, v value.Value, level es.IntegrityLevel) value.Value {
+	if obj := es.ObjectOf(v); obj != nil && !es.SetIntegrityLevel(a, obj, level) {
+		throwStillExtensible(a)
 	}
 	return v
 }
 
-func throwStillExtensible(c *es.Agent) {
-	c.ThrowTypeError("the object cannot be made non-extensible")
+func throwStillExtensible(a *es.Agent) {
+	a.ThrowTypeError("the object cannot be made non-extensible")
 }
 
-func (objectConstructor) fromEntries(c *es.Agent, args []value.Value) value.Value {
-	iterable := es.RequireObjectCoercible(c, es.Argument(args, 0), "")
-	obj := es.NewObject(c, c.Realm().Intrinsic(es.ObjectPrototype))
-	addEntriesFromIterable(c, iterable, func(k, v value.Value) {
-		es.CreateDataPropertyOrThrow(c, obj, es.ToPropertyKey(c, k), v)
+func (objectConstructor) fromEntries(a *es.Agent, args []value.Value) value.Value {
+	iterable := es.RequireObjectCoercible(a, es.Argument(args, 0), "")
+	obj := es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype))
+	addEntriesFromIterable(a, iterable, func(k, v value.Value) {
+		es.CreateDataPropertyOrThrow(a, obj, es.ToPropertyKey(a, k), v)
 	})
 	return obj.Value()
 }
 
-func (objectConstructor) getOwnPropertyDescriptor(c *es.Agent, args []value.Value) value.Value {
-	obj := es.ToObject(c, es.Argument(args, 0))
-	k := es.ToPropertyKey(c, es.Argument(args, 1))
-	desc, ok := obj.GetOwnProperty(c, k)
+func (objectConstructor) getOwnPropertyDescriptor(a *es.Agent, args []value.Value) value.Value {
+	obj := es.ToObject(a, es.Argument(args, 0))
+	k := es.ToPropertyKey(a, es.Argument(args, 1))
+	desc, ok := obj.GetOwnProperty(a, k)
 	if !ok {
 		return value.Undefined()
 	}
-	return es.FromPropertyDescriptor(c, desc).Value()
+	return es.FromPropertyDescriptor(a, desc).Value()
 }
 
-func (objectConstructor) getOwnPropertyDescriptors(c *es.Agent, args []value.Value) value.Value {
-	obj := es.ToObject(c, es.Argument(args, 0))
-	descriptors := es.NewObject(c, c.Realm().Intrinsic(es.ObjectPrototype))
-	for _, k := range obj.OwnPropertyKeys(c) {
-		c.Safepoint()
-		if desc, ok := obj.GetOwnProperty(c, k); ok {
-			es.CreateDataPropertyOrThrow(c, descriptors, k, es.FromPropertyDescriptor(c, desc).Value())
+func (objectConstructor) getOwnPropertyDescriptors(a *es.Agent, args []value.Value) value.Value {
+	obj := es.ToObject(a, es.Argument(args, 0))
+	descriptors := es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype))
+	for _, k := range obj.OwnPropertyKeys(a) {
+		a.Safepoint()
+		if desc, ok := obj.GetOwnProperty(a, k); ok {
+			es.CreateDataPropertyOrThrow(a, descriptors, k, es.FromPropertyDescriptor(a, desc).Value())
 		}
 	}
 	return descriptors.Value()
 }
 
-func (objectConstructor) getOwnPropertyNames(c *es.Agent, args []value.Value) value.Value {
-	keys := es.ToObject(c, es.Argument(args, 0)).OwnPropertyKeys(c)
-	return arrayOfKeys(c, slices.DeleteFunc(keys, value.Key.IsSymbol))
+func (objectConstructor) getOwnPropertyNames(a *es.Agent, args []value.Value) value.Value {
+	keys := es.ToObject(a, es.Argument(args, 0)).OwnPropertyKeys(a)
+	return arrayOfKeys(a, slices.DeleteFunc(keys, value.Key.IsSymbol))
 }
 
-func (objectConstructor) getOwnPropertySymbols(c *es.Agent, args []value.Value) value.Value {
-	keys := es.ToObject(c, es.Argument(args, 0)).OwnPropertyKeys(c)
-	return arrayOfKeys(c, slices.DeleteFunc(keys, func(k value.Key) bool { return !k.IsSymbol() }))
+func (objectConstructor) getOwnPropertySymbols(a *es.Agent, args []value.Value) value.Value {
+	keys := es.ToObject(a, es.Argument(args, 0)).OwnPropertyKeys(a)
+	return arrayOfKeys(a, slices.DeleteFunc(keys, func(k value.Key) bool { return !k.IsSymbol() }))
 }
 
-func (objectConstructor) getPrototypeOf(c *es.Agent, args []value.Value) value.Value {
-	return orNull(es.ToObject(c, es.Argument(args, 0)).GetPrototypeOf(c))
+func (objectConstructor) getPrototypeOf(a *es.Agent, args []value.Value) value.Value {
+	return orNull(es.ToObject(a, es.Argument(args, 0)).GetPrototypeOf(a))
 }
 
-func (objectConstructor) groupBy(c *es.Agent, args []value.Value) value.Value {
+func (objectConstructor) groupBy(a *es.Agent, args []value.Value) value.Value {
 	var keys []value.Key
 	groups := map[value.Key][]value.Value{}
-	es.GroupBy(c, es.Argument(args, 0), es.Argument(args, 1), "Object.groupBy", func(key, v value.Value) {
-		k := es.ToPropertyKey(c, key)
+	es.GroupBy(a, es.Argument(args, 0), es.Argument(args, 1), "Object.groupBy", func(key, v value.Value) {
+		k := es.ToPropertyKey(a, key)
 		if _, ok := groups[k]; !ok {
 			keys = append(keys, k)
 		}
 		groups[k] = append(groups[k], v)
 	})
-	obj := es.NewObject(c, nil)
+	obj := es.NewObject(a, nil)
 	for _, k := range keys {
-		es.CreateDataPropertyOrThrow(c, obj, k, es.CreateArrayFromList(c, groups[k]).Value())
+		es.CreateDataPropertyOrThrow(a, obj, k, es.CreateArrayFromList(a, groups[k]).Value())
 	}
 	return obj.Value()
 }
 
-func (objectConstructor) hasOwn(c *es.Agent, args []value.Value) value.Value {
-	obj := es.ToObject(c, es.Argument(args, 0))
-	return value.Bool(es.HasOwnProperty(c, obj, es.ToPropertyKey(c, es.Argument(args, 1))))
+func (objectConstructor) hasOwn(a *es.Agent, args []value.Value) value.Value {
+	obj := es.ToObject(a, es.Argument(args, 0))
+	return value.Bool(es.HasOwnProperty(a, obj, es.ToPropertyKey(a, es.Argument(args, 1))))
 }
 
 func (objectConstructor) is(_ *es.Agent, args []value.Value) value.Value {
 	return value.Bool(value.SameValue(es.Argument(args, 0), es.Argument(args, 1)))
 }
 
-func (objectConstructor) isExtensible(c *es.Agent, args []value.Value) value.Value {
+func (objectConstructor) isExtensible(a *es.Agent, args []value.Value) value.Value {
 	obj := es.ObjectOf(es.Argument(args, 0))
-	return value.Bool(obj != nil && obj.IsExtensible(c))
+	return value.Bool(obj != nil && obj.IsExtensible(a))
 }
 
-func (objectConstructor) isFrozen(c *es.Agent, args []value.Value) value.Value {
+func (objectConstructor) isFrozen(a *es.Agent, args []value.Value) value.Value {
 	obj := es.ObjectOf(es.Argument(args, 0))
-	return value.Bool(obj == nil || es.TestIntegrityLevel(c, obj, es.Frozen))
+	return value.Bool(obj == nil || es.TestIntegrityLevel(a, obj, es.Frozen))
 }
 
-func (objectConstructor) isSealed(c *es.Agent, args []value.Value) value.Value {
+func (objectConstructor) isSealed(a *es.Agent, args []value.Value) value.Value {
 	obj := es.ObjectOf(es.Argument(args, 0))
-	return value.Bool(obj == nil || es.TestIntegrityLevel(c, obj, es.Sealed))
+	return value.Bool(obj == nil || es.TestIntegrityLevel(a, obj, es.Sealed))
 }
 
-func (objectConstructor) keys(c *es.Agent, args []value.Value) value.Value {
-	keys, _ := es.EnumerableOwnProperties(c, es.ToObject(c, es.Argument(args, 0)), false)
-	return arrayOfKeys(c, keys)
+func (objectConstructor) keys(a *es.Agent, args []value.Value) value.Value {
+	keys, _ := es.EnumerableOwnProperties(a, es.ToObject(a, es.Argument(args, 0)), false)
+	return arrayOfKeys(a, keys)
 }
 
-func (objectConstructor) preventExtensions(c *es.Agent, args []value.Value) value.Value {
+func (objectConstructor) preventExtensions(a *es.Agent, args []value.Value) value.Value {
 	v := es.Argument(args, 0)
-	if obj := es.ObjectOf(v); obj != nil && !obj.PreventExtensions(c) {
-		throwStillExtensible(c)
+	if obj := es.ObjectOf(v); obj != nil && !obj.PreventExtensions(a) {
+		throwStillExtensible(a)
 	}
 	return v
 }
 
-func (objectConstructor) seal(c *es.Agent, args []value.Value) value.Value {
-	return setIntegrityLevelOrThrow(c, es.Argument(args, 0), es.Sealed)
+func (objectConstructor) seal(a *es.Agent, args []value.Value) value.Value {
+	return setIntegrityLevelOrThrow(a, es.Argument(args, 0), es.Sealed)
 }
 
-func (objectConstructor) setPrototypeOf(c *es.Agent, args []value.Value) value.Value {
-	v, proto := es.RequireObjectCoercible(c, es.Argument(args, 0), ""), es.Argument(args, 1)
-	requirePrototype(c, proto, "Object.setPrototypeOf")
-	if obj := es.ObjectOf(v); obj != nil && !obj.SetPrototypeOf(c, es.ObjectOf(proto)) {
-		throwFixedPrototype(c)
+func (objectConstructor) setPrototypeOf(a *es.Agent, args []value.Value) value.Value {
+	v, proto := es.RequireObjectCoercible(a, es.Argument(args, 0), ""), es.Argument(args, 1)
+	requirePrototype(a, proto, "Object.setPrototypeOf")
+	if obj := es.ObjectOf(v); obj != nil && !obj.SetPrototypeOf(a, es.ObjectOf(proto)) {
+		throwFixedPrototype(a)
 	}
 	return v
 }
 
-func throwFixedPrototype(c *es.Agent) {
-	c.ThrowTypeError("the prototype of the object cannot be changed")
+func throwFixedPrototype(a *es.Agent) {
+	a.ThrowTypeError("the prototype of the object cannot be changed")
 }
 
-func (objectConstructor) values(c *es.Agent, args []value.Value) value.Value {
-	_, values := es.EnumerableOwnProperties(c, es.ToObject(c, es.Argument(args, 0)), true)
-	return es.CreateArrayFromList(c, values).Value()
+func (objectConstructor) values(a *es.Agent, args []value.Value) value.Value {
+	_, values := es.EnumerableOwnProperties(a, es.ToObject(a, es.Argument(args, 0)), true)
+	return es.CreateArrayFromList(a, values).Value()
 }
 
-func (recv objectPrototype) hasOwnProperty(c *es.Agent, args []value.Value) value.Value {
-	k := es.ToPropertyKey(c, es.Argument(args, 0))
-	return value.Bool(es.HasOwnProperty(c, es.ToObject(c, recv.this), k))
+func (recv objectPrototype) hasOwnProperty(a *es.Agent, args []value.Value) value.Value {
+	k := es.ToPropertyKey(a, es.Argument(args, 0))
+	return value.Bool(es.HasOwnProperty(a, es.ToObject(a, recv.this), k))
 }
 
-func (recv objectPrototype) isPrototypeOf(c *es.Agent, args []value.Value) value.Value {
+func (recv objectPrototype) isPrototypeOf(a *es.Agent, args []value.Value) value.Value {
 	target := es.ObjectOf(es.Argument(args, 0))
 	if target == nil {
 		return value.False()
 	}
-	obj := es.ToObject(c, recv.this)
+	obj := es.ToObject(a, recv.this)
 	for {
-		c.Safepoint()
-		if target = target.GetPrototypeOf(c); target == nil {
+		a.Safepoint()
+		if target = target.GetPrototypeOf(a); target == nil {
 			return value.False()
 		}
 		if target == obj {
@@ -319,30 +319,30 @@ func (recv objectPrototype) isPrototypeOf(c *es.Agent, args []value.Value) value
 	}
 }
 
-func (recv objectPrototype) propertyIsEnumerable(c *es.Agent, args []value.Value) value.Value {
-	k := es.ToPropertyKey(c, es.Argument(args, 0))
-	desc, ok := es.ToObject(c, recv.this).GetOwnProperty(c, k)
+func (recv objectPrototype) propertyIsEnumerable(a *es.Agent, args []value.Value) value.Value {
+	k := es.ToPropertyKey(a, es.Argument(args, 0))
+	desc, ok := es.ToObject(a, recv.this).GetOwnProperty(a, k)
 	return value.Bool(ok && desc.Attrs&es.AttrEnumerable != 0)
 }
 
-func (recv objectPrototype) toLocaleString(c *es.Agent, _ []value.Value) value.Value {
-	return es.Invoke(c, recv.this, keyToString)
+func (recv objectPrototype) toLocaleString(a *es.Agent, _ []value.Value) value.Value {
+	return es.Invoke(a, recv.this, keyToString)
 }
 
-func (recv objectPrototype) toString(c *es.Agent, _ []value.Value) value.Value {
+func (recv objectPrototype) toString(a *es.Agent, _ []value.Value) value.Value {
 	switch {
 	case recv.this.IsUndefined():
 		return goValue("[object Undefined]")
 	case recv.this.IsNull():
 		return goValue("[object Null]")
 	}
-	obj := es.ToObject(c, recv.this)
-	isArray := es.IsArray(c, obj.Value()) // Throws for a revoked proxy before the tag is read.
-	tag := obj.Get(c, keyToStringTag, obj.Value())
+	obj := es.ToObject(a, recv.this)
+	isArray := es.IsArray(a, obj.Value()) // Throws for a revoked proxy before the tag is read.
+	tag := obj.Get(a, keyToStringTag, obj.Value())
 	if !tag.IsString() {
 		tag = goValue(builtinTag(obj, isArray))
 	}
-	return es.Concat(c, es.GoString("[object "), tag.Str(), es.GoString("]")).Value()
+	return es.Concat(a, es.GoString("[object "), tag.Str(), es.GoString("]")).Value()
 }
 
 // builtinTag is the tag that Object.prototype.toString gives obj by its internal slots.
@@ -369,35 +369,35 @@ func builtinTag(obj *es.Object, isArray bool) string {
 	return "Object"
 }
 
-func (recv objectPrototype) valueOf(c *es.Agent, _ []value.Value) value.Value {
-	return es.ToObject(c, recv.this).Value()
+func (recv objectPrototype) valueOf(a *es.Agent, _ []value.Value) value.Value {
+	return es.ToObject(a, recv.this).Value()
 }
 
 // getProto is the getter of __proto__.
-func (recv objectPrototype) getProto(c *es.Agent) value.Value {
-	return orNull(es.ToObject(c, recv.this).GetPrototypeOf(c))
+func (recv objectPrototype) getProto(a *es.Agent) value.Value {
+	return orNull(es.ToObject(a, recv.this).GetPrototypeOf(a))
 }
 
 // setProto is the setter of __proto__.
-func (recv objectPrototype) setProto(c *es.Agent, proto value.Value) {
+func (recv objectPrototype) setProto(a *es.Agent, proto value.Value) {
 	if recv.this.IsNullish() {
-		c.ThrowTypeError(
+		a.ThrowTypeError(
 			es.NotA("the this value of Object.prototype.__proto__", recv.this, "a value that converts to an object"))
 	}
 	obj := es.ObjectOf(recv.this)
 	if obj == nil || !proto.IsObject() && !proto.IsNull() {
 		return
 	}
-	if !obj.SetPrototypeOf(c, es.ObjectOf(proto)) {
-		throwFixedPrototype(c)
+	if !obj.SetPrototypeOf(a, es.ObjectOf(proto)) {
+		throwFixedPrototype(a)
 	}
 }
 
 // defineGetter is __defineGetter__.
-func (recv objectPrototype) defineGetter(c *es.Agent, args []value.Value) value.Value {
-	obj := es.ToObject(c, recv.this)
-	getter := callable(c, es.Argument(args, 1), "the getter of Object.prototype.__defineGetter__")
-	es.DefinePropertyOrThrow(c, obj, es.ToPropertyKey(c, es.Argument(args, 0)), es.PropertyDescriptor{
+func (recv objectPrototype) defineGetter(a *es.Agent, args []value.Value) value.Value {
+	obj := es.ToObject(a, recv.this)
+	getter := callable(a, es.Argument(args, 1), "the getter of Object.prototype.__defineGetter__")
+	es.DefinePropertyOrThrow(a, obj, es.ToPropertyKey(a, es.Argument(args, 0)), es.PropertyDescriptor{
 		Get: getter.Value(), Attrs: es.AttrEnumerable | es.AttrConfigurable,
 		Has: es.HasGet | es.HasEnumerable | es.HasConfigurable,
 	})
@@ -405,10 +405,10 @@ func (recv objectPrototype) defineGetter(c *es.Agent, args []value.Value) value.
 }
 
 // defineSetter is __defineSetter__.
-func (recv objectPrototype) defineSetter(c *es.Agent, args []value.Value) value.Value {
-	obj := es.ToObject(c, recv.this)
-	setter := callable(c, es.Argument(args, 1), "the setter of Object.prototype.__defineSetter__")
-	es.DefinePropertyOrThrow(c, obj, es.ToPropertyKey(c, es.Argument(args, 0)), es.PropertyDescriptor{
+func (recv objectPrototype) defineSetter(a *es.Agent, args []value.Value) value.Value {
+	obj := es.ToObject(a, recv.this)
+	setter := callable(a, es.Argument(args, 1), "the setter of Object.prototype.__defineSetter__")
+	es.DefinePropertyOrThrow(a, obj, es.ToPropertyKey(a, es.Argument(args, 0)), es.PropertyDescriptor{
 		Set: setter.Value(), Attrs: es.AttrEnumerable | es.AttrConfigurable,
 		Has: es.HasSet | es.HasEnumerable | es.HasConfigurable,
 	})
@@ -416,28 +416,28 @@ func (recv objectPrototype) defineSetter(c *es.Agent, args []value.Value) value.
 }
 
 // lookupGetter is __lookupGetter__.
-func (recv objectPrototype) lookupGetter(c *es.Agent, args []value.Value) value.Value {
-	if desc, ok := recv.lookupProperty(c, es.Argument(args, 0)); ok && desc.IsAccessor() {
+func (recv objectPrototype) lookupGetter(a *es.Agent, args []value.Value) value.Value {
+	if desc, ok := recv.lookupProperty(a, es.Argument(args, 0)); ok && desc.IsAccessor() {
 		return desc.Get
 	}
 	return value.Undefined()
 }
 
 // lookupSetter is __lookupSetter__.
-func (recv objectPrototype) lookupSetter(c *es.Agent, args []value.Value) value.Value {
-	if desc, ok := recv.lookupProperty(c, es.Argument(args, 0)); ok && desc.IsAccessor() {
+func (recv objectPrototype) lookupSetter(a *es.Agent, args []value.Value) value.Value {
+	if desc, ok := recv.lookupProperty(a, es.Argument(args, 0)); ok && desc.IsAccessor() {
 		return desc.Set
 	}
 	return value.Undefined()
 }
 
 // lookupProperty returns the property key of the this value, its own or the first that it inherits.
-func (recv objectPrototype) lookupProperty(c *es.Agent, key value.Value) (es.PropertyDescriptor, bool) {
-	obj := es.ToObject(c, recv.this)
-	k := es.ToPropertyKey(c, key)
-	for ; obj != nil; obj = obj.GetPrototypeOf(c) {
-		c.Safepoint()
-		if desc, ok := obj.GetOwnProperty(c, k); ok {
+func (recv objectPrototype) lookupProperty(a *es.Agent, key value.Value) (es.PropertyDescriptor, bool) {
+	obj := es.ToObject(a, recv.this)
+	k := es.ToPropertyKey(a, key)
+	for ; obj != nil; obj = obj.GetPrototypeOf(a) {
+		a.Safepoint()
+		if desc, ok := obj.GetOwnProperty(a, k); ok {
 			return desc, true
 		}
 	}

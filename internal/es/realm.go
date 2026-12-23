@@ -154,15 +154,15 @@ func (HostDefined[T]) Of(r *Realm) *T {
 var objectPrototypeKind = &ObjectKind{Name: "Object", SetPrototypeOf: setImmutablePrototype}
 
 // setImmutablePrototype is SetImmutablePrototype, which only accepts the current prototype.
-func setImmutablePrototype(c *Agent, o, proto *Object) bool {
-	return proto == o.GetPrototypeOf(c)
+func setImmutablePrototype(a *Agent, o, proto *Object) bool {
+	return proto == o.GetPrototypeOf(a)
 }
 
 // NewRealm returns a realm with a global object and only the intrinsics that no other object can be made without.
-func NewRealm(c *Agent) *Realm {
+func NewRealm(a *Agent) *Realm {
 	r := &Realm{}
 	objectProto := &ordinary{}
-	InitHeader(c, &objectProto.Object, nil, objectPrototypeKind)
+	InitHeader(a, &objectProto.Object, nil, objectPrototypeKind)
 	objectProto.slots = objectProto.inline[:0:inlineSlots]
 	objectProto.MakePrototype()
 	r.SetIntrinsic(ObjectPrototype, &objectProto.Object)
@@ -170,12 +170,12 @@ func NewRealm(c *Agent) *Realm {
 	returnUndefined := &Code{CallN: func(*Agent, *Function, value.Value, []value.Value) value.Value {
 		return value.Undefined()
 	}}
-	functionProto := &NewFunction(c, &objectProto.Object, returnUndefined, r).Object
+	functionProto := &NewFunction(a, &objectProto.Object, returnUndefined, r).Object
 	functionProto.MakePrototype()
 	r.SetIntrinsic(FunctionPrototype, functionProto)
 
-	throwTypeErrorBuiltin.Create(c, r)
-	r.global = NewObject(c, &objectProto.Object)
+	throwTypeErrorBuiltin.Create(a, r)
+	r.global = NewObject(a, &objectProto.Object)
 	return r
 }
 
@@ -187,8 +187,8 @@ var throwTypeErrorBuiltin = BuiltinFunction[throwTypeErrorFunction]{
 	Intrinsic: ThrowTypeError, Method: throwTypeErrorFunction.call, Fixed: true,
 }
 
-func (throwTypeErrorFunction) call(c *Agent, _ []value.Value) value.Value {
-	c.ThrowTypeError(`"caller", "callee" and "arguments" cannot be accessed` +
+func (throwTypeErrorFunction) call(a *Agent, _ []value.Value) value.Value {
+	a.ThrowTypeError(`"caller", "callee" and "arguments" cannot be accessed` +
 		" on strict functions and their arguments objects")
 	return value.Undefined()
 }

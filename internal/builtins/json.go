@@ -37,16 +37,16 @@ func (jsonFunctions) isRawJSON(_ *es.Agent, args []value.Value) value.Value {
 	return value.Bool(obj != nil && isRawJSONObject(obj))
 }
 
-func (jsonFunctions) rawJSON(c *es.Agent, args []value.Value) value.Value {
-	text := es.ToString(c, es.Argument(args, 0))
+func (jsonFunctions) rawJSON(a *es.Agent, args []value.Value) value.Value {
+	text := es.ToString(a, es.Argument(args, 0))
 	// The text of an object or of an array, and white space around a text, start and end with other code units.
 	if !isRawJSONEdge(text.CharCodeAt(0)) && text.CharCodeAt(0) != '-' || !isRawJSONEdge(text.CharCodeAt(text.Len()-1)) {
-		c.ThrowSyntaxError(es.NotA("the argument of JSON.rawJSON", text.Value(), "the JSON text of a primitive value"))
+		a.ThrowSyntaxError(es.NotA("the argument of JSON.rawJSON", text.Value(), "the JSON text of a primitive value"))
 	}
-	parseJSON(c, text, nil)
-	obj := es.Create(c, nil, rawJSONKind, new(es.Object))
-	es.CreateDataPropertyOrThrow(c, obj, keyRawJSON, text.Value())
-	es.SetIntegrityLevel(c, obj, es.Frozen)
+	parseJSON(a, text, nil)
+	obj := es.Create(a, nil, rawJSONKind, new(es.Object))
+	es.CreateDataPropertyOrThrow(a, obj, keyRawJSON, text.Value())
+	es.SetIntegrityLevel(a, obj, es.Frozen)
 	return obj.Value()
 }
 

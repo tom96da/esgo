@@ -22,8 +22,8 @@ var (
 func goValue(g string) value.Value { return es.GoString(g).Value() }
 
 // newAnonymousFunction is CreateBuiltinFunction for a function without a name, which a built-in makes while it runs.
-func newAnonymousFunction(c *es.Agent, length int, steps es.Native) value.Value {
-	return es.NewNative(c, c.Realm(), value.Empty().Value(), length, steps).Value()
+func newAnonymousFunction(a *es.Agent, length int, steps es.Native) value.Value {
+	return es.NewNative(a, a.Realm(), value.Empty().Value(), length, steps).Value()
 }
 
 // primitiveOf returns v when it is a primitive of the kind k, or the primitive of that kind that v wraps.
@@ -39,35 +39,35 @@ func primitiveOf(v value.Value, k value.Kind) (value.Value, bool) {
 }
 
 // callable returns f as an object, and throws TypeError when it is not callable. A message names f by its role.
-func callable(c *es.Agent, f value.Value, role string) *es.Object {
+func callable(a *es.Agent, f value.Value, role string) *es.Object {
 	obj := es.ObjectOf(f)
 	if obj == nil || !obj.IsCallable() {
-		c.ThrowTypeError(es.NotA(role, f, "a function"))
+		a.ThrowTypeError(es.NotA(role, f, "a function"))
 	}
 	return obj
 }
 
 // requireObject returns v as an object, and throws TypeError when it is none. A message names v by its role.
-func requireObject(c *es.Agent, v value.Value, role string) *es.Object {
+func requireObject(a *es.Agent, v value.Value, role string) *es.Object {
 	obj := es.ObjectOf(v)
 	if obj == nil {
-		c.ThrowTypeError(es.NotA(role, v, "an object"))
+		a.ThrowTypeError(es.NotA(role, v, "an object"))
 	}
 	return obj
 }
 
 // requireWeakKey throws TypeError when k cannot be held weakly. A message names k by its role.
-func requireWeakKey(c *es.Agent, k value.Value, role string) {
-	if !es.CanBeHeldWeakly(c, k) {
-		c.ThrowTypeError(es.NotA(role, k, "an object or a symbol that is not registered"))
+func requireWeakKey(a *es.Agent, k value.Value, role string) {
+	if !es.CanBeHeldWeakly(a, k) {
+		a.ThrowTypeError(es.NotA(role, k, "an object or a symbol that is not registered"))
 	}
 }
 
 // requirePrototype throws TypeError when proto is neither an object nor null. The function called name takes it as a
 // prototype.
-func requirePrototype(c *es.Agent, proto value.Value, name string) {
+func requirePrototype(a *es.Agent, proto value.Value, name string) {
 	if !proto.IsObject() && !proto.IsNull() {
-		c.ThrowTypeError(es.NotA("the prototype of "+name, proto, "an object or null"))
+		a.ThrowTypeError(es.NotA("the prototype of "+name, proto, "an object or null"))
 	}
 }
 
@@ -75,39 +75,39 @@ func requirePrototype(c *es.Agent, proto value.Value, name string) {
 const tooManyElements = "an array cannot have more than 2^53 - 1 elements"
 
 // throwTooManyElements throws TypeError for an array whose length would pass 2^53 - 1.
-func throwTooManyElements(c *es.Agent) {
-	c.ThrowTypeError(tooManyElements)
+func throwTooManyElements(a *es.Agent) {
+	a.ThrowTypeError(tooManyElements)
 }
 
 // clamp returns the nearest to n of the numbers from 0 to upper.
 func clamp(n, upper float64) float64 { return min(max(n, 0), upper) }
 
 // toClampedEnd returns the end of a range, which is length when v is undefined and clamped as its start otherwise.
-func toClampedEnd(c *es.Agent, v value.Value, length float64) float64 {
+func toClampedEnd(a *es.Agent, v value.Value, length float64) float64 {
 	if v.IsUndefined() {
 		return length
 	}
-	return es.ToClampedIndex(c, v, length)
+	return es.ToClampedIndex(a, v, length)
 }
 
 // addString adds s to builder, and throws RangeError once the string is too long.
-func addString(c *es.Agent, builder *value.Builder, s value.String) {
-	addSubstring(c, builder, s, 0, s.Len())
+func addString(a *es.Agent, builder *value.Builder, s value.String) {
+	addSubstring(a, builder, s, 0, s.Len())
 }
 
 // addSubstring adds the units of s from i up to but not including j as addString adds a string.
-func addSubstring(c *es.Agent, builder *value.Builder, s value.String, i, j int) {
+func addSubstring(a *es.Agent, builder *value.Builder, s value.String, i, j int) {
 	builder.AddString(s, i, j)
 	if builder.Len() > value.MaxLength {
-		es.ThrowInvalidStringLength(c)
+		es.ThrowInvalidStringLength(a)
 	}
 }
 
 // buildString returns the string that builder holds, and throws RangeError past the maximum length.
-func buildString(c *es.Agent, builder *value.Builder) value.String {
+func buildString(a *es.Agent, builder *value.Builder) value.String {
 	s, ok := builder.Build()
 	if !ok {
-		es.ThrowInvalidStringLength(c)
+		es.ThrowInvalidStringLength(a)
 	}
 	return s
 }
@@ -139,10 +139,10 @@ func orNull(obj *es.Object) value.Value {
 	return obj.Value()
 }
 
-func arrayOfKeys(c *es.Agent, keys []value.Key) value.Value {
+func arrayOfKeys(a *es.Agent, keys []value.Key) value.Value {
 	list := make([]value.Value, len(keys))
 	for i, k := range keys {
 		list[i] = k.Value()
 	}
-	return es.CreateArrayFromList(c, list).Value()
+	return es.CreateArrayFromList(a, list).Value()
 }

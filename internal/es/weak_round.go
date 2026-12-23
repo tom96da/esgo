@@ -42,11 +42,11 @@ type weakMember struct {
 const weakStep = 10000
 
 // add makes data, which gets its first key, a member.
-func (rounds *weakRounds) add(c *Agent, data *WeakCollection) {
+func (rounds *weakRounds) add(a *Agent, data *WeakCollection) {
 	rounds.members = append(rounds.members, weakMember{data: weak.Make(data), keys: data.keys})
 	if !rounds.running {
 		rounds.running = true
-		startHalfAfterGC(c)
+		startHalfAfterGC(a)
 	}
 }
 
@@ -55,34 +55,34 @@ func (rounds *weakRounds) add(c *Agent, data *WeakCollection) {
 type probe struct{ _ *probe }
 
 // startHalfAfterGC starts the next half of a round after a full garbage collection that begins after the call.
-func startHalfAfterGC(c *Agent) {
+func startHalfAfterGC(a *Agent) {
 	// Keeps the cleanup from holding the agent, which would then never be freed.
 	runtime.AddCleanup(&probe{}, func(agent weak.Pointer[Agent]) {
-		if c := agent.Value(); c != nil {
-			c.RequestSafepoint(startWeakHalf)
+		if a := agent.Value(); a != nil {
+			a.RequestSafepoint(startWeakHalf)
 		}
-	}, weak.Make(c))
+	}, weak.Make(a))
 }
 
-func startWeakHalf(c *Agent) {
-	rounds := &c.weakRounds
+func startWeakHalf(a *Agent) {
+	rounds := &a.weakRounds
 	rounds.first = !rounds.first
 	if rounds.first {
 		rounds.round++
 	}
 	rounds.next, rounds.from, rounds.packed, rounds.kept = 0, 0, 0, 0
-	stepWeakHalf(c)
+	stepWeakHalf(a)
 }
 
 // stepWeakHalf goes over as many keys as a step may, and leaves the others to the next step.
-func stepWeakHalf(c *Agent) {
-	rounds := &c.weakRounds
+func stepWeakHalf(a *Agent) {
+	rounds := &a.weakRounds
 	for left := weakStep; rounds.next < len(rounds.members); {
 		if left <= 0 {
-			agent := weak.Make(c)
+			agent := weak.Make(a)
 			time.AfterFunc(time.Millisecond, func() { // Lets the program run between two steps.
-				if c := agent.Value(); c != nil {
-					c.RequestSafepoint(stepWeakHalf)
+				if a := agent.Value(); a != nil {
+					a.RequestSafepoint(stepWeakHalf)
 				}
 			})
 			return
@@ -94,7 +94,7 @@ func stepWeakHalf(c *Agent) {
 		rounds.members = slices.Clone(rounds.members) // Keeps a list that once was long from staying.
 	}
 	if rounds.running = rounds.kept > 0; rounds.running {
-		startHalfAfterGC(c)
+		startHalfAfterGC(a)
 	}
 }
 

@@ -29,7 +29,7 @@ const (
 
 // frame is the activation of a function, or of top-level code.
 type frame struct {
-	c     *es.Agent
+	agent *es.Agent
 	fn    *function
 	obj   *es.Function // The running function object, nil for top-level code.
 	slots []value.Value
@@ -80,12 +80,12 @@ func (u *unit) function(src *ir.Function) *function {
 
 // stub fills the code slot of src with entries that compile it on the first call.
 func (u *unit) stub(src *ir.Function, code *es.Code) {
-	code.CallN = func(c *es.Agent, f *es.Function, this value.Value, args []value.Value) value.Value {
-		return u.compiled(src).callN(c, f, this, args)
+	code.CallN = func(a *es.Agent, f *es.Function, this value.Value, args []value.Value) value.Value {
+		return u.compiled(src).callN(a, f, this, args)
 	}
 	if isConstructor(src) {
-		code.Construct = func(c *es.Agent, f *es.Function, args []value.Value, newTarget *es.Object) value.Value {
-			return u.compiled(src).construct(c, f, args, newTarget)
+		code.Construct = func(a *es.Agent, f *es.Function, args []value.Value, newTarget *es.Object) value.Value {
+			return u.compiled(src).construct(a, f, args, newTarget)
 		}
 	}
 }
@@ -117,12 +117,12 @@ func (u *unit) compiled(src *ir.Function) *function {
 
 // push takes the frame of a call at the current depth with its slots on the value stack. The function object f is nil
 // for top-level code.
-func (fn *function) push(c *es.Agent, f *es.Function, caps []*es.Cell) (*frame, es.StackMark) {
-	frm := fn.in.frameAt(c.Depth()) // Avoids allocating a frame per call.
-	mark := c.Stack.Mark()
+func (fn *function) push(a *es.Agent, f *es.Function, caps []*es.Cell) (*frame, es.StackMark) {
+	frm := fn.in.frameAt(a.Depth()) // Avoids allocating a frame per call.
+	mark := a.Stack.Mark()
 	// Avoids writing the whole frame, whose other fields are empty or written before they are read.
 	frm.fn, frm.obj, frm.caps, frm.ret = fn, f, caps, value.Undefined()
-	frm.slots = c.Stack.Alloc(len(fn.boxed))
+	frm.slots = a.Stack.Alloc(len(fn.boxed))
 	return frm, mark
 }
 
@@ -132,55 +132,55 @@ func (frm *frame) release() {
 	frm.fn, frm.obj, frm.caps, frm.ret, frm.defs = nil, nil, nil, value.Undefined(), nil
 }
 
-func (fn *function) callN(c *es.Agent, fobj *es.Function, this value.Value, args []value.Value) value.Value {
-	c.Safepoint()
-	saved := c.Enter(fobj.Realm, fn.weight)
+func (fn *function) callN(a *es.Agent, fobj *es.Function, this value.Value, args []value.Value) value.Value {
+	a.Safepoint()
+	saved := a.Enter(fobj.Realm, fn.weight)
 	if kind := fn.src.Kind; kind == ir.FuncClassCtor || kind == ir.FuncDerivedCtor {
-		es.ThrowClassConstructorCall(c, fn.src.Name)
+		es.ThrowClassConstructorCall(a, fn.src.Name)
 	}
 	if fn.resumable {
-		v := fn.start(c, fobj, fn.bindThis(c, this), args)
-		c.Leave(saved, fn.weight)
+		v := fn.start(a, fobj, fn.bindThis(a, this), args)
+		a.Leave(saved, fn.weight)
 		return v
 	}
-	frm, mark := fn.push(c, fobj, fobj.Captures)
-	fn.prologue(frm, fn.bindThis(c, this), args, value.Undefined())
+	frm, mark := fn.push(a, fobj, fobj.Captures)
+	fn.prologue(frm, fn.bindThis(a, this), args, value.Undefined())
 	v := value.Undefined()
 	if fn.body(frm) == ctlReturn {
 		v = frm.ret
 	}
 	frm.release()
-	c.Stack.Release(mark)
-	c.Leave(saved, fn.weight)
+	a.Stack.Release(mark)
+	a.Leave(saved, fn.weight)
 	return v
 }
 
 // bindThis is OrdinaryCallBindThis for a call, run in the callee's realm.
-func (fn *function) bindThis(c *es.Agent, this value.Value) value.Value {
+func (fn *function) bindThis(a *es.Agent, this value.Value) value.Value {
 	switch {
 	case fn.special.this < 0 || fn.src.Strict:
 		return this
 	case this.IsNullish():
-		return c.Realm().Global().Value()
+		return a.Realm().Global().Value()
 	}
-	return es.ToObject(c, this).Value()
+	return es.ToObject(a, this).Value()
 }
 
-func (fn *function) construct(c *es.Agent, fobj *es.Function, args []value.Value, newTarget *es.Object) value.Value {
-	c.Safepoint()
+func (fn *function) construct(a *es.Agent, fobj *es.Function, args []value.Value, newTarget *es.Object) value.Value {
+	a.Safepoint()
 	derived := fn.src.Kind == ir.FuncDerivedCtor
 	if derived && fn.src.DefaultCtor {
-		return es.DerivedDefaultConstructor(c, fobj, args, newTarget)
+		return es.DerivedDefaultConstructor(a, fobj, args, newTarget)
 	}
 	this := value.Uninitialized()
 	if !derived {
-		this = es.OrdinaryCreateFromConstructor(c, newTarget, es.ObjectPrototype).Value()
+		this = es.OrdinaryCreateFromConstructor(a, newTarget, es.ObjectPrototype).Value()
 	}
-	saved := c.Enter(fobj.Realm, fn.weight)
+	saved := a.Enter(fobj.Realm, fn.weight)
 	if !derived {
-		es.InitializeInstanceElements(c, es.ObjectOf(this), fobj)
+		es.InitializeInstanceElements(a, es.ObjectOf(this), fobj)
 	}
-	frm, mark := fn.push(c, fobj, fobj.Captures)
+	frm, mark := fn.push(a, fobj, fobj.Captures)
 	fn.prologue(frm, this, args, newTarget.Value())
 	result := value.Undefined()
 	if fn.body(frm) == ctlReturn {
@@ -190,10 +190,10 @@ func (fn *function) construct(c *es.Agent, fobj *es.Function, args []value.Value
 		this = frm.get(fn.special.this)
 	}
 	frm.release()
-	c.Stack.Release(mark)
-	c.Leave(saved, fn.weight)
+	a.Stack.Release(mark)
+	a.Leave(saved, fn.weight)
 	if derived {
-		return es.DerivedConstructResult(c, result, this)
+		return es.DerivedConstructResult(a, result, this)
 	}
 	if result.IsObject() {
 		return result
@@ -236,7 +236,7 @@ func (fn *function) prologue(frm *frame, this value.Value, args []value.Value, n
 		if len(args) > len(fn.params) {
 			rest = slices.Clone(args[len(fn.params):]) // The array keeps the list, and args may be on the value stack.
 		}
-		frm.init(fn.rest, es.CreateArrayFromList(frm.c, rest).Value())
+		frm.init(fn.rest, es.CreateArrayFromList(frm.agent, rest).Value())
 	}
 	fn.paramScope.enterFuncs(frm)
 	if fn.paramInit != nil {
@@ -246,7 +246,7 @@ func (fn *function) prologue(frm *frame, this value.Value, args []value.Value, n
 
 func (fn *function) arguments(frm *frame, args []value.Value) *es.Object {
 	if !fn.src.MappedArguments {
-		return es.CreateUnmappedArgumentsObject(frm.c, args)
+		return es.CreateUnmappedArgumentsObject(frm.agent, args)
 	}
 	cells := make([]*es.Cell, len(fn.mapped))
 	for i, slot := range fn.mapped {
@@ -254,7 +254,7 @@ func (fn *function) arguments(frm *frame, args []value.Value) *es.Object {
 			cells[i] = es.CellOf(frm.slots[slot])
 		}
 	}
-	return es.CreateMappedArgumentsObject(frm.c, frm.obj, cells, args)
+	return es.CreateMappedArgumentsObject(frm.agent, frm.obj, cells, args)
 }
 
 // get reads a local without a check.

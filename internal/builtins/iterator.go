@@ -75,21 +75,21 @@ var iteratorBuiltin = es.BuiltinClass{
 	},
 }
 
-func (iteratorConstructor) construct(c *es.Agent, _ []value.Value, newTarget *es.Object) value.Value {
-	if newTarget == nil || newTarget == c.Realm().Intrinsic(es.IteratorConstructor) {
-		c.ThrowTypeError(es.QuoteName("Iterator") + " can only be constructed by a class that extends it")
+func (iteratorConstructor) construct(a *es.Agent, _ []value.Value, newTarget *es.Object) value.Value {
+	if newTarget == nil || newTarget == a.Realm().Intrinsic(es.IteratorConstructor) {
+		a.ThrowTypeError(es.QuoteName("Iterator") + " can only be constructed by a class that extends it")
 	}
-	return es.OrdinaryCreateFromConstructor(c, newTarget, es.IteratorPrototype).Value()
+	return es.OrdinaryCreateFromConstructor(a, newTarget, es.IteratorPrototype).Value()
 }
 
-func (iteratorConstructor) from(c *es.Agent, args []value.Value) value.Value {
-	rec := es.GetIteratorFlattenable(c, es.Argument(args, 0), es.IterateStringPrimitives)
-	ctor := c.Realm().Intrinsic(es.IteratorConstructor)
-	if es.OrdinaryHasInstance(c, ctor.Value(), rec.Iterator.Value(), "") {
+func (iteratorConstructor) from(a *es.Agent, args []value.Value) value.Value {
+	rec := es.GetIteratorFlattenable(a, es.Argument(args, 0), es.IterateStringPrimitives)
+	ctor := a.Realm().Intrinsic(es.IteratorConstructor)
+	if es.OrdinaryHasInstance(a, ctor.Value(), rec.Iterator.Value(), "") {
 		return rec.Iterator.Value()
 	}
-	proto := c.Realm().Intrinsic(es.WrapForValidIteratorPrototype)
-	return es.Create(c, proto, wrappedIteratorKind, &wrappedIteratorObject{iterated: rec}).Value()
+	proto := a.Realm().Intrinsic(es.WrapForValidIteratorPrototype)
+	return es.Create(a, proto, wrappedIteratorKind, &wrappedIteratorObject{iterated: rec}).Value()
 }
 
 // wrappedIteratorObject is the object that Iterator.from makes of an iterator that does not inherit from
@@ -119,18 +119,18 @@ var wrapForValidIteratorPrototypeBuiltin = es.BuiltinObject[*wrappedIteratorObje
 	},
 }
 
-func (iter *wrappedIteratorObject) next(c *es.Agent, _ []value.Value) value.Value {
-	return es.Call(c, iter.iterated.NextMethod, iter.iterated.Iterator.Value())
+func (iter *wrappedIteratorObject) next(a *es.Agent, _ []value.Value) value.Value {
+	return es.Call(a, iter.iterated.NextMethod, iter.iterated.Iterator.Value())
 }
 
 // returnValue is the return method.
-func (iter *wrappedIteratorObject) returnValue(c *es.Agent, _ []value.Value) value.Value {
+func (iter *wrappedIteratorObject) returnValue(a *es.Agent, _ []value.Value) value.Value {
 	iterator := iter.iterated.Iterator.Value()
-	returnMethod := es.GetMethod(c, iterator, keyReturn)
+	returnMethod := es.GetMethod(a, iterator, keyReturn)
 	if returnMethod.IsUndefined() {
-		return es.CreateIteratorResultObject(c, value.Undefined(), true).Value()
+		return es.CreateIteratorResultObject(a, value.Undefined(), true).Value()
 	}
-	return es.Call(c, returnMethod, iterator)
+	return es.Call(a, returnMethod, iterator)
 }
 
 // anyIterator is the this value of the methods of Iterator.prototype that take any object as an iterator.
@@ -141,61 +141,61 @@ func asAnyIterator(_ *es.Agent, v value.Value) (*anyIterator, bool) {
 	return &anyIterator{es.IteratorRecord{Iterator: obj}}, obj != nil
 }
 
-func (iter *anyIterator) readNextMethod(c *es.Agent) {
-	iter.IteratorRecord = *es.GetIteratorDirect(c, iter.Iterator)
+func (iter *anyIterator) readNextMethod(a *es.Agent) {
+	iter.IteratorRecord = *es.GetIteratorDirect(a, iter.Iterator)
 }
 
 // readCallback returns the first argument as a function, and reads the next method after it. A message names the
 // function by its role.
-func (iter *anyIterator) readCallback(c *es.Agent, args []value.Value, role string) value.Value {
+func (iter *anyIterator) readCallback(a *es.Agent, args []value.Value, role string) value.Value {
 	f := es.Argument(args, 0)
 	if !es.IsCallable(f) {
-		es.IfAbruptCloseIterator(c, &iter.IteratorRecord, func() { callable(c, f, role) })
+		es.IfAbruptCloseIterator(a, &iter.IteratorRecord, func() { callable(a, f, role) })
 	}
-	iter.readNextMethod(c)
+	iter.readNextMethod(a)
 	return f
 }
 
 // readLimit returns the first argument as the number of values to take or drop, and reads the next method after it.
-func (iter *anyIterator) readLimit(c *es.Agent, args []value.Value) float64 {
+func (iter *anyIterator) readLimit(a *es.Agent, args []value.Value) float64 {
 	var limit float64
-	es.IfAbruptCloseIterator(c, &iter.IteratorRecord, func() {
-		limit = es.ToNumber(c, es.Argument(args, 0))
+	es.IfAbruptCloseIterator(a, &iter.IteratorRecord, func() {
+		limit = es.ToNumber(a, es.Argument(args, 0))
 		if !math.IsNaN(limit) {
 			limit = math.Trunc(limit)
 		}
 		if math.IsNaN(limit) || limit < 0 || limit > value.MaxSafeInteger && !math.IsInf(limit, 1) {
-			c.ThrowRangeError("the limit must be Infinity or an integer from 0 to 2^53 - 1")
+			a.ThrowRangeError("the limit must be Infinity or an integer from 0 to 2^53 - 1")
 		}
 	})
-	iter.readNextMethod(c)
+	iter.readNextMethod(a)
 	return limit
 }
 
 // requireSize returns v as the number of values in a chunk or a window. A message names it by role.
-func requireSize(c *es.Agent, v value.Value, role string) int {
+func requireSize(a *es.Agent, v value.Value, role string) int {
 	if !isIntegralNumber(v) {
-		c.ThrowTypeError(es.NotA(role, v, "an integer"))
+		a.ThrowTypeError(es.NotA(role, v, "an integer"))
 	}
 	if size := v.Float(); size < 1 || size > math.MaxUint32 {
-		c.ThrowRangeError(role + " must be from 1 to 2^32 - 1")
+		a.ThrowRangeError(role + " must be from 1 to 2^32 - 1")
 	}
 	return int(v.Float())
 }
 
-func (iter *anyIterator) every(c *es.Agent, args []value.Value) value.Value {
-	predicate := iter.readCallback(c, args, "the callback of Iterator.prototype.every")
-	failed := es.EachIteratorValue(c, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
-		return es.ToBoolean(es.Call(c, predicate, value.Undefined(), v, value.Number(counter)))
+func (iter *anyIterator) every(a *es.Agent, args []value.Value) value.Value {
+	predicate := iter.readCallback(a, args, "the callback of Iterator.prototype.every")
+	failed := es.EachIteratorValue(a, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
+		return es.ToBoolean(es.Call(a, predicate, value.Undefined(), v, value.Number(counter)))
 	})
 	return value.Bool(!failed)
 }
 
-func (iter *anyIterator) find(c *es.Agent, args []value.Value) value.Value {
-	predicate := iter.readCallback(c, args, "the callback of Iterator.prototype.find")
+func (iter *anyIterator) find(a *es.Agent, args []value.Value) value.Value {
+	predicate := iter.readCallback(a, args, "the callback of Iterator.prototype.find")
 	found := value.Undefined()
-	es.EachIteratorValue(c, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
-		if !es.ToBoolean(es.Call(c, predicate, value.Undefined(), v, value.Number(counter))) {
+	es.EachIteratorValue(a, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
+		if !es.ToBoolean(es.Call(a, predicate, value.Undefined(), v, value.Number(counter))) {
 			return true
 		}
 		found = v
@@ -204,82 +204,82 @@ func (iter *anyIterator) find(c *es.Agent, args []value.Value) value.Value {
 	return found
 }
 
-func (iter *anyIterator) forEach(c *es.Agent, args []value.Value) value.Value {
-	procedure := iter.readCallback(c, args, "the callback of Iterator.prototype.forEach")
-	es.EachIteratorValue(c, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
-		es.Call(c, procedure, value.Undefined(), v, value.Number(counter))
+func (iter *anyIterator) forEach(a *es.Agent, args []value.Value) value.Value {
+	procedure := iter.readCallback(a, args, "the callback of Iterator.prototype.forEach")
+	es.EachIteratorValue(a, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
+		es.Call(a, procedure, value.Undefined(), v, value.Number(counter))
 		return true
 	})
 	return value.Undefined()
 }
 
-func (iter *anyIterator) includes(c *es.Agent, args []value.Value) value.Value {
+func (iter *anyIterator) includes(a *es.Agent, args []value.Value) value.Value {
 	searchElement, toSkip := es.Argument(args, 0), float64(0)
-	es.IfAbruptCloseIterator(c, &iter.IteratorRecord, func() {
+	es.IfAbruptCloseIterator(a, &iter.IteratorRecord, func() {
 		skippedElements := es.Argument(args, 1)
 		if skippedElements.IsUndefined() {
 			return
 		}
 		if !isIntegralNumber(skippedElements) && !(skippedElements.IsNumber() && math.IsInf(skippedElements.Float(), 0)) {
-			c.ThrowTypeError(es.NotA("the number of values to skip", skippedElements, "an integer or an infinity"))
+			a.ThrowTypeError(es.NotA("the number of values to skip", skippedElements, "an integer or an infinity"))
 		}
 		toSkip = skippedElements.Float()
 		if toSkip < 0 || toSkip > value.MaxSafeInteger && !math.IsInf(toSkip, 1) {
-			c.ThrowRangeError("the number of values to skip must be Infinity or from 0 to 2^53 - 1")
+			a.ThrowRangeError("the number of values to skip must be Infinity or from 0 to 2^53 - 1")
 		}
 	})
-	iter.readNextMethod(c)
-	return value.Bool(es.EachIteratorValue(c, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
+	iter.readNextMethod(a)
+	return value.Bool(es.EachIteratorValue(a, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
 		return counter < toSkip || !value.SameValueZero(v, searchElement)
 	}))
 }
 
-func (iter *anyIterator) join(c *es.Agent, args []value.Value) value.Value {
+func (iter *anyIterator) join(a *es.Agent, args []value.Value) value.Value {
 	separator := value.FromUnit(',')
 	if sep := es.Argument(args, 0); !sep.IsUndefined() {
-		es.IfAbruptCloseIterator(c, &iter.IteratorRecord, func() { separator = es.ToString(c, sep) })
+		es.IfAbruptCloseIterator(a, &iter.IteratorRecord, func() { separator = es.ToString(a, sep) })
 	}
-	iter.readNextMethod(c)
+	iter.readNextMethod(a)
 	var builder value.Builder
-	es.EachIteratorValue(c, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
+	es.EachIteratorValue(a, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
 		if counter > 0 {
-			addString(c, &builder, separator)
+			addString(a, &builder, separator)
 		}
 		if !v.IsNullish() {
-			addString(c, &builder, es.ToString(c, v))
+			addString(a, &builder, es.ToString(a, v))
 		}
 		return true
 	})
-	return buildString(c, &builder).Value()
+	return buildString(a, &builder).Value()
 }
 
-func (iter *anyIterator) reduce(c *es.Agent, args []value.Value) value.Value {
-	reducer := iter.readCallback(c, args, "the callback of Iterator.prototype.reduce")
+func (iter *anyIterator) reduce(a *es.Agent, args []value.Value) value.Value {
+	reducer := iter.readCallback(a, args, "the callback of Iterator.prototype.reduce")
 	accumulator, first := es.Argument(args, 1), float64(0)
 	if len(args) < 2 {
-		v, ok := es.IteratorStepValue(c, &iter.IteratorRecord)
+		v, ok := es.IteratorStepValue(a, &iter.IteratorRecord)
 		if !ok {
-			c.ThrowTypeError("an iterator without values cannot be reduced without an initial value")
+			a.ThrowTypeError("an iterator without values cannot be reduced without an initial value")
 		}
 		accumulator, first = v, 1
 	}
-	es.EachIteratorValue(c, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
-		accumulator = es.Call(c, reducer, value.Undefined(), accumulator, v, value.Number(first+counter))
+	es.EachIteratorValue(a, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
+		accumulator = es.Call(a, reducer, value.Undefined(), accumulator, v, value.Number(first+counter))
 		return true
 	})
 	return accumulator
 }
 
-func (iter *anyIterator) some(c *es.Agent, args []value.Value) value.Value {
-	predicate := iter.readCallback(c, args, "the callback of Iterator.prototype.some")
-	return value.Bool(es.EachIteratorValue(c, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
-		return !es.ToBoolean(es.Call(c, predicate, value.Undefined(), v, value.Number(counter)))
+func (iter *anyIterator) some(a *es.Agent, args []value.Value) value.Value {
+	predicate := iter.readCallback(a, args, "the callback of Iterator.prototype.some")
+	return value.Bool(es.EachIteratorValue(a, &iter.IteratorRecord, func(v value.Value, counter float64) bool {
+		return !es.ToBoolean(es.Call(a, predicate, value.Undefined(), v, value.Number(counter)))
 	}))
 }
 
-func (iter *anyIterator) toArray(c *es.Agent, _ []value.Value) value.Value {
-	iter.readNextMethod(c)
-	return es.CreateArrayFromList(c, es.IteratorToList(c, &iter.IteratorRecord)).Value()
+func (iter *anyIterator) toArray(a *es.Agent, _ []value.Value) value.Value {
+	iter.readNextMethod(a)
+	return es.CreateArrayFromList(a, es.IteratorToList(a, &iter.IteratorRecord)).Value()
 }
 
 // iteratorPrototype is the this value of the methods of Iterator.prototype that take any value.
@@ -289,18 +289,18 @@ func asIteratorPrototype(_ *es.Agent, v value.Value) (iteratorPrototype, bool) {
 	return iteratorPrototype{v}, true
 }
 
-func (iteratorPrototype) constructor(c *es.Agent) value.Value {
-	return c.Realm().Intrinsic(es.IteratorConstructor).Value()
+func (iteratorPrototype) constructor(a *es.Agent) value.Value {
+	return a.Realm().Intrinsic(es.IteratorConstructor).Value()
 }
 
-func (recv iteratorPrototype) setConstructor(c *es.Agent, v value.Value) {
-	home := c.Realm().Intrinsic(es.IteratorPrototype)
-	setterThatIgnoresPrototypeProperties(c, recv.this, home, keyConstructor, v)
+func (recv iteratorPrototype) setConstructor(a *es.Agent, v value.Value) {
+	home := a.Realm().Intrinsic(es.IteratorPrototype)
+	setterThatIgnoresPrototypeProperties(a, recv.this, home, keyConstructor, v)
 }
 
-func (recv iteratorPrototype) dispose(c *es.Agent, _ []value.Value) value.Value {
-	if returnMethod := es.GetMethod(c, recv.this, keyReturn); !returnMethod.IsUndefined() {
-		es.Call(c, returnMethod, recv.this)
+func (recv iteratorPrototype) dispose(a *es.Agent, _ []value.Value) value.Value {
+	if returnMethod := es.GetMethod(a, recv.this, keyReturn); !returnMethod.IsUndefined() {
+		es.Call(a, returnMethod, recv.this)
 	}
 	return value.Undefined()
 }
@@ -310,20 +310,20 @@ func (recv iteratorPrototype) iterator(*es.Agent, []value.Value) value.Value { r
 
 func (iteratorPrototype) toStringTag(*es.Agent) value.Value { return goValue("Iterator") }
 
-func (recv iteratorPrototype) setToStringTag(c *es.Agent, v value.Value) {
-	home := c.Realm().Intrinsic(es.IteratorPrototype)
-	setterThatIgnoresPrototypeProperties(c, recv.this, home, keyToStringTag, v)
+func (recv iteratorPrototype) setToStringTag(a *es.Agent, v value.Value) {
+	home := a.Realm().Intrinsic(es.IteratorPrototype)
+	setterThatIgnoresPrototypeProperties(a, recv.this, home, keyToStringTag, v)
 }
 
-func setterThatIgnoresPrototypeProperties(c *es.Agent, this value.Value, home *es.Object, k value.Key, v value.Value) {
-	obj := requireObject(c, this, "the this value of the setter of "+es.QuoteKey(k))
+func setterThatIgnoresPrototypeProperties(a *es.Agent, this value.Value, home *es.Object, k value.Key, v value.Value) {
+	obj := requireObject(a, this, "the this value of the setter of "+es.QuoteKey(k))
 	if obj == home {
-		c.ThrowTypeError("the property " + es.QuoteKey(k) + " of Iterator.prototype cannot be changed")
+		a.ThrowTypeError("the property " + es.QuoteKey(k) + " of Iterator.prototype cannot be changed")
 	}
-	if _, ok := obj.GetOwnProperty(c, k); ok {
-		es.Set(c, obj, k, v, true)
+	if _, ok := obj.GetOwnProperty(a, k); ok {
+		es.Set(a, obj, k, v, true)
 	} else {
-		es.CreateDataPropertyOrThrow(c, obj, k, v)
+		es.CreateDataPropertyOrThrow(a, obj, k, v)
 	}
 }
 
@@ -344,19 +344,19 @@ var asyncIteratorPrototypeBuiltin = es.BuiltinObject[asyncIteratorPrototype]{
 	},
 }
 
-func (recv asyncIteratorPrototype) asyncDispose(c *es.Agent, _ []value.Value) value.Value {
-	capability := es.NewPromiseCapabilityIntrinsic(c)
-	es.IfAbruptRejectPromise(c, capability, func() {
-		returnMethod := es.GetMethod(c, recv.this, keyReturn)
+func (recv asyncIteratorPrototype) asyncDispose(a *es.Agent, _ []value.Value) value.Value {
+	capability := es.NewPromiseCapabilityIntrinsic(a)
+	es.IfAbruptRejectPromise(a, capability, func() {
+		returnMethod := es.GetMethod(a, recv.this, keyReturn)
 		if returnMethod.IsUndefined() {
-			es.Call(c, capability.Resolve, value.Undefined(), value.Undefined())
+			es.Call(a, capability.Resolve, value.Undefined(), value.Undefined())
 			return
 		}
-		result := es.PromiseResolveIntrinsic(c, es.Call(c, returnMethod, recv.this))
-		unwrap := newAnonymousFunction(c, 1, func(*es.Agent, value.Value, []value.Value) value.Value {
+		result := es.PromiseResolveIntrinsic(a, es.Call(a, returnMethod, recv.this))
+		unwrap := newAnonymousFunction(a, 1, func(*es.Agent, value.Value, []value.Value) value.Value {
 			return value.Undefined()
 		})
-		es.PerformPromiseThen(c, result, unwrap, value.Undefined(), capability)
+		es.PerformPromiseThen(a, result, unwrap, value.Undefined(), capability)
 	})
 	return capability.Promise.Value()
 }

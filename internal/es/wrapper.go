@@ -30,31 +30,31 @@ var (
 	bigintKind = &ObjectKind{Name: "BigInt"}
 )
 
-func newWrapper(c *Agent, proto *Object, kind *ObjectKind, primitive value.Value) *Object {
+func newWrapper(a *Agent, proto *Object, kind *ObjectKind, primitive value.Value) *Object {
 	w := &wrapper{primitive: primitive}
-	InitHeader(c, &w.Object, proto, kind)
+	InitHeader(a, &w.Object, proto, kind)
 	w.slots = w.inline[:0:inlineSlots]
 	return &w.Object
 }
 
 // NewPrimitiveObject returns a Boolean, Number, String, Symbol or BigInt object with the prototype proto that holds
 // primitive.
-func NewPrimitiveObject(c *Agent, proto *Object, primitive value.Value) *Object {
+func NewPrimitiveObject(a *Agent, proto *Object, primitive value.Value) *Object {
 	switch primitive.Kind() {
 	case value.KindBoolean:
-		return newWrapper(c, proto, booleanKind, primitive)
+		return newWrapper(a, proto, booleanKind, primitive)
 	case value.KindNumber:
-		return newWrapper(c, proto, numberKind, primitive)
+		return newWrapper(a, proto, numberKind, primitive)
 	case value.KindString:
-		return newStringObject(c, proto, primitive.Str())
+		return newStringObject(a, proto, primitive.Str())
 	case value.KindSymbol:
-		return newWrapper(c, proto, symbolKind, primitive)
+		return newWrapper(a, proto, symbolKind, primitive)
 	case value.KindBigInt:
-		return newWrapper(c, proto, bigintKind, primitive)
+		return newWrapper(a, proto, bigintKind, primitive)
 	case value.KindUndefined, value.KindNull, value.KindObject, value.KindHole, value.KindUninitialized,
 		value.KindInternal:
 	}
-	c.ThrowTypeError(NotA("", primitive, "a Boolean, Number, String, Symbol or BigInt value"))
+	a.ThrowTypeError(NotA("", primitive, "a Boolean, Number, String, Symbol or BigInt value"))
 	return nil
 }
 
@@ -69,10 +69,10 @@ func PrimitiveOf(o *Object) (value.Value, bool) {
 }
 
 // newStringObject is StringCreate.
-func newStringObject(c *Agent, proto *Object, s value.String) *Object {
-	o := newWrapper(c, proto, stringKind, s.Value())
+func newStringObject(a *Agent, proto *Object, s value.String) *Object {
+	o := newWrapper(a, proto, stringKind, s.Value())
 	length := value.Number(float64(s.Len()))
-	o.OrdinaryDefineOwnProperty(c, keyLength, DataDescriptor(length, 0))
+	o.OrdinaryDefineOwnProperty(a, keyLength, DataDescriptor(length, 0))
 	return o
 }
 
@@ -88,23 +88,23 @@ func stringIndexProperty(o *Object, k value.Key) (PropertyDescriptor, bool) {
 	return DataDescriptor(unit.Value(), AttrEnumerable), true
 }
 
-func stringGetOwnProperty(c *Agent, o *Object, k value.Key) (PropertyDescriptor, bool) {
-	if d, ok := o.OrdinaryGetOwnProperty(c, k); ok {
+func stringGetOwnProperty(a *Agent, o *Object, k value.Key) (PropertyDescriptor, bool) {
+	if d, ok := o.OrdinaryGetOwnProperty(a, k); ok {
 		return d, true
 	}
 	return stringIndexProperty(o, k)
 }
 
-func stringDefineOwnProperty(c *Agent, o *Object, k value.Key, d PropertyDescriptor) bool {
+func stringDefineOwnProperty(a *Agent, o *Object, k value.Key, d PropertyDescriptor) bool {
 	if current, ok := stringIndexProperty(o, k); ok {
 		return compatible(d, current)
 	}
-	return o.OrdinaryDefineOwnProperty(c, k, d)
+	return o.OrdinaryDefineOwnProperty(a, k, d)
 }
 
-func stringOwnPropertyKeys(c *Agent, o *Object) []value.Key {
+func stringOwnPropertyKeys(a *Agent, o *Object) []value.Key {
 	n := stringOf(o).Len()
-	own := o.OrdinaryOwnPropertyKeys(c)
+	own := o.OrdinaryOwnPropertyKeys(a)
 	keys := make([]value.Key, 0, n+len(own))
 	for i := range n {
 		keys = append(keys, value.IndexKey(uint32(i&maxUint32)))

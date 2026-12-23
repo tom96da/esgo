@@ -45,17 +45,17 @@ var booleanBuiltin = es.BuiltinClass{
 	},
 }
 
-func newBooleanPrototype(c *es.Agent, proto *es.Object) *es.Object {
-	return es.NewPrimitiveObject(c, proto, value.False())
+func newBooleanPrototype(a *es.Agent, proto *es.Object) *es.Object {
+	return es.NewPrimitiveObject(a, proto, value.False())
 }
 
-func (booleanConstructor) construct(c *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+func (booleanConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	b := value.Bool(es.ToBoolean(es.Argument(args, 0)))
 	if newTarget == nil {
 		return b
 	}
-	proto := es.GetPrototypeFromConstructor(c, newTarget, es.BooleanPrototype)
-	return es.NewPrimitiveObject(c, proto, b).Value()
+	proto := es.GetPrototypeFromConstructor(a, newTarget, es.BooleanPrototype)
+	return es.NewPrimitiveObject(a, proto, b).Value()
 }
 
 func (b booleanValue) toString(_ *es.Agent, _ []value.Value) value.Value {

@@ -23,16 +23,16 @@ func (esgo) HasIntl() bool { return false }
 // Run runs a test on an agent of its own, so that the tests of the goroutine pool share nothing.
 func (esgo) Run(t *test262.Test) test262.Result {
 	start := time.Now()
-	c := es.NewAgent()
-	c.SetCanBlock(t.CanBlock)
+	a := es.NewAgent()
+	a.SetCanBlock(t.CanBlock)
 	state := &exec.State{}
 	host := &testHost{
-		agent: c, engine: engine.New(c, state, t.Features), test: t, modules: map[moduleKey]*exec.Module{},
+		agent: a, engine: engine.New(a, state, t.Features), test: t, modules: map[moduleKey]*exec.Module{},
 		paths: map[*exec.Module]string{}, globals: &hostGlobals,
 	}
 	state.Hooks.LoadImportedModule = host.hostLoadImportedModule
 	state.Hooks.ImportAttributes = []string{typeAttribute}
-	c.SetRealm(host.initializeHostDefinedRealm())
+	a.SetRealm(host.initializeHostDefinedRealm())
 	for _, inc := range t.Harness {
 		if err := host.script(inc.Name, inc.Source); err != nil {
 			fault := "harness " + inc.Name + ": " + err.Type + ": " + err.Message
@@ -42,7 +42,7 @@ func (esgo) Run(t *test262.Test) test262.Result {
 	setup := time.Since(start)
 	result := host.body()
 	if result.Error == nil {
-		if thrown := c.RunMicrotasks(); thrown != nil {
+		if thrown := a.RunMicrotasks(); thrown != nil {
 			result.Error = host.thrown(test262.Runtime, thrown.Value)
 		}
 	}
@@ -70,24 +70,24 @@ func (host *testHost) body() test262.Result {
 }
 
 func (host *testHost) module() test262.Result {
-	c := host.agent
+	a := host.agent
 	fail := func(phase test262.Phase, v value.Value) test262.Result {
 		return test262.Result{Error: host.thrown(phase, v)}
 	}
-	module, early := host.engine.ParseModule(c.Realm(), host.test.Path, host.test.Source)
+	module, early := host.engine.ParseModule(a.Realm(), host.test.Path, host.test.Source)
 	if early != nil {
 		return fail(test262.Parse, early.Value())
 	}
-	host.add(moduleKey{realm: c.Realm(), path: host.test.File}, module)
+	host.add(moduleKey{realm: a.Realm(), path: host.test.File}, module)
 	// The modules load as the host's hook is called, so the promise has settled.
 	if state, reason := es.PromiseStateOf(host.engine.LoadRequestedModules(module)); state == es.PromiseRejected {
 		return fail(test262.Resolution, reason)
 	}
-	if thrown := c.Catch(func() { host.engine.Link(module) }); thrown != nil {
+	if thrown := a.Catch(func() { host.engine.Link(module) }); thrown != nil {
 		return fail(test262.Resolution, thrown.Value)
 	}
 	promise := host.engine.Evaluate(module)
-	if thrown := c.RunMicrotasks(); thrown != nil {
+	if thrown := a.RunMicrotasks(); thrown != nil {
 		return fail(test262.Runtime, thrown.Value)
 	}
 	switch state, reason := es.PromiseStateOf(promise); state {
@@ -102,12 +102,12 @@ func (host *testHost) module() test262.Result {
 
 // script parses and runs a script in the current realm, and returns its early error or the exception that ends it.
 func (host *testHost) script(name, text string) *test262.Error {
-	c := host.agent
-	s, early := host.engine.ParseScript(c.Realm(), name, text)
+	a := host.agent
+	s, early := host.engine.ParseScript(a.Realm(), name, text)
 	if early != nil {
 		return host.thrown(test262.Parse, early.Value())
 	}
-	if thrown := c.Catch(func() { host.engine.ScriptEvaluation(s) }); thrown != nil {
+	if thrown := a.Catch(func() { host.engine.ScriptEvaluation(s) }); thrown != nil {
 		return host.thrown(test262.Runtime, thrown.Value)
 	}
 	return nil

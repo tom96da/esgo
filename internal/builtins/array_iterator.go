@@ -11,11 +11,11 @@ import (
 // Array Iterator Objects (23.1.5).
 
 // createArrayIterator is CreateArrayIterator.
-func createArrayIterator(c *es.Agent, array *es.Object, kind iterationKind) value.Value {
-	proto := c.Realm().Intrinsic(es.ArrayIteratorPrototype)
-	_, ofTypedArray := es.AsTypedArray(c, array.Value())
+func createArrayIterator(a *es.Agent, array *es.Object, kind iterationKind) value.Value {
+	proto := a.Realm().Intrinsic(es.ArrayIteratorPrototype)
+	_, ofTypedArray := es.AsTypedArray(a, array.Value())
 	iter := &arrayIteratorObject{source: array, kind: kind, ofTypedArray: ofTypedArray}
-	return es.Create(c, proto, arrayIteratorKind, iter).Value()
+	return es.Create(a, proto, arrayIteratorKind, iter).Value()
 }
 
 // arrayIteratorObject is an Array Iterator over the elements of source, which is nil once the iterator is done.
@@ -47,30 +47,30 @@ var arrayIteratorPrototypeBuiltin = es.BuiltinObject[*arrayIteratorObject]{
 	},
 }
 
-func (iter *arrayIteratorObject) next(c *es.Agent, _ []value.Value) value.Value {
+func (iter *arrayIteratorObject) next(a *es.Agent, _ []value.Value) value.Value {
 	source, index := iter.source, iter.index // Getting the length may call next again, which changes both.
 	if source == nil {
-		return es.CreateIteratorResultObject(c, value.Undefined(), true).Value()
+		return es.CreateIteratorResultObject(a, value.Undefined(), true).Value()
 	}
-	if index >= iter.sourceLength(c) {
+	if index >= iter.sourceLength(a) {
 		iter.source = nil
-		return es.CreateIteratorResultObject(c, value.Undefined(), true).Value()
+		return es.CreateIteratorResultObject(a, value.Undefined(), true).Value()
 	}
 	iter.index = index + 1
 	if iter.kind == iterateKeys {
-		return es.CreateIteratorResultObject(c, value.Number(index), false).Value()
+		return es.CreateIteratorResultObject(a, value.Number(index), false).Value()
 	}
-	v := source.Get(c, value.KeyFromNumber(index), source.Value())
+	v := source.Get(a, value.KeyFromNumber(index), source.Value())
 	if iter.kind == iterateEntries {
-		v = es.CreateArrayFromList(c, []value.Value{value.Number(index), v}).Value()
+		v = es.CreateArrayFromList(a, []value.Value{value.Number(index), v}).Value()
 	}
-	return es.CreateIteratorResultObject(c, v, false).Value()
+	return es.CreateIteratorResultObject(a, v, false).Value()
 }
 
 // sourceLength throws TypeError for a TypedArray that is out of bounds.
-func (iter *arrayIteratorObject) sourceLength(c *es.Agent) float64 {
+func (iter *arrayIteratorObject) sourceLength(a *es.Agent) float64 {
 	if iter.ofTypedArray {
-		return float64(typedArray{es.As[es.TypedArray](iter.source)}.validate(c))
+		return float64(typedArray{es.As[es.TypedArray](iter.source)}.validate(a))
 	}
-	return es.LengthOfArrayLike(c, iter.source)
+	return es.LengthOfArrayLike(a, iter.source)
 }

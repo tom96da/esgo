@@ -33,7 +33,7 @@ type DisposableResource struct {
 // AddDisposableResource adds val with its dispose method, the async one first when async is set, and throws
 // TypeError when val is not an object or has no such method. Undefined and null add nothing to a sync scope, and a
 // resource without a method to an async one. The source names val name unless it is empty.
-func (dc *DisposeCapability) AddDisposableResource(c *Agent, val value.Value, async bool, name string) {
+func (dc *DisposeCapability) AddDisposableResource(a *Agent, val value.Value, async bool, name string) {
 	if val.IsNullish() {
 		if async {
 			dc.resources = append(dc.resources, &DisposableResource{
@@ -43,20 +43,20 @@ func (dc *DisposeCapability) AddDisposableResource(c *Agent, val value.Value, as
 		return
 	}
 	if !val.IsObject() {
-		c.ThrowTypeError(NotA(NameOr(name, "the value of using"), val, "an object"))
+		a.ThrowTypeError(NotA(NameOr(name, "the value of using"), val, "an object"))
 	}
 	r := &DisposableResource{value: val, Async: async}
 	if async {
-		r.method = GetMethod(c, val, keyAsyncDispose)
+		r.method = GetMethod(a, val, keyAsyncDispose)
 		if r.method.IsUndefined() {
-			r.method = GetMethod(c, val, keyDispose)
+			r.method = GetMethod(a, val, keyDispose)
 			r.wrapSync = true
 		}
 	} else {
-		r.method = GetMethod(c, val, keyDispose)
+		r.method = GetMethod(a, val, keyDispose)
 	}
 	if r.method.IsUndefined() {
-		c.ThrowTypeError(NameOr(name, "the value of using") + " has no dispose method")
+		a.ThrowTypeError(NameOr(name, "the value of using") + " has no dispose method")
 	}
 	dc.resources = append(dc.resources, r)
 }
@@ -66,15 +66,15 @@ func (r *DisposableResource) HasMethod() bool { return !r.method.IsUndefined() }
 
 // Dispose calls the dispose method. For a sync method that an await using calls, it returns a promise, rejected
 // when the method throws, as the closure of GetDisposeMethod does.
-func (r *DisposableResource) Dispose(c *Agent) value.Value {
+func (r *DisposableResource) Dispose(a *Agent) value.Value {
 	if !r.wrapSync {
-		return Call(c, r.method, r.value)
+		return Call(a, r.method, r.value)
 	}
-	capability := NewPromiseCapabilityIntrinsic(c)
-	if thrown := c.Catch(func() { Call(c, r.method, r.value) }); thrown != nil {
-		Call(c, capability.Reject, value.Undefined(), thrown.Value)
+	capability := NewPromiseCapabilityIntrinsic(a)
+	if thrown := a.Catch(func() { Call(a, r.method, r.value) }); thrown != nil {
+		Call(a, capability.Reject, value.Undefined(), thrown.Value)
 	} else {
-		Call(c, capability.Resolve, value.Undefined(), value.Undefined())
+		Call(a, capability.Resolve, value.Undefined(), value.Undefined())
 	}
 	return capability.Promise.Value()
 }
@@ -91,26 +91,26 @@ func (dc *DisposeCapability) Pop() *DisposableResource {
 
 // DisposeResources disposes the sync resources in reverse order, and throws the error that remains, err when
 // hasError is set and nothing else throws.
-func (dc *DisposeCapability) DisposeResources(c *Agent, hasError bool, err value.Value) {
+func (dc *DisposeCapability) DisposeResources(a *Agent, hasError bool, err value.Value) {
 	for _, r := range slices.Backward(dc.resources) {
-		if thrown := c.Catch(func() { Call(c, r.method, r.value) }); thrown != nil {
-			err = SuppressError(c, hasError, err, thrown.Value)
+		if thrown := a.Catch(func() { Call(a, r.method, r.value) }); thrown != nil {
+			err = SuppressError(a, hasError, err, thrown.Value)
 			hasError = true
 		}
 	}
 	dc.resources = nil
 	if hasError {
-		c.Throw(err)
+		a.Throw(err)
 	}
 }
 
 // SuppressError returns newError, or a SuppressedError of newError that suppresses err when hasError is set.
-func SuppressError(c *Agent, hasError bool, err, newError value.Value) value.Value {
+func SuppressError(a *Agent, hasError bool, err, newError value.Value) value.Value {
 	if !hasError {
 		return newError
 	}
-	e := NewError(c, SuppressedError, "")
-	CreateNonEnumerableDataPropertyOrThrow(c, e, keyError, newError)
-	CreateNonEnumerableDataPropertyOrThrow(c, e, keySuppressed, err)
+	e := NewError(a, SuppressedError, "")
+	CreateNonEnumerableDataPropertyOrThrow(a, e, keyError, newError)
+	CreateNonEnumerableDataPropertyOrThrow(a, e, keySuppressed, err)
 	return e.Value()
 }

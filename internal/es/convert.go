@@ -49,39 +49,39 @@ func (h Hint) name() string {
 	return "default"
 }
 
-func ToPrimitive(c *Agent, val value.Value, hint Hint) value.Value {
+func ToPrimitive(a *Agent, val value.Value, hint Hint) value.Value {
 	obj := ObjectOf(val)
 	if obj == nil {
 		return val
 	}
-	exotic := GetMethod(c, val, value.AtomKey(value.SymbolToPrimitive.Symbol()))
+	exotic := GetMethod(a, val, value.AtomKey(value.SymbolToPrimitive.Symbol()))
 	if exotic.IsUndefined() {
 		if hint == HintDefault {
 			hint = HintNumber
 		}
-		return OrdinaryToPrimitive(c, obj, hint)
+		return OrdinaryToPrimitive(a, obj, hint)
 	}
-	result := Call(c, exotic, val, GoString(hint.name()).Value())
+	result := Call(a, exotic, val, GoString(hint.name()).Value())
 	if result.IsObject() {
-		c.ThrowTypeError("cannot convert an object to a primitive value")
+		a.ThrowTypeError("cannot convert an object to a primitive value")
 	}
 	return result
 }
 
-func OrdinaryToPrimitive(c *Agent, o *Object, hint Hint) value.Value {
+func OrdinaryToPrimitive(a *Agent, o *Object, hint Hint) value.Value {
 	order := [2]value.Key{keyValueOf, keyToString}
 	if hint == HintString {
 		order = [2]value.Key{keyToString, keyValueOf}
 	}
 	for _, k := range order {
-		method := o.Get(c, k, o.Value())
+		method := o.Get(a, k, o.Value())
 		if IsCallable(method) {
-			if result := Call(c, method, o.Value()); !result.IsObject() {
+			if result := Call(a, method, o.Value()); !result.IsObject() {
 				return result
 			}
 		}
 	}
-	c.ThrowTypeError("cannot convert an object to a primitive value")
+	a.ThrowTypeError("cannot convert an object to a primitive value")
 	return value.Undefined()
 }
 
@@ -106,29 +106,29 @@ func ToBoolean(val value.Value) bool {
 }
 
 // ToNumeric returns a number or a BigInt.
-func ToNumeric(c *Agent, val value.Value) value.Value {
-	p := ToPrimitive(c, val, HintNumber)
+func ToNumeric(a *Agent, val value.Value) value.Value {
+	p := ToPrimitive(a, val, HintNumber)
 	if p.IsBigInt() {
 		return p
 	}
-	return value.Number(ToNumber(c, p))
+	return value.Number(ToNumber(a, p))
 }
 
-func ToNumber(c *Agent, val value.Value) float64 {
+func ToNumber(a *Agent, val value.Value) float64 {
 	if val.IsNumber() {
 		return val.Float() // Avoids the call for the common case.
 	}
-	return toNumberSlow(c, val)
+	return toNumberSlow(a, val)
 }
 
-func toNumberSlow(c *Agent, val value.Value) float64 {
+func toNumberSlow(a *Agent, val value.Value) float64 {
 	switch val.Kind() {
 	case value.KindNumber:
 		return val.Float()
 	case value.KindSymbol:
-		c.ThrowTypeError("cannot convert a Symbol value to a number")
+		a.ThrowTypeError("cannot convert a Symbol value to a number")
 	case value.KindBigInt:
-		c.ThrowTypeError("cannot convert a BigInt value to a number")
+		a.ThrowTypeError("cannot convert a BigInt value to a number")
 	case value.KindUndefined:
 		return math.NaN()
 	case value.KindNull:
@@ -141,21 +141,21 @@ func toNumberSlow(c *Agent, val value.Value) float64 {
 	case value.KindString:
 		return value.StringToNumber(val.Str())
 	case value.KindObject:
-		return ToNumber(c, ToPrimitive(c, val, HintNumber))
+		return ToNumber(a, ToPrimitive(a, val, HintNumber))
 	case value.KindHole, value.KindUninitialized, value.KindInternal:
 	}
 	return math.NaN()
 }
 
 // ToIntegerOrInfinity returns val without its fraction, and 0 for NaN.
-func ToIntegerOrInfinity(c *Agent, val value.Value) float64 {
-	return value.IntegerOrInfinity(ToNumber(c, val))
+func ToIntegerOrInfinity(a *Agent, val value.Value) float64 {
+	return value.IntegerOrInfinity(ToNumber(a, val))
 }
 
 // ToBigInt returns val as a BigInt, and throws TypeError for a value that has no BigInt and SyntaxError for a string
 // that spells none.
-func ToBigInt(c *Agent, val value.Value) *big.Int {
-	prim := ToPrimitive(c, val, HintNumber)
+func ToBigInt(a *Agent, val value.Value) *big.Int {
+	prim := ToPrimitive(a, val, HintNumber)
 	switch prim.Kind() {
 	case value.KindBoolean:
 		if prim.IsTrue() {
@@ -165,24 +165,24 @@ func ToBigInt(c *Agent, val value.Value) *big.Int {
 	case value.KindBigInt:
 		return prim.BigInt()
 	case value.KindString:
-		n, ok := value.StringToBigInt(prim.Str(), c.Safepoint)
+		n, ok := value.StringToBigInt(prim.Str(), a.Safepoint)
 		if !ok {
-			c.ThrowSyntaxError(NotA("", prim, "a BigInt"))
+			a.ThrowSyntaxError(NotA("", prim, "a BigInt"))
 		}
 		return n
 	case value.KindUndefined, value.KindNull, value.KindNumber, value.KindSymbol, value.KindObject, value.KindHole,
 		value.KindUninitialized, value.KindInternal:
 	}
-	c.ThrowTypeError("cannot convert " + DescribeValue(prim) + " to a BigInt")
+	a.ThrowTypeError("cannot convert " + DescribeValue(prim) + " to a BigInt")
 	return nil
 }
 
-func ToString(c *Agent, val value.Value) value.String {
+func ToString(a *Agent, val value.Value) value.String {
 	switch val.Kind() {
 	case value.KindString:
 		return val.Str()
 	case value.KindSymbol:
-		c.ThrowTypeError("cannot convert a Symbol value to a string")
+		a.ThrowTypeError("cannot convert a Symbol value to a string")
 	case value.KindUndefined:
 		return GoString("undefined")
 	case value.KindNull:
@@ -193,11 +193,11 @@ func ToString(c *Agent, val value.Value) value.String {
 		}
 		return GoString("false")
 	case value.KindNumber:
-		return c.NumberToString(val.Float())
+		return a.NumberToString(val.Float())
 	case value.KindBigInt:
-		return BigIntToString(c, val.BigInt(), decimalRadix)
+		return BigIntToString(a, val.BigInt(), decimalRadix)
 	case value.KindObject:
-		return ToString(c, ToPrimitive(c, val, HintString))
+		return ToString(a, ToPrimitive(a, val, HintString))
 	case value.KindHole, value.KindUninitialized, value.KindInternal:
 	}
 	return value.Empty()
@@ -210,43 +210,43 @@ func GoString(g string) value.String {
 }
 
 // Concat joins strings and throws RangeError past the maximum length.
-func Concat(c *Agent, parts ...value.String) value.String {
+func Concat(a *Agent, parts ...value.String) value.String {
 	s, ok := value.ConcatN(parts...)
 	if !ok {
-		ThrowInvalidStringLength(c)
+		ThrowInvalidStringLength(a)
 	}
 	return s
 }
 
 // ThrowInvalidStringLength throws RangeError for a string past the maximum length.
-func ThrowInvalidStringLength(c *Agent) { c.ThrowRangeError("invalid string length") }
+func ThrowInvalidStringLength(a *Agent) { a.ThrowRangeError("invalid string length") }
 
 // ToObject returns the object of val, wrapping a primitive in the current realm, and throws TypeError for undefined
 // and null.
-func ToObject(c *Agent, val value.Value) *Object {
-	r := c.realm
+func ToObject(a *Agent, val value.Value) *Object {
+	r := a.realm
 	switch val.Kind() {
 	case value.KindUndefined, value.KindNull:
-		c.ThrowTypeError(NotA("", val, "an object"))
+		a.ThrowTypeError(NotA("", val, "an object"))
 	case value.KindBoolean:
-		return newWrapper(c, r.Intrinsic(BooleanPrototype), booleanKind, val)
+		return newWrapper(a, r.Intrinsic(BooleanPrototype), booleanKind, val)
 	case value.KindNumber:
-		return newWrapper(c, r.Intrinsic(NumberPrototype), numberKind, val)
+		return newWrapper(a, r.Intrinsic(NumberPrototype), numberKind, val)
 	case value.KindString:
-		return newStringObject(c, r.Intrinsic(StringPrototype), val.Str())
+		return newStringObject(a, r.Intrinsic(StringPrototype), val.Str())
 	case value.KindSymbol:
-		return newWrapper(c, r.Intrinsic(SymbolPrototype), symbolKind, val)
+		return newWrapper(a, r.Intrinsic(SymbolPrototype), symbolKind, val)
 	case value.KindBigInt:
-		return newWrapper(c, r.Intrinsic(BigIntPrototype), bigintKind, val)
+		return newWrapper(a, r.Intrinsic(BigIntPrototype), bigintKind, val)
 	case value.KindObject:
 		return ObjectOf(val)
 	case value.KindHole, value.KindUninitialized, value.KindInternal:
 	}
-	c.ThrowTypeError(NotA("", val, "an object"))
+	a.ThrowTypeError(NotA("", val, "an object"))
 	return nil
 }
 
-func ToPropertyKey(c *Agent, val value.Value) value.Key {
+func ToPropertyKey(a *Agent, val value.Value) value.Key {
 	switch {
 	case val.IsString():
 		return value.KeyFromString(val.Str())
@@ -255,30 +255,30 @@ func ToPropertyKey(c *Agent, val value.Value) value.Key {
 	case val.IsNumber():
 		return value.KeyFromNumber(val.Float())
 	}
-	key := ToPrimitive(c, val, HintString)
+	key := ToPrimitive(a, val, HintString)
 	if key.IsSymbol() {
 		return value.AtomKey(key.Symbol())
 	}
-	return value.KeyFromString(ToString(c, key))
+	return value.KeyFromString(ToString(a, key))
 }
 
 // ToLength returns val as an integer from 0 to 2^53 - 1.
-func ToLength(c *Agent, val value.Value) float64 {
-	return min(max(ToIntegerOrInfinity(c, val), 0), value.MaxSafeInteger)
+func ToLength(a *Agent, val value.Value) float64 {
+	return min(max(ToIntegerOrInfinity(a, val), 0), value.MaxSafeInteger)
 }
 
 // ToIndex throws RangeError for a number that is no integer index. A message names val by its role.
-func ToIndex(c *Agent, val value.Value, role string) float64 {
-	index := ToIntegerOrInfinity(c, val)
+func ToIndex(a *Agent, val value.Value, role string) float64 {
+	index := ToIntegerOrInfinity(a, val)
 	if index < 0 || index > value.MaxSafeInteger {
-		c.ThrowRangeError(role + " must be an integer from 0 to 2^53 - 1")
+		a.ThrowRangeError(role + " must be an integer from 0 to 2^53 - 1")
 	}
 	return index
 }
 
 // ToAbsoluteIndex counts from the end of length when val is negative.
-func ToAbsoluteIndex(c *Agent, val value.Value, length float64) float64 {
-	index := ToIntegerOrInfinity(c, val)
+func ToAbsoluteIndex(a *Agent, val value.Value, length float64) float64 {
+	index := ToIntegerOrInfinity(a, val)
 	if index < 0 {
 		return length + index
 	}
@@ -286,15 +286,15 @@ func ToAbsoluteIndex(c *Agent, val value.Value, length float64) float64 {
 }
 
 // ToClampedIndex is ToAbsoluteIndex with a result from 0 to length.
-func ToClampedIndex(c *Agent, val value.Value, length float64) float64 {
-	return min(max(ToAbsoluteIndex(c, val, length), 0), length)
+func ToClampedIndex(a *Agent, val value.Value, length float64) float64 {
+	return min(max(ToAbsoluteIndex(a, val, length), 0), length)
 }
 
 // RequireObjectCoercible returns val, and throws TypeError if it is undefined or null. The source names val name
 // unless it is empty.
-func RequireObjectCoercible(c *Agent, val value.Value, name string) value.Value {
+func RequireObjectCoercible(a *Agent, val value.Value, name string) value.Value {
 	if val.IsNullish() {
-		c.ThrowTypeError(NotA(NameOr(name, ""), val, "an object"))
+		a.ThrowTypeError(NotA(NameOr(name, ""), val, "an object"))
 	}
 	return val
 }

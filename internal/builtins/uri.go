@@ -24,8 +24,8 @@ var decodeURIBuiltin = es.BuiltinFunction[globalFunctions]{
 	Intrinsic: es.DecodeURI, Name: "decodeURI", Length: 1, Method: globalFunctions.decodeURI,
 }
 
-func (globalFunctions) decodeURI(c *es.Agent, args []value.Value) value.Value {
-	return decode(c, es.ToString(c, es.Argument(args, 0)), uriReserved)
+func (globalFunctions) decodeURI(a *es.Agent, args []value.Value) value.Value {
+	return decode(a, es.ToString(a, es.Argument(args, 0)), uriReserved)
 }
 
 var decodeURIComponentBuiltin = es.BuiltinFunction[globalFunctions]{
@@ -33,16 +33,16 @@ var decodeURIComponentBuiltin = es.BuiltinFunction[globalFunctions]{
 	Method: globalFunctions.decodeURIComponent,
 }
 
-func (globalFunctions) decodeURIComponent(c *es.Agent, args []value.Value) value.Value {
-	return decode(c, es.ToString(c, es.Argument(args, 0)), "")
+func (globalFunctions) decodeURIComponent(a *es.Agent, args []value.Value) value.Value {
+	return decode(a, es.ToString(a, es.Argument(args, 0)), "")
 }
 
 var encodeURIBuiltin = es.BuiltinFunction[globalFunctions]{
 	Intrinsic: es.EncodeURI, Name: "encodeURI", Length: 1, Method: globalFunctions.encodeURI,
 }
 
-func (globalFunctions) encodeURI(c *es.Agent, args []value.Value) value.Value {
-	return encode(c, es.ToString(c, es.Argument(args, 0)), uriReserved)
+func (globalFunctions) encodeURI(a *es.Agent, args []value.Value) value.Value {
+	return encode(a, es.ToString(a, es.Argument(args, 0)), uriReserved)
 }
 
 var encodeURIComponentBuiltin = es.BuiltinFunction[globalFunctions]{
@@ -50,27 +50,27 @@ var encodeURIComponentBuiltin = es.BuiltinFunction[globalFunctions]{
 	Method: globalFunctions.encodeURIComponent,
 }
 
-func (globalFunctions) encodeURIComponent(c *es.Agent, args []value.Value) value.Value {
-	return encode(c, es.ToString(c, es.Argument(args, 0)), "")
+func (globalFunctions) encodeURIComponent(a *es.Agent, args []value.Value) value.Value {
+	return encode(a, es.ToString(a, es.Argument(args, 0)), "")
 }
 
 // encode is Encode.
-func encode(c *es.Agent, s value.String, extraUnescaped string) value.Value {
+func encode(a *es.Agent, s value.String, extraUnescaped string) value.Value {
 	const hexDigits = "0123456789ABCDEF"
 	var builder value.Builder
 	var buffer [utf8.UTFMax]byte // Avoids an allocation for each escape.
 	start := 0                   // Keeps the text between two escapes from being added one code unit at a time.
 	for k := 0; k < s.Len(); {
-		c.Safepoint()
+		a.Safepoint()
 		codePoint := s.CodePointAt(k)
 		if isURIUnescaped(codePoint) || isOneOf(codePoint, extraUnescaped) {
 			k++
 			continue
 		}
-		addSubstring(c, &builder, s, start, k)
+		addSubstring(a, &builder, s, start, k)
 		char := rune(codePoint) //nolint:gosec // a code point is at most 0x10FFFF
 		if !utf8.ValidRune(char) {
-			throwMalformedURI(c)
+			throwMalformedURI(a)
 		}
 		k++
 		if codePoint > math.MaxUint16 {
@@ -83,8 +83,8 @@ func encode(c *es.Agent, s value.String, extraUnescaped string) value.Value {
 		}
 		start = k
 	}
-	addSubstring(c, &builder, s, start, s.Len())
-	return buildString(c, &builder).Value()
+	addSubstring(a, &builder, s, start, s.Len())
+	return buildString(a, &builder).Value()
 }
 
 // isURIUnescaped reports whether codePoint is an ASCII word character or one of the marks that no function encodes.
@@ -107,56 +107,56 @@ func isOneOf(codePoint int, set string) bool {
 }
 
 // decode is Decode.
-func decode(c *es.Agent, s value.String, preserveEscapeSet string) value.Value {
+func decode(a *es.Agent, s value.String, preserveEscapeSet string) value.Value {
 	var builder value.Builder
 	var buffer [utf8.UTFMax]byte // Avoids an allocation for each escape.
 	start := 0                   // Keeps the text between two escapes from being added one code unit at a time.
 	for k := 0; k < s.Len(); {
-		c.Safepoint()
+		a.Safepoint()
 		if s.CharCodeAt(k) != '%' {
 			k++
 			continue
 		}
 		escape := k
-		octets := append(buffer[:0], parseEscape(c, s, k))
-		for k += escapeLength; len(octets) < utf8Length(c, octets[0]); k += escapeLength {
-			octets = append(octets, parseEscape(c, s, k))
+		octets := append(buffer[:0], parseEscape(a, s, k))
+		for k += escapeLength; len(octets) < utf8Length(a, octets[0]); k += escapeLength {
+			octets = append(octets, parseEscape(a, s, k))
 		}
 		codePoint, size := utf8.DecodeRune(octets)
 		if size != len(octets) {
-			throwMalformedURI(c)
+			throwMalformedURI(a)
 		}
 		if isOneOf(int(codePoint), preserveEscapeSet) {
 			continue
 		}
-		addSubstring(c, &builder, s, start, escape)
+		addSubstring(a, &builder, s, start, escape)
 		builder.AddRune(codePoint)
 		start = k
 	}
-	addSubstring(c, &builder, s, start, s.Len())
-	return buildString(c, &builder).Value()
+	addSubstring(a, &builder, s, start, s.Len())
+	return buildString(a, &builder).Value()
 }
 
 // utf8Length returns how many octets the UTF-8 encoding that starts with first has, and throws URIError when none does.
-func utf8Length(c *es.Agent, first byte) int {
+func utf8Length(a *es.Agent, first byte) int {
 	switch n := bits.LeadingZeros8(^first); n {
 	case 0:
 		return 1
 	case 2, 3, utf8.UTFMax:
 		return n
 	}
-	throwMalformedURI(c)
+	throwMalformedURI(a)
 	return 0
 }
 
 // parseEscape returns the octet of the escape at k, and throws URIError when there is none.
-func parseEscape(c *es.Agent, s value.String, k int) byte {
+func parseEscape(a *es.Agent, s value.String, k int) byte {
 	if k+escapeLength > s.Len() || s.CharCodeAt(k) != '%' {
-		throwMalformedURI(c)
+		throwMalformedURI(a)
 	}
 	octet, ok := parseHexOctet(s, k+1)
 	if !ok {
-		throwMalformedURI(c)
+		throwMalformedURI(a)
 	}
 	return octet
 }
@@ -171,4 +171,4 @@ func parseHexOctet(s value.String, position int) (byte, bool) {
 	return byte(high*radix + low), true //nolint:gosec // two hexadecimal digits fit in a byte
 }
 
-func throwMalformedURI(c *es.Agent) { c.ThrowError(es.URIError, "malformed URI") }
+func throwMalformedURI(a *es.Agent) { a.ThrowError(es.URIError, "malformed URI") }

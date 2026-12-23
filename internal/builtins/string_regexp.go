@@ -22,83 +22,83 @@ func asStringCoercible(_ *es.Agent, v value.Value) (stringCoercible, bool) {
 
 // callPattern calls the method k of pattern with args when pattern is an object that has one, and reports whether it
 // did.
-func callPattern(c *es.Agent, pattern value.Value, k value.Key, args ...value.Value) (value.Value, bool) {
+func callPattern(a *es.Agent, pattern value.Value, k value.Key, args ...value.Value) (value.Value, bool) {
 	if !pattern.IsObject() {
 		return value.Undefined(), false
 	}
-	method := es.GetMethod(c, pattern, k)
+	method := es.GetMethod(a, pattern, k)
 	if method.IsUndefined() {
 		return value.Undefined(), false
 	}
-	return es.Call(c, method, pattern, args...), true
+	return es.Call(a, method, pattern, args...), true
 }
 
 // requireGlobal throws TypeError when pattern is a regular expression without the g flag.
-func requireGlobal(c *es.Agent, pattern value.Value, method string) {
-	if !pattern.IsObject() || !isRegExp(c, pattern) {
+func requireGlobal(a *es.Agent, pattern value.Value, method string) {
+	if !pattern.IsObject() || !isRegExp(a, pattern) {
 		return
 	}
-	flags := es.ObjectOf(pattern).Get(c, keyFlags, pattern)
+	flags := es.ObjectOf(pattern).Get(a, keyFlags, pattern)
 	if flags.IsNullish() {
-		c.ThrowTypeError(es.NotA("the flags of the regular expression", flags, "a string"))
+		a.ThrowTypeError(es.NotA("the flags of the regular expression", flags, "a string"))
 	}
-	if !strings.Contains(es.ToString(c, flags).ToWTF8(), "g") {
-		c.ThrowTypeError("the regular expression of " + method + " has no g flag")
+	if !strings.Contains(es.ToString(a, flags).ToWTF8(), "g") {
+		a.ThrowTypeError("the regular expression of " + method + " has no g flag")
 	}
 }
 
 // invokeRegExp calls the method k of a new RegExp of pattern with s.
-func invokeRegExp(c *es.Agent, k value.Key, s value.String, pattern, flags value.Value) value.Value {
-	obj := regExpCreate(c, pattern, flags)
-	return es.Call(c, obj.Get(c, k, obj.Value()), obj.Value(), s.Value())
+func invokeRegExp(a *es.Agent, k value.Key, s value.String, pattern, flags value.Value) value.Value {
+	obj := regExpCreate(a, pattern, flags)
+	return es.Call(a, obj.Get(a, k, obj.Value()), obj.Value(), s.Value())
 }
 
-func (recv stringCoercible) match(c *es.Agent, args []value.Value) value.Value {
-	if v, ok := callPattern(c, es.Argument(args, 0), keyMatch, recv.this); ok {
+func (recv stringCoercible) match(a *es.Agent, args []value.Value) value.Value {
+	if v, ok := callPattern(a, es.Argument(args, 0), keyMatch, recv.this); ok {
 		return v
 	}
-	return invokeRegExp(c, keyMatch, es.ToString(c, recv.this), es.Argument(args, 0), value.Undefined())
+	return invokeRegExp(a, keyMatch, es.ToString(a, recv.this), es.Argument(args, 0), value.Undefined())
 }
 
-func (recv stringCoercible) matchAll(c *es.Agent, args []value.Value) value.Value {
-	requireGlobal(c, es.Argument(args, 0), "String.prototype.matchAll")
-	if v, ok := callPattern(c, es.Argument(args, 0), keyMatchAll, recv.this); ok {
+func (recv stringCoercible) matchAll(a *es.Agent, args []value.Value) value.Value {
+	requireGlobal(a, es.Argument(args, 0), "String.prototype.matchAll")
+	if v, ok := callPattern(a, es.Argument(args, 0), keyMatchAll, recv.this); ok {
 		return v
 	}
-	return invokeRegExp(c, keyMatchAll, es.ToString(c, recv.this), es.Argument(args, 0), goValue("g"))
+	return invokeRegExp(a, keyMatchAll, es.ToString(a, recv.this), es.Argument(args, 0), goValue("g"))
 }
 
-func (recv stringCoercible) replace(c *es.Agent, args []value.Value) value.Value {
-	if v, ok := callPattern(c, es.Argument(args, 0), keyReplace, recv.this, es.Argument(args, 1)); ok {
+func (recv stringCoercible) replace(a *es.Agent, args []value.Value) value.Value {
+	if v, ok := callPattern(a, es.Argument(args, 0), keyReplace, recv.this, es.Argument(args, 1)); ok {
 		return v
 	}
-	s := es.ToString(c, recv.this)
-	search := es.ToString(c, es.Argument(args, 0))
-	replace := newReplacer(c, es.Argument(args, 1))
+	s := es.ToString(a, recv.this)
+	search := es.ToString(a, es.Argument(args, 0))
+	replace := newReplacer(a, es.Argument(args, 1))
 	position := s.IndexOf(search, 0)
 	if position < 0 {
 		return s.Value()
 	}
 	match := &matchedText{s: s, matched: search, position: position, groups: value.Undefined()}
-	replacement := replace.replacement(c, match)
+	replacement := replace.replacement(a, match)
 	var builder value.Builder
-	addSubstring(c, &builder, s, 0, position)
-	addString(c, &builder, replacement)
-	addSubstring(c, &builder, s, position+search.Len(), s.Len())
-	return buildString(c, &builder).Value()
+	addSubstring(a, &builder, s, 0, position)
+	addString(a, &builder, replacement)
+	addSubstring(a, &builder, s, position+search.Len(), s.Len())
+	return buildString(a, &builder).Value()
 }
 
-func (recv stringCoercible) replaceAll(c *es.Agent, args []value.Value) value.Value {
-	requireGlobal(c, es.Argument(args, 0), "String.prototype.replaceAll")
-	if v, ok := callPattern(c, es.Argument(args, 0), keyReplace, recv.this, es.Argument(args, 1)); ok {
+func (recv stringCoercible) replaceAll(a *es.Agent, args []value.Value) value.Value {
+	requireGlobal(a, es.Argument(args, 0), "String.prototype.replaceAll")
+	if v, ok := callPattern(a, es.Argument(args, 0), keyReplace, recv.this, es.Argument(args, 1)); ok {
 		return v
 	}
-	s := es.ToString(c, recv.this)
-	search := es.ToString(c, es.Argument(args, 0))
-	replace := newReplacer(c, es.Argument(args, 1))
+	s := es.ToString(a, recv.this)
+	search := es.ToString(a, es.Argument(args, 0))
+	replace := newReplacer(a, es.Argument(args, 1))
 	var positions []int
 	for from := 0; from <= s.Len(); {
-		c.Safepoint()
+		a.Safepoint()
 		position := s.IndexOf(search, from)
 		if position < 0 {
 			break
@@ -109,60 +109,60 @@ func (recv stringCoercible) replaceAll(c *es.Agent, args []value.Value) value.Va
 	var builder value.Builder
 	end := 0
 	for _, position := range positions {
-		c.Safepoint()
+		a.Safepoint()
 		match := &matchedText{s: s, matched: search, position: position, groups: value.Undefined()}
-		replacement := replace.replacement(c, match)
-		addSubstring(c, &builder, s, end, position)
-		addString(c, &builder, replacement)
+		replacement := replace.replacement(a, match)
+		addSubstring(a, &builder, s, end, position)
+		addString(a, &builder, replacement)
 		end = position + search.Len()
 	}
-	addSubstring(c, &builder, s, end, s.Len())
-	return buildString(c, &builder).Value()
+	addSubstring(a, &builder, s, end, s.Len())
+	return buildString(a, &builder).Value()
 }
 
-func (recv stringCoercible) search(c *es.Agent, args []value.Value) value.Value {
-	if v, ok := callPattern(c, es.Argument(args, 0), keySearch, recv.this); ok {
+func (recv stringCoercible) search(a *es.Agent, args []value.Value) value.Value {
+	if v, ok := callPattern(a, es.Argument(args, 0), keySearch, recv.this); ok {
 		return v
 	}
-	return invokeRegExp(c, keySearch, es.ToString(c, recv.this), es.Argument(args, 0), value.Undefined())
+	return invokeRegExp(a, keySearch, es.ToString(a, recv.this), es.Argument(args, 0), value.Undefined())
 }
 
-func (recv stringCoercible) split(c *es.Agent, args []value.Value) value.Value {
-	if v, ok := callPattern(c, es.Argument(args, 0), keySplit, recv.this, es.Argument(args, 1)); ok {
+func (recv stringCoercible) split(a *es.Agent, args []value.Value) value.Value {
+	if v, ok := callPattern(a, es.Argument(args, 0), keySplit, recv.this, es.Argument(args, 1)); ok {
 		return v
 	}
-	s := es.ToString(c, recv.this)
-	limit := splitLimit(c, es.Argument(args, 1))
-	separator := es.ToString(c, es.Argument(args, 0))
+	s := es.ToString(a, recv.this)
+	limit := splitLimit(a, es.Argument(args, 1))
+	separator := es.ToString(a, es.Argument(args, 0))
 	switch {
 	case limit == 0:
-		return es.CreateArrayFromList(c, nil).Value()
+		return es.CreateArrayFromList(a, nil).Value()
 	case es.Argument(args, 0).IsUndefined():
-		return es.CreateArrayFromList(c, []value.Value{s.Value()}).Value()
+		return es.CreateArrayFromList(a, []value.Value{s.Value()}).Value()
 	case separator.Len() == 0:
 		parts := make([]value.Value, int(min(limit, float64(s.Len()))))
 		for i := range parts {
-			c.Safepoint()
+			a.Safepoint()
 			parts[i] = s.Sub(i, i+1).Value()
 		}
-		return es.CreateArrayFromList(c, parts).Value()
+		return es.CreateArrayFromList(a, parts).Value()
 	}
 	var parts []value.Value
 	start := 0
 	for {
-		c.Safepoint()
+		a.Safepoint()
 		i := s.IndexOf(separator, start)
 		if i < 0 {
 			break
 		}
 		parts = append(parts, s.Sub(start, i).Value())
 		if float64(len(parts)) == limit {
-			return es.CreateArrayFromList(c, parts).Value()
+			return es.CreateArrayFromList(a, parts).Value()
 		}
 		start = i + separator.Len()
 	}
 	parts = append(parts, s.Sub(start, s.Len()).Value())
-	return es.CreateArrayFromList(c, parts).Value()
+	return es.CreateArrayFromList(a, parts).Value()
 }
 
 // matchedText is a match to replace. The captures are strings or undefined, and groups holds the named ones or is
@@ -184,11 +184,11 @@ type replacer struct {
 	lastGreater int // The last ">" of the template, and -1 without one.
 }
 
-func newReplacer(c *es.Agent, v value.Value) *replacer {
+func newReplacer(a *es.Agent, v value.Value) *replacer {
 	if es.IsCallable(v) {
 		return &replacer{function: v}
 	}
-	template := es.ToString(c, v)
+	template := es.ToString(a, v)
 	return &replacer{
 		function: value.Undefined(), template: template, firstDollar: template.IndexOf(value.FromUnit('$'), 0),
 		lastGreater: template.LastIndexOf(value.FromUnit('>'), template.Len()),
@@ -196,35 +196,35 @@ func newReplacer(c *es.Agent, v value.Value) *replacer {
 }
 
 // replacement returns the text that replaces match.
-func (r *replacer) replacement(c *es.Agent, match *matchedText) value.String {
+func (r *replacer) replacement(a *es.Agent, match *matchedText) value.String {
 	if r.function.IsUndefined() {
 		groups := match.groups
 		if !groups.IsUndefined() {
-			groups = es.ToObject(c, groups).Value()
+			groups = es.ToObject(a, groups).Value()
 		}
-		return r.getSubstitution(c, match, es.ObjectOf(groups))
+		return r.getSubstitution(a, match, es.ObjectOf(groups))
 	}
 	args := append([]value.Value{match.matched.Value()}, match.captures...)
 	args = append(args, value.Number(float64(match.position)), match.s.Value())
 	if !match.groups.IsUndefined() {
 		args = append(args, match.groups)
 	}
-	return es.ToString(c, es.Call(c, r.function, value.Undefined(), args...))
+	return es.ToString(a, es.Call(a, r.function, value.Undefined(), args...))
 }
 
 // getSubstitution is GetSubstitution, with groups nil for no named captures.
 //
 //nolint:cyclop // each case is one step of the specification, in its order, to be checked against it
-func (r *replacer) getSubstitution(c *es.Agent, match *matchedText, groups *es.Object) value.String {
+func (r *replacer) getSubstitution(a *es.Agent, match *matchedText, groups *es.Object) value.String {
 	template, dollar := r.template, value.FromUnit('$')
 	if r.firstDollar < 0 {
 		return template
 	}
 	var builder value.Builder
-	add := func(s value.String, from, to int) { addSubstring(c, &builder, s, from, to) }
+	add := func(s value.String, from, to int) { addSubstring(a, &builder, s, from, to) }
 	pos := 0
 	for next := r.firstDollar; next >= 0; next = template.IndexOf(dollar, pos) {
-		c.Safepoint()
+		a.Safepoint()
 		add(template, pos, next)
 		pos = next + 2
 		switch unit := template.CharCodeAt(next + 1); {
@@ -246,9 +246,9 @@ func (r *replacer) getSubstitution(c *es.Agent, match *matchedText, groups *es.O
 			}
 		case unit == '<' && groups != nil && pos <= r.lastGreater:
 			end := template.IndexOf(value.FromUnit('>'), pos)
-			capture := groups.Get(c, value.KeyFromString(template.Sub(pos, end)), groups.Value())
+			capture := groups.Get(a, value.KeyFromString(template.Sub(pos, end)), groups.Value())
 			if !capture.IsUndefined() {
-				s := es.ToString(c, capture)
+				s := es.ToString(a, capture)
 				add(s, 0, s.Len())
 			}
 			pos = end + 1
@@ -258,7 +258,7 @@ func (r *replacer) getSubstitution(c *es.Agent, match *matchedText, groups *es.O
 		}
 	}
 	add(template, pos, template.Len())
-	return buildString(c, &builder)
+	return buildString(a, &builder)
 }
 
 // captureIndex reads the number of a capture after the dollar sign at dollar, and returns it with where it ends. It

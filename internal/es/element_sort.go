@@ -13,21 +13,21 @@ import (
 
 // Sort sorts the elements in place, in the order of CompareTypedArrayElements without a comparator. They must be
 // aligned for their type, as those of a TypedArray are.
-func (t ElementType) Sort(c *Agent, elements []byte) {
+func (t ElementType) Sort(a *Agent, elements []byte) {
 	switch t.shift() {
 	case byteShift:
-		sortAs[uint8](c, t, elements)
+		sortAs[uint8](a, t, elements)
 	case halfShift:
-		sortAs[uint16](c, t, elements)
+		sortAs[uint16](a, t, elements)
 	case wordShift:
-		sortAs[uint32](c, t, elements)
+		sortAs[uint32](a, t, elements)
 	default:
-		sortAs[uint64](c, t, elements)
+		sortAs[uint64](a, t, elements)
 	}
 }
 
 // sortAs sorts the elements as integers T of their size that have the order of the elements.
-func sortAs[T uint8 | uint16 | uint32 | uint64](c *Agent, t ElementType, elements []byte) {
+func sortAs[T uint8 | uint16 | uint32 | uint64](a *Agent, t ElementType, elements []byte) {
 	size := t.Size()
 	// Avoids a block for the integers, which take the place of the elements.
 	keys := unsafe.Slice((*T)(unsafe.Pointer(unsafe.SliceData(elements))), len(elements)/size)
@@ -38,22 +38,22 @@ func sortAs[T uint8 | uint16 | uint32 | uint64](c *Agent, t ElementType, element
 		}
 	}()
 	for i := range keys {
-		c.Safepoint()
+		a.Safepoint()
 		keys[i] = T(t.sortKey(t.Bits(elements[i*size:])))
 		converted++
 	}
 	if !slices.IsSorted(keys) {
 		const partitions = 64 // Bounds the time for an order of the integers that the choice of the pivots does not suit.
-		sortKeys(c, keys, partitions)
+		sortKeys(a, keys, partitions)
 	}
 }
 
 // sortKeys sorts the integers with at most the given number of partitions inside one another.
-func sortKeys[T uint8 | uint16 | uint32 | uint64](c *Agent, keys []T, partitions int) {
+func sortKeys[T uint8 | uint16 | uint32 | uint64](a *Agent, keys []T, partitions int) {
 	const uninterrupted = 1 << 16 // Lets an interrupt end the sort of a long array.
 	for ; len(keys) > uninterrupted && partitions > 0; partitions-- {
-		lower, upper := partition(c, keys)
-		sortKeys(c, keys[:lower], partitions-1)
+		lower, upper := partition(a, keys)
+		sortKeys(a, keys[:lower], partitions-1)
 		keys = keys[upper:]
 	}
 	slices.Sort(keys)
@@ -61,13 +61,13 @@ func sortKeys[T uint8 | uint16 | uint32 | uint64](c *Agent, keys []T, partitions
 
 // partition moves the integers below a pivot to the front and those above it to the back. It returns the end of the
 // first and the start of the last.
-func partition[T uint8 | uint16 | uint32 | uint64](c *Agent, keys []T) (int, int) {
+func partition[T uint8 | uint16 | uint32 | uint64](a *Agent, keys []T) (int, int) {
 	const quarters = 4
 	x, y, z := keys[len(keys)/quarters], keys[len(keys)/2], keys[len(keys)/quarters*3]
 	pivot := max(min(x, y), min(max(x, y), z)) // The median.
 	lower, upper := 0, len(keys)
 	for i := 0; i < upper; {
-		c.Safepoint()
+		a.Safepoint()
 		switch key := keys[i]; {
 		case key < pivot:
 			keys[lower], keys[i] = key, keys[lower]

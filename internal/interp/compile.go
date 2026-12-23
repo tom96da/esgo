@@ -134,7 +134,7 @@ func (e *scopeEntry) enterLocals(frm *frame) {
 		case initPrivateName:
 			val = (&es.PrivateName{Description: init.desc}).Value()
 		case initEvalVars:
-			val = es.NewObject(frm.c, nil).Value()
+			val = es.NewObject(frm.agent, nil).Value()
 		}
 		if init.boxed {
 			val = (&es.Cell{V: val}).Value()
@@ -146,16 +146,16 @@ func (e *scopeEntry) enterLocals(frm *frame) {
 func (e *scopeEntry) enterFuncs(frm *frame) {
 	for _, f := range e.funcs {
 		fobj := frm.closure(f.fn, nil)
-		exec.FinishFunction(frm.c, fobj, f.fn, f.name, "")
+		exec.FinishFunction(frm.agent, fobj, f.fn, f.name, "")
 		f.write(frm, fobj.Value())
 	}
 }
 
 // closure creates the function object of src as a closure of the running code, with the home object home.
 func (frm *frame) closure(src *ir.Function, home *es.Object) *es.Function {
-	c := frm.c
-	r := c.Realm()
-	fobj := es.NewFunction(c, r.Intrinsic(exec.FunctionPrototype(src)), frm.fn.unit.codes.Of(src), r)
+	a := frm.agent
+	r := a.Realm()
+	fobj := es.NewFunction(a, r.Intrinsic(exec.FunctionPrototype(src)), frm.fn.unit.codes.Of(src), r)
 	if len(src.Captures) > 0 {
 		fobj.Captures = make([]*es.Cell, len(src.Captures))
 		for i, capture := range src.Captures {
@@ -163,7 +163,7 @@ func (frm *frame) closure(src *ir.Function, home *es.Object) *es.Function {
 		}
 	}
 	fobj.Home = home
-	es.SetFunctionLength(c, &fobj.Object, float64(src.Length))
+	es.SetFunctionLength(a, &fobj.Object, float64(src.Length))
 	return fobj
 }
 
