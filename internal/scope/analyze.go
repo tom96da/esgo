@@ -41,29 +41,29 @@ type analyzer struct {
 	err  *syntax.Error // The first early error, after which the walk stops where it can.
 }
 
-func (a *analyzer) fail(pos syntax.Pos, msg string) {
-	if a.err == nil {
-		a.err = &syntax.Error{File: a.file, Pos: pos, Msg: msg}
+func (an *analyzer) fail(pos syntax.Pos, msg string) {
+	if an.err == nil {
+		an.err = &syntax.Error{File: an.file, Pos: pos, Msg: msg}
 	}
 }
 
-func (a *analyzer) failRedeclaration(pos syntax.Pos, name string) {
-	a.fail(pos, chars.Quote(name)+" is already declared")
+func (an *analyzer) failRedeclaration(pos syntax.Pos, name string) {
+	an.fail(pos, chars.Quote(name)+" is already declared")
 }
 
-func (a *analyzer) push(kind Kind, node syntax.Node) *Scope {
-	s := &Scope{Kind: kind, Node: node, Parent: a.cur, Function: a.fn, Names: map[string]*Binding{}}
-	if a.fn != nil {
-		s.Strict = a.fn.Strict
+func (an *analyzer) push(kind Kind, node syntax.Node) *Scope {
+	s := &Scope{Kind: kind, Node: node, Parent: an.cur, Function: an.fn, Names: map[string]*Binding{}}
+	if an.fn != nil {
+		s.Strict = an.fn.Strict
 	}
 	if node != nil {
-		a.info.Scopes[node] = s
+		an.info.Scopes[node] = s
 	}
-	a.cur = s
+	an.cur = s
 	return s
 }
 
-func (a *analyzer) pop() { a.cur = a.cur.Parent }
+func (an *analyzer) pop() { an.cur = an.cur.Parent }
 
 func newBinding(s *Scope, name string, kind BindingKind, lexical bool, id *syntax.Identifier, pos syntax.Pos) *Binding {
 	b := &Binding{Name: name, Kind: kind, Scope: s, Function: s.Function, Decl: id, Pos: pos, Lexical: lexical}
@@ -82,7 +82,7 @@ func (s *Scope) add(b *Binding) {
 }
 
 // declare adds a binding to s by the rules of redeclaration, and returns the binding that the name has then.
-func (a *analyzer) declare(s *Scope, name string, kind BindingKind, lexical bool, id *syntax.Identifier,
+func (an *analyzer) declare(s *Scope, name string, kind BindingKind, lexical bool, id *syntax.Identifier,
 	pos syntax.Pos,
 ) *Binding {
 	old := s.Names[name]
@@ -104,7 +104,7 @@ func (a *analyzer) declare(s *Scope, name string, kind BindingKind, lexical bool
 		!old.Async:
 		// Non-strict code may repeat a plain function declaration in a block (B.3.2).
 	default:
-		a.failRedeclaration(pos, name)
+		an.failRedeclaration(pos, name)
 	}
 	return old
 }
@@ -123,47 +123,47 @@ func repeatableFunctionScope(s *Scope) bool {
 	return false
 }
 
-func (a *analyzer) program(prog *syntax.Program) {
-	opts := a.info.Options
+func (an *analyzer) program(prog *syntax.Program) {
+	opts := an.info.Options
 	top := &Function{Top: true, Strict: prog.Strict || opts.Strict}
-	a.fn = top
-	a.info.TopFunction = top
+	an.fn = top
+	an.info.TopFunction = top
 	if opts.Eval && len(opts.Outer) > 0 {
-		a.evalOuterScopes(top, opts.Outer)
+		an.evalOuterScopes(top, opts.Outer)
 	}
 	var scope *Scope
 	switch {
 	case prog.Module:
-		scope = a.push(KindModule, prog)
+		scope = an.push(KindModule, prog)
 	case opts.Eval:
-		scope = a.push(KindEval, prog)
+		scope = an.push(KindEval, prog)
 	default:
-		scope = a.push(KindScript, prog)
+		scope = an.push(KindScript, prog)
 	}
 	scope.Strict = top.Strict
-	a.info.Top = scope
+	an.info.Top = scope
 	top.VarScope = scope
 	if prog.Module {
-		a.declareImports(prog, scope)
+		an.declareImports(prog, scope)
 	}
 	// The var declarations of non-strict eval code go to the caller's variable environment, so they are only listed.
 	declareVars := !opts.Eval || top.Strict
-	a.hoist(top, prog.Body, scope, declareVars)
-	a.lexicals(prog.Body, scope, true)
-	a.stmts(prog.Body)
+	an.hoist(top, prog.Body, scope, declareVars)
+	an.lexicals(prog.Body, scope, true)
+	an.stmts(prog.Body)
 	if prog.Module {
-		a.checkExports(prog, scope)
+		an.checkExports(prog, scope)
 	}
-	a.pop()
+	an.pop()
 }
 
 // evalOuterScopes makes the scopes of the bindings visible at a direct eval, outermost first. A with object or an
 // eval variable object gets a scope of its own, so that lookups consult it in its place in the chain.
-func (a *analyzer) evalOuterScopes(top *Function, outer []OuterEntry) {
+func (an *analyzer) evalOuterScopes(top *Function, outer []OuterEntry) {
 	var group *Scope
 	for i, entry := range slices.Backward(outer) {
 		if entry.Kind == OuterWith || entry.Kind == OuterEvalVars {
-			s := a.push(KindEvalOuter, nil)
+			s := an.push(KindEvalOuter, nil)
 			b := &Binding{Name: entry.Name, Kind: BindOuter, Scope: s, Function: top, Outer: i, OuterOf: entry.Kind}
 			s.Decls = append(s.Decls, b)
 			s.Dynamic = b
@@ -175,7 +175,7 @@ func (a *analyzer) evalOuterScopes(top *Function, outer []OuterEntry) {
 			key = " " + key // No identifier matches it.
 		}
 		if group == nil || group.Names[key] != nil {
-			group = a.push(KindEvalOuter, nil) // An inner entry shadows an outer one of the same name.
+			group = an.push(KindEvalOuter, nil) // An inner entry shadows an outer one of the same name.
 		}
 		b := &Binding{
 			Name: entry.Name, Kind: BindOuter, Scope: group, Function: top, Outer: i, OuterOf: entry.Kind,

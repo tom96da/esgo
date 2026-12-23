@@ -115,7 +115,7 @@ func (cp *compiler) arrayLit(node *ir.ArrayLit) expr {
 }
 
 // withHoles evaluates the elements of an array literal with elisions.
-func (a *argList) withHoles(frm *frame) *es.Object {
+func (args *argList) withHoles(frm *frame) *es.Object {
 	c := frm.c
 	array := es.ArrayCreate(c, 0, nil)
 	index := uint32(0)
@@ -123,12 +123,12 @@ func (a *argList) withHoles(frm *frame) *es.Object {
 		es.CreateDataPropertyOrThrow(c, array, value.IndexKey(index), v)
 		index++
 	}
-	for i, elem := range a.exprs {
+	for i, elem := range args.exprs {
 		switch {
 		case elem == nil:
 			index++
-		case a.spread[i] == spreadIterate:
-			rec := es.GetIterator(c, elem(frm), es.IteratorSync, a.names[i])
+		case args.spread[i] == spreadIterate:
+			rec := es.GetIterator(c, elem(frm), es.IteratorSync, args.names[i])
 			for {
 				v, ok := es.IteratorStepValue(c, rec)
 				if !ok {
@@ -136,7 +136,7 @@ func (a *argList) withHoles(frm *frame) *es.Object {
 				}
 				add(v)
 			}
-		case a.spread[i] == spreadList:
+		case args.spread[i] == spreadList:
 			for _, v := range internalList(elem(frm)) {
 				add(v)
 			}

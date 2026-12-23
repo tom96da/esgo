@@ -157,7 +157,7 @@ func asyncModuleExecutionFulfilled(c *es.Agent, state *State, mod *Module, tier 
 	}
 	var execList []*Module
 	gatherAvailableAncestors(mod, &execList)
-	slices.SortFunc(execList, func(a, b *Module) int { return a.AsyncEvaluationOrder - b.AsyncEvaluationOrder })
+	slices.SortFunc(execList, func(x, y *Module) int { return x.AsyncEvaluationOrder - y.AsyncEvaluationOrder })
 	for _, ancestor := range execList {
 		switch {
 		case ancestor.Status == StatusEvaluated:

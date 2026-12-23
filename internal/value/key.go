@@ -20,8 +20,8 @@ type Key struct {
 	index uint32
 }
 
-func IndexKey(i uint32) Key { return Key{index: i} }
-func AtomKey(a *Atom) Key   { return Key{atom: a} }
+func IndexKey(i uint32) Key  { return Key{index: i} }
+func AtomKey(atom *Atom) Key { return Key{atom: atom} }
 
 func (k Key) IsIndex() bool  { return k.atom == nil }
 func (k Key) Index() uint32  { return k.index }

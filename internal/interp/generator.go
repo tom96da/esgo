@@ -42,56 +42,56 @@ type activation struct {
 
 // Resume runs the body of a generator. A sync generator returns its iterator result or its return value, and an
 // async one settles its requests itself.
-func (a *activation) Resume(c *es.Agent, t es.CompletionType, v value.Value) (value.Value, bool) {
-	saved := c.Enter(a.realm, a.weight)
-	if a.async {
-		a.caller = saved
-		a.step(c, t, v)
-		c.Leave(saved, a.weight)
+func (act *activation) Resume(c *es.Agent, t es.CompletionType, v value.Value) (value.Value, bool) {
+	saved := c.Enter(act.realm, act.weight)
+	if act.async {
+		act.caller = saved
+		act.step(c, t, v)
+		c.Leave(saved, act.weight)
 		return value.Undefined(), false
 	}
-	a.mode, a.sent = t, v
-	a.resuming, a.started = a.started, true
+	act.mode, act.sent = t, v
+	act.resuming, act.started = act.started, true
 	result, done := value.Undefined(), true
-	switch a.body(a.frm) {
+	switch act.body(act.frm) {
 	case ctlSuspend:
-		result, done = a.out, false
-		if a.kind == suspendYield {
-			result = es.CreateIteratorResultObject(c, a.out, false).Value()
+		result, done = act.out, false
+		if act.kind == suspendYield {
+			result = es.CreateIteratorResultObject(c, act.out, false).Value()
 		}
 	case ctlReturn:
-		result = a.frm.ret
+		result = act.frm.ret
 	case ctlNormal, ctlBreak, ctlContinue:
 	}
-	c.Leave(saved, a.weight)
+	c.Leave(saved, act.weight)
 	return result, done
 }
 
-func (a *activation) push(i int) { a.stack = append(a.stack, i) }
+func (act *activation) push(i int) { act.stack = append(act.stack, i) }
 
-func (a *activation) pop() int {
-	i := a.stack[len(a.stack)-1]
-	a.stack = a.stack[:len(a.stack)-1]
+func (act *activation) pop() int {
+	i := act.stack[len(act.stack)-1]
+	act.stack = act.stack[:len(act.stack)-1]
 	return i
 }
 
-func (a *activation) popSaved() any {
-	x := a.saved[len(a.saved)-1]
-	a.saved = a.saved[:len(a.saved)-1]
+func (act *activation) popSaved() any {
+	x := act.saved[len(act.saved)-1]
+	act.saved = act.saved[:len(act.saved)-1]
 	return x
 }
 
-func (a *activation) suspend(kind suspendKind, v value.Value) { a.kind, a.out = kind, v }
+func (act *activation) suspend(kind suspendKind, v value.Value) { act.kind, act.out = kind, v }
 
 // newActivation makes the heap frame of an activation of fn.
 func (fn *function) newActivation(c *es.Agent, f *es.Function, realm *es.Realm) *activation {
-	a := &activation{body: fn.body, realm: realm, weight: fn.weight, async: fn.src.Async}
-	frm := &frame{c: c, fn: fn, obj: f, slots: make([]value.Value, len(fn.boxed)), ret: value.Undefined(), act: a}
+	act := &activation{body: fn.body, realm: realm, weight: fn.weight, async: fn.src.Async}
+	frm := &frame{c: c, fn: fn, obj: f, slots: make([]value.Value, len(fn.boxed)), ret: value.Undefined(), act: act}
 	if f != nil {
 		frm.caps = f.Captures
 	}
-	a.frm = frm
-	return a
+	act.frm = frm
+	return act
 }
 
 // start is the call of a generator or an async function, after OrdinaryCallBindThis.
@@ -117,35 +117,35 @@ func (fn *function) start(c *es.Agent, f *es.Function, this value.Value, args []
 }
 
 // resumeFromJob continues an async activation from a promise job.
-func (a *activation) resumeFromJob(c *es.Agent, t es.CompletionType, v value.Value) {
-	saved := c.Enter(a.realm, a.weight)
-	a.caller = saved
-	a.step(c, t, v)
-	c.Leave(saved, a.weight)
+func (act *activation) resumeFromJob(c *es.Agent, t es.CompletionType, v value.Value) {
+	saved := c.Enter(act.realm, act.weight)
+	act.caller = saved
+	act.step(c, t, v)
+	c.Leave(saved, act.weight)
 }
 
 // step runs an async body with a completion until it suspends at an await, at a yield that no request follows, or
 // ends.
-func (a *activation) step(c *es.Agent, t es.CompletionType, val value.Value) {
+func (act *activation) step(c *es.Agent, t es.CompletionType, val value.Value) {
 	for {
-		a.mode, a.sent = t, val
-		a.resuming, a.started = a.started, true
+		act.mode, act.sent = t, val
+		act.resuming, act.started = act.started, true
 		var result ctl
-		if thrown := c.Catch(func() { result = a.body(a.frm) }); thrown != nil {
-			a.complete(c, es.CompletionThrow, thrown.Value)
+		if thrown := c.Catch(func() { result = act.body(act.frm) }); thrown != nil {
+			act.complete(c, es.CompletionThrow, thrown.Value)
 			return
 		}
 		switch result {
 		case ctlSuspend:
 		case ctlReturn:
-			a.complete(c, es.CompletionNormal, a.frm.ret)
+			act.complete(c, es.CompletionNormal, act.frm.ret)
 			return
 		case ctlNormal, ctlBreak, ctlContinue:
-			a.complete(c, es.CompletionNormal, value.Undefined())
+			act.complete(c, es.CompletionNormal, value.Undefined())
 			return
 		}
-		if a.kind == suspendYield {
-			req, next := a.gen.AsyncGeneratorYield(c, a.out, a.caller)
+		if act.kind == suspendYield {
+			req, next := act.gen.AsyncGeneratorYield(c, act.out, act.caller)
 			if !next {
 				return
 			}
@@ -153,29 +153,29 @@ func (a *activation) step(c *es.Agent, t es.CompletionType, val value.Value) {
 			continue
 		}
 		var promise *es.Object
-		if thrown := c.Catch(func() { promise = es.PromiseResolveIntrinsic(c, a.out) }); thrown != nil {
+		if thrown := c.Catch(func() { promise = es.PromiseResolveIntrinsic(c, act.out) }); thrown != nil {
 			t, val = es.CompletionThrow, thrown.Value
 			continue
 		}
 		es.PerformPromiseThenNative(c, promise,
-			func(c *es.Agent, val value.Value) { a.resumeFromJob(c, es.CompletionNormal, val) },
-			func(c *es.Agent, reason value.Value) { a.resumeFromJob(c, es.CompletionThrow, reason) })
+			func(c *es.Agent, val value.Value) { act.resumeFromJob(c, es.CompletionNormal, val) },
+			func(c *es.Agent, reason value.Value) { act.resumeFromJob(c, es.CompletionThrow, reason) })
 		return
 	}
 }
 
 // complete settles an async body that ended.
-func (a *activation) complete(c *es.Agent, t es.CompletionType, val value.Value) {
-	a.frm, a.body = nil, nil
-	if a.gen != nil {
-		a.gen.FinishAsyncBody(c, t, val)
+func (act *activation) complete(c *es.Agent, t es.CompletionType, val value.Value) {
+	act.frm, act.body = nil, nil
+	if act.gen != nil {
+		act.gen.FinishAsyncBody(c, t, val)
 		return
 	}
 	if t == es.CompletionThrow {
-		es.Call(c, a.capability.Reject, value.Undefined(), val)
+		es.Call(c, act.capability.Reject, value.Undefined(), val)
 		return
 	}
-	es.Call(c, a.capability.Resolve, value.Undefined(), val)
+	es.Call(c, act.capability.Resolve, value.Undefined(), val)
 }
 
 // The phases of a yield* delegation.

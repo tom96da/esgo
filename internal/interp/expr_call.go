@@ -50,27 +50,27 @@ func (cp *compiler) args(list []ir.Expr) *argList {
 	return compiled
 }
 
-func (a *argList) eval(frm *frame) []value.Value {
-	if a.plain {
-		args := frm.c.Stack.Alloc(len(a.exprs))
-		for i, x := range a.exprs {
-			args[i] = x(frm)
+func (args *argList) eval(frm *frame) []value.Value {
+	if args.plain {
+		values := frm.c.Stack.Alloc(len(args.exprs))
+		for i, x := range args.exprs {
+			values[i] = x(frm)
 		}
-		return args
+		return values
 	}
-	var args []value.Value
-	for i, x := range a.exprs {
+	var values []value.Value
+	for i, x := range args.exprs {
 		v := x(frm)
-		switch a.spread[i] {
+		switch args.spread[i] {
 		case spreadNone:
-			args = append(args, v)
+			values = append(values, v)
 		case spreadIterate:
-			args = append(args, es.IteratorToList(frm.c, es.GetIterator(frm.c, v, es.IteratorSync, a.names[i]))...)
+			values = append(values, es.IteratorToList(frm.c, es.GetIterator(frm.c, v, es.IteratorSync, args.names[i]))...)
 		case spreadList:
-			args = append(args, internalList(v)...)
+			values = append(values, internalList(v)...)
 		}
 	}
-	return args
+	return values
 }
 
 func internalList(v value.Value) []value.Value {

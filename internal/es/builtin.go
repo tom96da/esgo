@@ -415,8 +415,8 @@ func (p *Property[T]) functions(shared methodCode[T]) content {
 	return content{accessor: pair}
 }
 
-func (a PropertyAttrs) bits(byDefault uint8) uint8 {
-	switch a {
+func (attrs PropertyAttrs) bits(byDefault uint8) uint8 {
+	switch attrs {
 	case ConstantAttrs:
 		return 0
 	case ConfigurableOnly:

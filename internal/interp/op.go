@@ -16,7 +16,7 @@ import (
 type opCompiler func(cp *compiler, call *ir.OpCall) expr
 
 // unaryFunc is an operation of one value.
-type unaryFunc func(c *es.Agent, a value.Value) value.Value
+type unaryFunc func(c *es.Agent, v value.Value) value.Value
 
 // opTable holds the compilers of the operations, built on first use, as they refer back to the compiler.
 //
@@ -42,12 +42,12 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 			x.putValue(frm, args[0])
 			return value.Undefined()
 		}),
-		ir.OpToString: unaryOp(func(c *es.Agent, a value.Value) value.Value { return es.ToString(c, a).Value() }),
-		ir.OpToObject: namedOp(func(c *es.Agent, a value.Value, name string) value.Value {
-			return es.ToObject(c, es.RequireObjectCoercible(c, a, name)).Value()
+		ir.OpToString: unaryOp(func(c *es.Agent, v value.Value) value.Value { return es.ToString(c, v).Value() }),
+		ir.OpToObject: namedOp(func(c *es.Agent, v value.Value, name string) value.Value {
+			return es.ToObject(c, es.RequireObjectCoercible(c, v, name)).Value()
 		}),
-		ir.OpToPropertyKey: unaryOp(func(c *es.Agent, a value.Value) value.Value {
-			return es.ToPropertyKey(c, a).Value()
+		ir.OpToPropertyKey: unaryOp(func(c *es.Agent, v value.Value) value.Value {
+			return es.ToPropertyKey(c, v).Value()
 		}),
 		ir.OpRequireObjectCoercible: namedOp(es.RequireObjectCoercible),
 		ir.OpCopyDataProperties:     compileCopyDataProperties,
@@ -56,26 +56,26 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 			es.CreateDataPropertyOrThrow(c, es.ObjectOf(args[0]), es.ToPropertyKey(c, args[1]), args[2])
 			return value.Undefined()
 		}),
-		ir.OpGetAsyncIterator: namedOp(func(c *es.Agent, a value.Value, name string) value.Value {
-			return internal(es.GetIterator(c, a, es.IteratorAsync, name))
+		ir.OpGetAsyncIterator: namedOp(func(c *es.Agent, v value.Value, name string) value.Value {
+			return internal(es.GetIterator(c, v, es.IteratorAsync, name))
 		}),
-		ir.OpGetIterator: namedOp(func(c *es.Agent, a value.Value, name string) value.Value {
-			return internal(es.GetIterator(c, a, es.IteratorSync, name))
+		ir.OpGetIterator: namedOp(func(c *es.Agent, v value.Value, name string) value.Value {
+			return internal(es.GetIterator(c, v, es.IteratorSync, name))
 		}),
 		ir.OpIteratorCallNext: internalOf(iteratorCallNext),
-		ir.OpIteratorComplete: unaryOp(func(c *es.Agent, a value.Value) value.Value {
-			return value.Bool(es.IteratorComplete(c, es.CheckIteratorResult(c, a)))
+		ir.OpIteratorComplete: unaryOp(func(c *es.Agent, v value.Value) value.Value {
+			return value.Bool(es.IteratorComplete(c, es.CheckIteratorResult(c, v)))
 		}),
-		ir.OpIteratorValue: unaryOp(func(c *es.Agent, a value.Value) value.Value {
-			return es.IteratorValue(c, es.CheckIteratorResult(c, a))
+		ir.OpIteratorValue: unaryOp(func(c *es.Agent, v value.Value) value.Value {
+			return es.IteratorValue(c, es.CheckIteratorResult(c, v))
 		}),
 		ir.OpIteratorStepValue: internalOf(func(frm *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
 			v, _ := es.IteratorStepValue(frm.c, x)
 			return v
 		}),
-		ir.OpCheckObject: unaryOp(func(c *es.Agent, a value.Value) value.Value {
-			es.CheckReturnResult(c, a)
-			return a
+		ir.OpCheckObject: unaryOp(func(c *es.Agent, v value.Value) value.Value {
+			es.CheckReturnResult(c, v)
+			return v
 		}),
 		ir.OpIteratorClose: internalOf(func(frm *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
 			es.IteratorClose(frm.c, x)
@@ -121,8 +121,8 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 			return x.thisValue()
 		}),
 		ir.OpGetSuperConstructor: unaryOp(es.GetSuperConstructor),
-		ir.OpIsUndefinedOrNull: unaryOp(func(_ *es.Agent, a value.Value) value.Value {
-			return value.Bool(a.IsNullish())
+		ir.OpIsUndefinedOrNull: unaryOp(func(_ *es.Agent, v value.Value) value.Value {
+			return value.Bool(v.IsNullish())
 		}),
 		ir.OpImportCall: compileImportCall,
 		ir.OpImportMeta: compileImportMeta,
@@ -131,8 +131,8 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 			return x.Next(frm.c)
 		}),
 		ir.OpForInStart: unaryOp(forInStart),
-		ir.OpClassHeritage: namedOp(func(c *es.Agent, a value.Value, name string) value.Value {
-			return internal(classHeritage(c, a, name))
+		ir.OpClassHeritage: namedOp(func(c *es.Agent, v value.Value, name string) value.Value {
+			return internal(classHeritage(c, v, name))
 		}),
 		ir.OpAnnexBDefinable: compileAnnexBDefinable,
 		ir.OpRegExpCreate:    compileRegExpCreate,
@@ -160,7 +160,7 @@ func unaryOp(f unaryFunc) opCompiler {
 }
 
 // namedOp compiles an operation of one argument that a message names by the source name of the call.
-func namedOp(f func(c *es.Agent, a value.Value, name string) value.Value) opCompiler {
+func namedOp(f func(c *es.Agent, v value.Value, name string) value.Value) opCompiler {
 	return func(cp *compiler, call *ir.OpCall) expr {
 		a, name := cp.expr(call.Args[0]), call.SourceName
 		return func(frm *frame) value.Value { return f(frm.c, a(frm), name) }

@@ -46,7 +46,7 @@ func ImportAttributes(c *es.Agent, opts value.Value, supported []string) [][2]st
 	for i := range order {
 		order[i] = i
 	}
-	slices.SortFunc(order, func(a, b int) int { return value.Compare(keys[a].Value().Str(), keys[b].Value().Str()) })
+	slices.SortFunc(order, func(x, y int) int { return value.Compare(keys[x].Value().Str(), keys[y].Value().Str()) })
 	list := make([][2]string, len(keys))
 	for i, j := range order {
 		list[i] = [2]string{keys[j].Value().Str().ToWTF8(), values[j].Str().ToWTF8()}

@@ -126,9 +126,9 @@ func NumberFromBits(b uint64) Value {
 // FromObject requires that p points at an object.
 func FromObject(p unsafe.Pointer) Value { return Value{p: p, n: math.Float64frombits(tagObject)} }
 
-// FromSymbol requires that a is a symbol, not an interned string.
-func FromSymbol(a *Atom) Value {
-	return Value{p: unsafe.Pointer(a), n: math.Float64frombits(tagSymbol)}
+// FromSymbol requires that atom is a symbol, not an interned string.
+func FromSymbol(atom *Atom) Value {
+	return Value{p: unsafe.Pointer(atom), n: math.Float64frombits(tagSymbol)}
 }
 
 // FromBigInt requires that b does not change afterwards.

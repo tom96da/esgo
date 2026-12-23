@@ -123,12 +123,12 @@ func (in *Interp) ExecuteModule(c *es.Agent, m *exec.Module, capability *es.Prom
 		return
 	}
 	saved := c.Enter(m.Realm, code.weight)
-	a := code.newActivation(c, nil, m.Realm)
-	a.capability = capability
-	if thrown := c.Catch(func() { code.prologue(a.frm, value.Undefined(), nil, value.Undefined()) }); thrown != nil {
+	act := code.newActivation(c, nil, m.Realm)
+	act.capability = capability
+	if thrown := c.Catch(func() { code.prologue(act.frm, value.Undefined(), nil, value.Undefined()) }); thrown != nil {
 		es.Call(c, capability.Reject, value.Undefined(), thrown.Value)
 	} else {
-		a.step(c, es.CompletionNormal, value.Undefined())
+		act.step(c, es.CompletionNormal, value.Undefined())
 	}
 	c.Leave(saved, code.weight)
 }

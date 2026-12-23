@@ -5,146 +5,146 @@ package scope
 
 import "github.com/tom96da/esgo/internal/syntax"
 
-func (a *analyzer) exprs(list []syntax.Expr) {
+func (an *analyzer) exprs(list []syntax.Expr) {
 	for _, e := range list {
-		a.expr(e)
+		an.expr(e)
 	}
 }
 
-func (a *analyzer) expr(expr syntax.Expr) {
+func (an *analyzer) expr(expr syntax.Expr) {
 	switch expr := expr.(type) {
 	case nil:
 	case *syntax.Identifier:
-		a.resolve(expr)
+		an.resolve(expr)
 	case *syntax.TemplateLit:
-		a.exprs(expr.Substitutions)
+		an.exprs(expr.Substitutions)
 	case *syntax.ArrayLit:
-		a.exprs(expr.Elements)
+		an.exprs(expr.Elements)
 	case *syntax.ObjectLit:
 		for _, p := range expr.Properties {
-			a.propertyKey(p.Key, p.Computed)
-			a.expr(p.Value)
+			an.propertyKey(p.Key, p.Computed)
+			an.expr(p.Value)
 		}
 	case *syntax.UnaryExpr:
-		a.expr(expr.X)
+		an.expr(expr.X)
 	case *syntax.UpdateExpr:
-		a.assignTarget(expr.X)
+		an.assignTarget(expr.X)
 	case *syntax.BinaryExpr:
-		a.expr(expr.X)
-		a.expr(expr.Y)
+		an.expr(expr.X)
+		an.expr(expr.Y)
 	case *syntax.LogicalExpr:
-		a.expr(expr.X)
-		a.expr(expr.Y)
+		an.expr(expr.X)
+		an.expr(expr.Y)
 	case *syntax.PrivateInExpr:
-		a.resolvePrivate(expr.Name)
-		a.expr(expr.X)
+		an.resolvePrivate(expr.Name)
+		an.expr(expr.X)
 	case *syntax.AssignExpr:
-		a.assignTarget(expr.Target)
-		a.expr(expr.Value)
+		an.assignTarget(expr.Target)
+		an.expr(expr.Value)
 	case *syntax.ConditionalExpr:
-		a.expr(expr.Test)
-		a.expr(expr.Then)
-		a.expr(expr.Else)
+		an.expr(expr.Test)
+		an.expr(expr.Then)
+		an.expr(expr.Else)
 	default:
-		a.otherExpr(expr)
+		an.otherExpr(expr)
 	}
 }
 
-func (a *analyzer) otherExpr(expr syntax.Expr) {
+func (an *analyzer) otherExpr(expr syntax.Expr) {
 	switch expr := expr.(type) {
 	case *syntax.SequenceExpr:
-		a.exprs(expr.List)
+		an.exprs(expr.List)
 	case *syntax.SpreadElement:
-		a.expr(expr.X)
+		an.expr(expr.X)
 	case *syntax.YieldExpr:
-		a.expr(expr.X)
+		an.expr(expr.X)
 	case *syntax.AwaitExpr:
-		a.expr(expr.X)
+		an.expr(expr.X)
 	case *syntax.ParenExpr:
-		a.expr(expr.X)
+		an.expr(expr.X)
 	case *syntax.Function:
-		a.function(expr)
+		an.function(expr)
 	case *syntax.Class:
-		a.class(expr)
+		an.class(expr)
 	default:
-		a.accessExpr(expr)
+		an.accessExpr(expr)
 	}
 }
 
 // accessExpr analyzes calls, member accesses and the like.
-func (a *analyzer) accessExpr(expr syntax.Expr) {
+func (an *analyzer) accessExpr(expr syntax.Expr) {
 	switch expr := expr.(type) {
 	case *syntax.CallExpr:
 		if _, ok := syntax.DirectEvalCallee(expr); ok {
-			a.directEval(expr)
+			an.directEval(expr)
 		}
-		a.expr(expr.Callee)
-		a.exprs(expr.Args)
+		an.expr(expr.Callee)
+		an.exprs(expr.Args)
 	case *syntax.SuperCall:
-		a.exprs(expr.Args)
+		an.exprs(expr.Args)
 	case *syntax.NewExpr:
-		a.expr(expr.Callee)
-		a.exprs(expr.Args)
+		an.expr(expr.Callee)
+		an.exprs(expr.Args)
 	case *syntax.MemberExpr:
-		a.member(expr)
+		an.member(expr)
 	case *syntax.SuperProperty:
-		a.propertyKey(expr.Property, expr.Computed)
+		an.propertyKey(expr.Property, expr.Computed)
 	case *syntax.OptionalExpr:
-		a.expr(expr.X)
+		an.expr(expr.X)
 	case *syntax.ImportCall:
-		a.expr(expr.Specifier)
-		a.expr(expr.Options)
+		an.expr(expr.Specifier)
+		an.expr(expr.Options)
 	case *syntax.TaggedTemplate:
-		a.expr(expr.Tag)
-		a.exprs(expr.Template.Substitutions)
+		an.expr(expr.Tag)
+		an.exprs(expr.Template.Substitutions)
 	}
 }
 
-func (a *analyzer) member(e *syntax.MemberExpr) {
-	a.expr(e.Object)
+func (an *analyzer) member(e *syntax.MemberExpr) {
+	an.expr(e.Object)
 	if private, ok := e.Property.(*syntax.PrivateIdentifier); ok {
-		a.resolvePrivate(private)
+		an.resolvePrivate(private)
 		return
 	}
-	a.propertyKey(e.Property, e.Computed)
+	an.propertyKey(e.Property, e.Computed)
 }
 
 // propertyKey analyzes a computed key, which is an expression.
-func (a *analyzer) propertyKey(key syntax.Node, computed bool) {
+func (an *analyzer) propertyKey(key syntax.Node, computed bool) {
 	if x, ok := key.(syntax.Expr); ok && computed {
-		a.expr(x)
+		an.expr(x)
 	}
 }
 
 // bindingPattern analyzes a binding pattern. A var name resolves as a reference does, and another binding name to
 // the binding that it declares. Defaults and computed keys are expressions.
-func (a *analyzer) bindingPattern(pattern syntax.Node, kind BindingKind) {
+func (an *analyzer) bindingPattern(pattern syntax.Node, kind BindingKind) {
 	switch p := pattern.(type) {
 	case *syntax.Identifier:
 		if kind == BindVar {
-			a.resolve(p)
+			an.resolve(p)
 			return
 		}
-		a.info.References[p] = &Reference{Binding: a.lookup(a.cur, p.Name), Function: a.fn, Decl: true}
+		an.info.References[p] = &Reference{Binding: an.lookup(an.cur, p.Name), Function: an.fn, Decl: true}
 	case *syntax.AssignPattern:
-		a.bindingPattern(p.Target, kind)
-		a.expr(p.Default)
+		an.bindingPattern(p.Target, kind)
+		an.expr(p.Default)
 	case *syntax.ObjectPattern:
 		for _, prop := range p.Properties {
-			a.propertyKey(prop.Key, prop.Computed)
-			a.bindingPattern(prop.Value, kind)
+			an.propertyKey(prop.Key, prop.Computed)
+			an.bindingPattern(prop.Value, kind)
 		}
 		if p.Rest != nil {
-			a.bindingPattern(p.Rest, kind)
+			an.bindingPattern(p.Rest, kind)
 		}
 	case *syntax.ArrayPattern:
 		for _, e := range p.Elements {
 			if e != nil {
-				a.bindingPattern(e, kind)
+				an.bindingPattern(e, kind)
 			}
 		}
 		if p.Rest != nil {
-			a.bindingPattern(p.Rest, kind)
+			an.bindingPattern(p.Rest, kind)
 		}
 	}
 }
@@ -160,43 +160,43 @@ func (*analyzer) lookup(s *Scope, name string) *Binding {
 }
 
 // assignTarget analyzes an assignment pattern or a simple assignment target.
-func (a *analyzer) assignTarget(target syntax.Node) {
+func (an *analyzer) assignTarget(target syntax.Node) {
 	switch t := target.(type) {
 	case *syntax.Identifier:
-		a.resolve(t)
+		an.resolve(t)
 	case *syntax.ParenExpr:
-		a.assignTarget(t.X)
+		an.assignTarget(t.X)
 	case *syntax.AssignPattern:
-		a.assignTarget(t.Target)
-		a.expr(t.Default)
+		an.assignTarget(t.Target)
+		an.expr(t.Default)
 	case *syntax.ObjectPattern:
 		for _, prop := range t.Properties {
-			a.propertyKey(prop.Key, prop.Computed)
-			a.assignTarget(prop.Value)
+			an.propertyKey(prop.Key, prop.Computed)
+			an.assignTarget(prop.Value)
 		}
 		if t.Rest != nil {
-			a.assignTarget(t.Rest)
+			an.assignTarget(t.Rest)
 		}
 	case *syntax.ArrayPattern:
 		for _, e := range t.Elements {
 			if e != nil {
-				a.assignTarget(e)
+				an.assignTarget(e)
 			}
 		}
 		if t.Rest != nil {
-			a.assignTarget(t.Rest)
+			an.assignTarget(t.Rest)
 		}
 	case syntax.Expr:
-		a.expr(t)
+		an.expr(t)
 	}
 }
 
 // directEval records a direct eval candidate. Everything visible at the call may be reached by the eval code, and
 // so may the arguments object of the closest function that is not an arrow.
-func (a *analyzer) directEval(c *syntax.CallExpr) {
-	a.info.DirectEvals[c] = a.cur
-	a.fn.DirectEval = true
-	for f := a.fn; f != nil; f = f.Parent {
+func (an *analyzer) directEval(c *syntax.CallExpr) {
+	an.info.DirectEvals[c] = an.cur
+	an.fn.DirectEval = true
+	for f := an.fn; f != nil; f = f.Parent {
 		if !f.Arrow {
 			if f.Arguments != nil {
 				f.ArgsUsed = true

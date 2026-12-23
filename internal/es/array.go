@@ -53,11 +53,11 @@ func ArrayCreate(c *Agent, length float64, proto *Object) *Object {
 }
 
 func newArray(c *Agent, proto *Object, length float64) *Object {
-	a := &ordinary{}
-	InitHeader(c, &a.Object, proto, arrayKind)
-	a.slots = a.inline[:0:inlineSlots]
-	a.store(keyLength, DataDescriptor(value.Number(length), AttrWritable), false)
-	return &a.Object
+	array := &ordinary{}
+	InitHeader(c, &array.Object, proto, arrayKind)
+	array.slots = array.inline[:0:inlineSlots]
+	array.store(keyLength, DataDescriptor(value.Number(length), AttrWritable), false)
+	return &array.Object
 }
 
 // ArraySpeciesCreate returns a new array of length that the constructor of originalArray makes, which is an Array
@@ -146,10 +146,10 @@ func arrayLengthWritable(o *Object) bool {
 // CreateArrayFromList returns an Array of the current realm with the elements of list, which becomes the memory of the
 // array. The caller leaves list alone afterwards.
 func CreateArrayFromList(c *Agent, list []value.Value) *Object {
-	a := ArrayCreate(c, 0, nil)
-	a.elems.set(list)
-	a.slots[arrayLengthSlot] = value.Number(float64(len(list)))
-	return a
+	array := ArrayCreate(c, 0, nil)
+	array.elems.set(list)
+	array.slots[arrayLengthSlot] = value.Number(float64(len(list)))
+	return array
 }
 
 // IsArray reports whether v is an Array or a proxy for one, and throws TypeError for a proxy that was revoked.

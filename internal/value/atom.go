@@ -44,25 +44,25 @@ func NewSymbol(desc Value) *Atom {
 	return &a.Atom
 }
 
-func (a *Atom) IsSymbol() bool { return a.symbol }
+func (atom *Atom) IsSymbol() bool { return atom.symbol }
 
-func (a *Atom) IsWellKnown() bool { return slices.Contains(wellKnown[:], a) }
+func (atom *Atom) IsWellKnown() bool { return slices.Contains(wellKnown[:], atom) }
 
 // Str returns the string of an interned atom, or the description of a symbol as a string.
-func (a *Atom) Str() String { return a.str }
+func (atom *Atom) Str() String { return atom.str }
 
 // Description returns the description of a symbol, undefined if it has none.
-func (a *Atom) Description() Value {
-	if !a.hasDesc {
+func (atom *Atom) Description() Value {
+	if !atom.hasDesc {
 		return Undefined()
 	}
-	return a.str.Value()
+	return atom.str.Value()
 }
 
-// WeakEntries returns the entries of weak collections whose key is the symbol a, which must not be well-known, as
+// WeakEntries returns the entries of weak collections whose key is the symbol atom, which must not be well-known, as
 // agents share those. They are nil when there are none, unless create is set.
-func (a *Atom) WeakEntries(create bool) *WeakEntries {
-	symbol := (*symbolAtom)(unsafe.Pointer(a))
+func (atom *Atom) WeakEntries(create bool) *WeakEntries {
+	symbol := (*symbolAtom)(unsafe.Pointer(atom))
 	if symbol.weak == nil && create {
 		symbol.weak = &WeakEntries{}
 	}
@@ -70,11 +70,11 @@ func (a *Atom) WeakEntries(create bool) *WeakEntries {
 }
 
 // ID returns an integer that no other live atom of the process has. The id of a freed atom is given again.
-func (a *Atom) ID() uint32 { return a.id }
+func (atom *Atom) ID() uint32 { return atom.id }
 
 // CanonicalNumeric returns the number that the string of the atom is the canonical form of, and false if there is
 // none.
-func (a *Atom) CanonicalNumeric() (float64, bool) { return a.canonicalNumber, a.isCanonical }
+func (atom *Atom) CanonicalNumeric() (float64, bool) { return atom.canonicalNumber, atom.isCanonical }
 
 const (
 	idChunkBits = 12
@@ -176,9 +176,9 @@ func cachedAtom(s String) *Atom {
 	return nil
 }
 
-func cacheAtom(s String, a *Atom) {
+func cacheAtom(s String, atom *Atom) {
 	if s.w&flagHeader != 0 {
-		atomic.StoreUint32((*uint32)(unsafe.Add(s.p, -atomWordOffset)), a.id)
+		atomic.StoreUint32((*uint32)(unsafe.Add(s.p, -atomWordOffset)), atom.id)
 	}
 }
 

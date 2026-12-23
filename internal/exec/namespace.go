@@ -77,7 +77,7 @@ func newNamespace(c *es.Agent, exports []export) *es.Object {
 			object.bindings[key] = namespaceBinding{cell: e.binding.Module.Environment[e.binding.Key]}
 		}
 	}
-	slices.SortFunc(keys, func(a, b sortKey) int { return value.Compare(a.name, b.name) })
+	slices.SortFunc(keys, func(x, y sortKey) int { return value.Compare(x.name, y.name) })
 	for _, k := range keys {
 		object.exports = append(object.exports, k.key)
 	}

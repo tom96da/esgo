@@ -8,7 +8,7 @@ import "github.com/tom96da/esgo/internal/syntax"
 // hoister collects the VarScopedDeclarations of a body, which are its var declarations and its top-level function
 // declarations, and the functions in blocks that are also declared as vars (B.3.2).
 type hoister struct {
-	a       *analyzer
+	an      *analyzer
 	fn      *Function
 	scope   *Scope // The var scope.
 	declare bool   // Declare the names in scope, and not only list them.
@@ -26,9 +26,9 @@ type hoister struct {
 
 // hoist declares the var declarations of body in its var scope vs, unless declare is unset, and lists the names of
 // the top level.
-func (a *analyzer) hoist(f *Function, body []syntax.Stmt, vs *Scope, declare bool) {
+func (an *analyzer) hoist(f *Function, body []syntax.Stmt, vs *Scope, declare bool) {
 	h := &hoister{
-		a: a, fn: f, scope: vs, declare: declare, module: vs.Kind == KindModule, body: body,
+		an: an, fn: f, scope: vs, declare: declare, module: vs.Kind == KindModule, body: body,
 		varSeen: map[string]bool{}, blocked: map[*syntax.Function]bool{}, topNames: lexicalNamesOf(body),
 	}
 	for _, s := range body {
@@ -42,7 +42,7 @@ func (h *hoister) addVarName(name string) {
 	if !h.varSeen[name] {
 		h.varSeen[name] = true
 		if h.fn.Top {
-			h.a.info.VarNames = append(h.a.info.VarNames, name)
+			h.an.info.VarNames = append(h.an.info.VarNames, name)
 		}
 	}
 }
@@ -55,7 +55,7 @@ func (h *hoister) varDecl(d *syntax.VarDecl) {
 		for _, id := range syntax.BoundNames(nil, declarator.Target) {
 			h.addVarName(id.Name)
 			if h.declare {
-				h.a.declare(h.scope, id.Name, BindVar, false, id, id.Start)
+				h.an.declare(h.scope, id.Name, BindVar, false, id, id.Start)
 			}
 		}
 	}
@@ -220,7 +220,7 @@ func (h *hoister) declareFunctions() {
 	for _, decl := range h.funcs {
 		last[decl.Name.Name] = decl
 	}
-	info := h.a.info
+	info := h.an.info
 	for _, decl := range h.funcs {
 		if last[decl.Name.Name] != decl {
 			continue
@@ -229,7 +229,7 @@ func (h *hoister) declareFunctions() {
 			info.TopFuncs = append(info.TopFuncs, decl)
 		}
 		if h.declare {
-			b := h.a.declare(h.scope, decl.Name.Name, BindFunction, false, decl.Name, decl.Name.Start)
+			b := h.an.declare(h.scope, decl.Name.Name, BindFunction, false, decl.Name, decl.Name.Start)
 			b.FuncDecl = decl
 			h.scope.Funcs = append(h.scope.Funcs, decl)
 		}
@@ -249,7 +249,7 @@ func (h *hoister) declareFunctions() {
 // declareAnnexB declares the var bindings of the functions in blocks that are copied out (B.3.2), as
 // FunctionDeclarationInstantiation, GlobalDeclarationInstantiation and EvalDeclarationInstantiation do.
 func (h *hoister) declareAnnexB() {
-	info := h.a.info
+	info := h.an.info
 	for _, decl := range h.annex {
 		name := decl.Name.Name
 		if h.blocked[decl] || h.isParameter(name) || h.argumentsMadeOnCopy(name) {
@@ -258,7 +258,7 @@ func (h *hoister) declareAnnexB() {
 		if h.declare {
 			b := h.scope.Names[name]
 			if b == nil {
-				b = h.a.declare(h.scope, name, BindVar, false, nil, decl.Name.Start)
+				b = h.an.declare(h.scope, name, BindVar, false, nil, decl.Name.Start)
 			} else if b.Lexical {
 				continue
 			}

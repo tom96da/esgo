@@ -57,24 +57,24 @@ func newArguments(c *Agent, list []value.Value, kind *ObjectKind) *arguments {
 // CreateUnmappedArgumentsObject returns the arguments object of a strict function or one with a parameter list that
 // is not simple.
 func CreateUnmappedArgumentsObject(c *Agent, list []value.Value) *Object {
-	a := newArguments(c, list, unmappedArgumentsKind)
+	args := newArguments(c, list, unmappedArgumentsKind)
 	thrower := c.realm.Intrinsic(ThrowTypeError).Value()
-	a.store(keyCallee, AccessorDescriptor(thrower, thrower, 0), false)
-	return &a.Object
+	args.store(keyCallee, AccessorDescriptor(thrower, thrower, 0), false)
+	return &args.Object
 }
 
 // CreateMappedArgumentsObject returns the arguments object of f whose index i aliases the cell params[i], unless
 // that is nil.
 func CreateMappedArgumentsObject(c *Agent, f *Function, params []*Cell, list []value.Value) *Object {
-	a := newArguments(c, list, mappedArgumentsKind)
-	a.mapped = map[uint32]*Cell{}
+	args := newArguments(c, list, mappedArgumentsKind)
+	args.mapped = map[uint32]*Cell{}
 	for i, cell := range params {
 		if cell != nil && i < len(list) {
-			a.mapped[uint32(i&maxUint32)] = cell
+			args.mapped[uint32(i&maxUint32)] = cell
 		}
 	}
-	a.store(keyCallee, DataDescriptor(f.Value(), AttrWritable|AttrConfigurable), false)
-	return &a.Object
+	args.store(keyCallee, DataDescriptor(f.Value(), AttrWritable|AttrConfigurable), false)
+	return &args.Object
 }
 
 // mappedCell returns the cell that the index key k aliases, and nil when it aliases none.

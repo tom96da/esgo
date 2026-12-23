@@ -332,9 +332,9 @@ func resumableCatching(body stmt, catch func(frm *frame, thrown value.Value) ctl
 }
 
 // at records the position of a part that suspended, and passes c on.
-func (a *activation) at(part int, c ctl) ctl {
+func (act *activation) at(part int, c ctl) ctl {
 	if c == ctlSuspend {
-		a.push(part)
+		act.push(part)
 	}
 	return c
 }
