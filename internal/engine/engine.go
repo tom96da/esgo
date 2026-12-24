@@ -38,15 +38,16 @@ func (e *Engine) InitializeHostDefinedRealm() *es.Realm {
 	return r
 }
 
-// ParseScript is ParseScript. It returns the script record of text in the realm r, or the error object of the
-// current realm that its early error becomes.
-func (e *Engine) ParseScript(r *es.Realm, name, text string) (*exec.Script, *es.Object) {
+func (e *Engine) ParseScript(text string, r *es.Realm, name string) (*exec.Script, error) {
 	code, err := frontend.Script(name, text, e.features)
 	if err != nil {
-		return nil, interp.EarlyError(e.agent, err)
+		return nil, err
 	}
 	return &exec.Script{Realm: r, Code: code}, nil
 }
+
+// EarlyError returns the error object of the current realm that an error of the parse becomes.
+func (e *Engine) EarlyError(err error) *es.Object { return interp.EarlyError(e.agent, err) }
 
 // ScriptEvaluation is ScriptEvaluation, which returns the completion value of s or throws.
 func (e *Engine) ScriptEvaluation(s *exec.Script) value.Value {
@@ -54,12 +55,10 @@ func (e *Engine) ScriptEvaluation(s *exec.Script) value.Value {
 	return e.tier.ScriptEvaluation(s)
 }
 
-// ParseModule is ParseModule. It returns the module record of text in the realm r, or the error object of the
-// current realm that its early error becomes.
-func (e *Engine) ParseModule(r *es.Realm, name, text string) (*exec.Module, *es.Object) {
+func (e *Engine) ParseModule(text string, r *es.Realm, name string) (*exec.Module, error) {
 	code, err := frontend.Module(name, text, e.features)
 	if err != nil {
-		return nil, interp.EarlyError(e.agent, err)
+		return nil, err
 	}
 	return exec.NewModule(code, r), nil
 }

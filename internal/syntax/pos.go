@@ -80,18 +80,25 @@ func (f *File) findLines() {
 // Error is an early error, which ECMAScript reports as a SyntaxError with Msg as its message. The first one ends the
 // parse.
 type Error struct {
-	File *File
-	Pos  Pos
-	Msg  string
-	Err  error // The cause, which is ErrNesting or the error of re7 for a regular expression literal, or nil.
+	File         string
+	Line, Column int // Column counts UTF-16 code units.
+	Msg          string
+	Err          error // The cause, which is the error of re7 for a regular expression literal, or nil.
 }
 
-// ErrNesting is the cause of an Error for code that nests deeper than the parser allows. That is an implementation
-// limit rather than an early error, so ECMAScript reports it as a RangeError.
+func NewError(f *File, pos Pos, msg string, err error) *Error {
+	p := f.Position(pos)
+	return &Error{File: f.Name, Line: p.Line, Column: p.Column, Msg: msg, Err: err}
+}
+
+// ErrNesting reports code that nests deeper than the parser allows.
 var ErrNesting = errors.New("the code nests too deeply")
 
+// ErrTooLarge reports a text longer than a Pos can reach.
+var ErrTooLarge = errors.New("the source text is too large")
+
 func (e *Error) Error() string {
-	return e.File.Name + ":" + e.File.Position(e.Pos).String() + ": " + e.Msg
+	return "syntax error at " + e.File + ":" + Position{Line: e.Line, Column: e.Column}.String() + ": " + e.Msg
 }
 
 func (e *Error) Unwrap() error { return e.Err }

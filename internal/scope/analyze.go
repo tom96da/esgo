@@ -43,7 +43,7 @@ type analyzer struct {
 
 func (an *analyzer) fail(pos syntax.Pos, msg string) {
 	if an.err == nil {
-		an.err = &syntax.Error{File: an.file, Pos: pos, Msg: msg}
+		an.err = syntax.NewError(an.file, pos, msg, nil)
 	}
 }
 

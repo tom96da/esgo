@@ -145,11 +145,12 @@ func (in *Interp) performEval(x value.Value, call *evalCall) value.Value {
 	})
 }
 
-// EarlyError returns the error object of the current realm that an error of the frontend becomes, which is a
-// SyntaxError, or a RangeError for code that nests deeper than the parser allows.
+// EarlyError returns the error object of the current realm that an error of the frontend becomes.
 func EarlyError(a *es.Agent, err error) *es.Object {
-	if errors.Is(err, syntax.ErrNesting) {
-		return es.NewError(a, es.RangeError, syntaxMessage(err))
+	for _, limit := range [...]error{syntax.ErrNesting, syntax.ErrTooLarge} {
+		if errors.Is(err, limit) { // A limit of the implementation is no early error.
+			return es.NewError(a, es.RangeError, limit.Error())
+		}
 	}
 	return es.NewError(a, es.SyntaxError, syntaxMessage(err))
 }

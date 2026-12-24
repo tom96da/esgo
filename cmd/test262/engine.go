@@ -74,9 +74,9 @@ func (host *testHost) module() test262.Result {
 	fail := func(phase test262.Phase, v value.Value) test262.Result {
 		return test262.Result{Error: host.thrown(phase, v)}
 	}
-	module, early := host.engine.ParseModule(a.Realm(), host.test.Path, host.test.Source)
-	if early != nil {
-		return fail(test262.Parse, early.Value())
+	module, err := host.engine.ParseModule(host.test.Source, a.Realm(), host.test.Path)
+	if err != nil {
+		return fail(test262.Parse, host.engine.EarlyError(err).Value())
 	}
 	host.add(moduleKey{realm: a.Realm(), path: host.test.File}, module)
 	// The modules load as the host's hook is called, so the promise has settled.
@@ -103,9 +103,9 @@ func (host *testHost) module() test262.Result {
 // script parses and runs a script in the current realm, and returns its early error or the exception that ends it.
 func (host *testHost) script(name, text string) *test262.Error {
 	a := host.agent
-	s, early := host.engine.ParseScript(a.Realm(), name, text)
-	if early != nil {
-		return host.thrown(test262.Parse, early.Value())
+	s, err := host.engine.ParseScript(text, a.Realm(), name)
+	if err != nil {
+		return host.thrown(test262.Parse, host.engine.EarlyError(err).Value())
 	}
 	if thrown := a.Catch(func() { host.engine.ScriptEvaluation(s) }); thrown != nil {
 		return host.thrown(test262.Runtime, thrown.Value)

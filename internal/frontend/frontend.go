@@ -71,7 +71,7 @@ func DynamicFunction(params, body string, features feature.Set) (*ir.Script, err
 	paramsEnd := len(dynamicStart) + len(params) + len(dynamicParams) - len(" {\n")
 	if fn := dynamicFunctionOf(prog); fn == nil || int(fn.ParamsEnd) != paramsEnd ||
 		int(fn.End) != len(file.Text)-len(")") {
-		return nil, &syntax.Error{File: file, Msg: "the parameters and the body of a function must each be complete"}
+		return nil, syntax.NewError(file, 0, "the parameters and the body of a function must each be complete", nil)
 	}
 	info, err := scope.Analyze(prog, scope.Options{})
 	if err != nil {

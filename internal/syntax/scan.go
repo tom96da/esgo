@@ -25,7 +25,7 @@ type scanner struct {
 }
 
 func (s *scanner) fail(off int, msg string) {
-	raise(&Error{File: s.file, Pos: Pos(off), Msg: msg}) //nolint:gosec // Parse limits the text to a Pos
+	raise(NewError(s.file, Pos(off), msg, nil)) //nolint:gosec // a text is limited to what a Pos holds
 }
 
 func (s *scanner) setStart(off int) { s.tok.start = Pos(off) } //nolint:gosec // Parse limits the text to a Pos

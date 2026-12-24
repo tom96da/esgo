@@ -57,9 +57,9 @@ func (host *testHost) recordPrinted(a *es.Agent, args []value.Value) value.Value
 // evalScript runs source text as a script in the realm of the function and returns its completion value. An early
 // error throws.
 func (host *testHost) evalScript(a *es.Agent, args []value.Value) value.Value {
-	s, early := host.engine.ParseScript(a.Realm(), "evalScript", es.ToString(a, es.Argument(args, 0)).ToWTF8())
-	if early != nil {
-		a.Throw(early.Value())
+	s, err := host.engine.ParseScript(es.ToString(a, es.Argument(args, 0)).ToWTF8(), a.Realm(), "evalScript")
+	if err != nil {
+		a.Throw(host.engine.EarlyError(err).Value())
 	}
 	return host.engine.ScriptEvaluation(s)
 }

@@ -4,6 +4,8 @@
 package syntax
 
 import (
+	"errors"
+	"fmt"
 	"math"
 	"strings"
 
@@ -31,7 +33,7 @@ type EvalContext struct {
 // Parse parses a Script or a Module and returns the first early error that needs only the grammar.
 func Parse(file *File, opts Options) (*Program, error) {
 	if len(file.Text) > math.MaxUint32 {
-		return nil, &Error{File: file, Msg: "the source text is too large"}
+		return nil, fmt.Errorf("%s: %w", file.Name, ErrTooLarge)
 	}
 	p := &parser{opts: opts, s: scanner{file: file, text: file.Text, module: opts.Module}}
 	p.tok = &p.s.tok
@@ -42,23 +44,21 @@ func Parse(file *File, opts Options) (*Program, error) {
 	return prog, nil
 }
 
-// raise ends the parse with its first early error.
-func raise(err *Error) {
-	panic(err) //nolint:forbidigo // the first early error unwinds the recursive descent, and Parse recovers it
+// raise ends the parse with its first early error or with the error of a nesting too deep.
+func raise(err error) {
+	panic(err) //nolint:forbidigo // an early error or a nesting too deep unwinds the descent to where it is recovered
 }
 
-// catchError runs parse and returns the early error that it raises. Other panics pass through.
-//
-//nolint:nonamedreturns // only a named result lets recover return a value
-func catchError(parse func()) (err *Error) {
+// catchError runs parse and returns the error that it raises. Other panics pass through.
+func catchError(parse func()) (err error) {
 	defer func() {
 		r := recover()
 		if r == nil {
 			return
 		}
-		e, ok := r.(*Error)
-		if !ok {
-			panic(r) //nolint:forbidigo // a panic other than an early error is a bug of the parser, which passes on
+		e, _ := r.(error)
+		if _, early := r.(*Error); !early && !errors.Is(e, ErrNesting) {
+			panic(r) //nolint:forbidigo // every other panic passes on as it came
 		}
 		err = e
 	}()
@@ -86,11 +86,10 @@ type parser struct {
 // accesses or calls counts a level per link, as its tree nests that deep.
 const maxNesting = 10_000
 
-// nest enters a level of nesting and raises an Error of ErrNesting past maxNesting.
 func (p *parser) nest() {
 	p.depth++
 	if p.depth > maxNesting {
-		raise(&Error{File: p.s.file, Pos: p.tok.start, Msg: ErrNesting.Error(), Err: ErrNesting})
+		raise(fmt.Errorf("%s:%s: %w", p.s.file.Name, p.s.file.Position(p.tok.start), ErrNesting))
 	}
 }
 
@@ -217,7 +216,7 @@ func (p *parser) expect(k tokenKind) {
 func (p *parser) isWord(w string) bool { return p.tok.isWord(w) }
 
 func (p *parser) fail(pos Pos, msg string) {
-	raise(&Error{File: p.s.file, Pos: pos, Msg: msg})
+	raise(NewError(p.s.file, pos, msg, nil))
 }
 
 func (p *parser) failExpected(what string) {

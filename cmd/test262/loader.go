@@ -75,9 +75,9 @@ func (host *testHost) parse(key moduleKey, text string) (*exec.Module, *es.Throw
 	if key.kind.isGiven {
 		return host.engine.ParseJSONModule(key.realm, text)
 	}
-	m, early := host.engine.ParseModule(key.realm, filepath.ToSlash(key.path), text)
-	if early != nil {
-		return nil, &es.Throw{Value: early.Value()}
+	m, err := host.engine.ParseModule(text, key.realm, filepath.ToSlash(key.path))
+	if err != nil {
+		return nil, &es.Throw{Value: host.engine.EarlyError(err).Value()}
 	}
 	return m, nil
 }
