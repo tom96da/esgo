@@ -460,7 +460,7 @@ func (t *contents) contentOf(v any) content {
 	case string:
 		return content{v: GoString(constant).Value()}
 	case float64:
-		return content{v: value.Number(constant)}
+		return content{v: value.NumberFromBits(math.Float64bits(constant))}
 	case value.WellKnown:
 		return content{v: value.FromSymbol(constant.Symbol())}
 	case Intrinsic:
