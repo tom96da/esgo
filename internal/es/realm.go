@@ -131,15 +131,16 @@ const NullProto Intrinsic = -1
 // Realm is a realm with its intrinsics and its global object. It also stands in for the Global Environment Record of
 // the realm, whose methods it has.
 type Realm struct {
-	intrinsics [intrinsicCount]*Object
-	global     *Object
-	lexical    map[*value.Atom]*GlobalLexical // The declarative record of the global environment.
+	agentSignifier *Agent
+	intrinsics     [intrinsicCount]*Object
+	global         *Object
+	lexical        map[*value.Atom]*GlobalLexical // The declarative record of the global environment.
 	// The shape of the built-in functions, with their length and name.
 	builtinShape *Shape
 	hostDefined  any
 }
 
-// HostDefined is the [[HostDefined]] field of the realms of a host, which keeps a T with each.
+// HostDefined is the [[HostDefined]] field of a realm, which holds one datum of any type T.
 type HostDefined[T any] struct{}
 
 func (HostDefined[T]) Set(r *Realm, data *T) { r.hostDefined = data }
@@ -160,7 +161,7 @@ func setImmutablePrototype(a *Agent, o, proto *Object) bool {
 
 // NewRealm returns a realm with a global object and only the intrinsics that no other object can be made without.
 func NewRealm(a *Agent) *Realm {
-	r := &Realm{}
+	r := &Realm{agentSignifier: a}
 	objectProto := &ordinary{}
 	InitHeader(a, &objectProto.Object, nil, objectPrototypeKind)
 	objectProto.slots = objectProto.inline[:0:inlineSlots]
@@ -193,6 +194,7 @@ func (throwTypeErrorFunction) call(a *Agent, _ []value.Value) value.Value {
 	return value.Undefined()
 }
 
+func (r *Realm) AgentSignifier() *Agent              { return r.agentSignifier }
 func (r *Realm) Intrinsic(i Intrinsic) *Object       { return r.intrinsics[i] }
 func (r *Realm) SetIntrinsic(i Intrinsic, o *Object) { r.intrinsics[i] = o }
 func (r *Realm) Global() *Object                     { return r.global }

@@ -5,6 +5,7 @@ package es
 
 import (
 	"context"
+	"errors"
 	"math"
 	"runtime"
 	"sync"
@@ -95,14 +96,20 @@ type Agent struct {
 	//
 	//nolint:containedctx // the safepoints read the context that the agent runs under
 	ctx    context.Context
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 }
 
 // NewAgent returns an agent record without a realm.
 func NewAgent() *Agent {
-	a := &Agent{canBlock: true, depthLimit: DefaultDepthLimit}
-	a.ctx, a.cancel = context.WithCancel(context.Background())
+	a := &Agent{}
+	a.Init()
 	return a
+}
+
+// Init sets up the zero agent record in place, without a realm.
+func (a *Agent) Init() {
+	a.canBlock, a.depthLimit = true, DefaultDepthLimit
+	a.ctx, a.cancel = context.WithCancelCause(context.Background())
 }
 
 func (a *Agent) CanBlock() bool             { return a.canBlock }
@@ -144,20 +151,18 @@ func (a *Agent) RequestSafepoint(job Job) {
 }
 
 // WithContext makes the agent run under a context made from parent, which also ends with the context that the agent
-// ran under before. The function that it returns goes back to that context.
-//
-//nolint:contextcheck // the agent's context is only watched
-func (a *Agent) WithContext(parent context.Context) func() {
+// ran under before, and returns it with a function that goes back to that context.
+func (a *Agent) WithContext(parent context.Context) (context.Context, func()) {
 	saved := a.ctx
-	ctx, cancel := context.WithCancel(parent)
-	stop := context.AfterFunc(saved, cancel)
+	ctx, cancel := context.WithCancelCause(parent)
+	stop := context.AfterFunc(saved, func() { cancel(context.Cause(saved)) })
 	if saved.Err() != nil {
-		cancel() // Avoids the delay of AfterFunc, which cancels from a goroutine of its own.
+		cancel(context.Cause(saved)) // Avoids the delay of AfterFunc, which cancels from a goroutine of its own.
 	}
 	a.ctx = ctx
-	return func() {
+	return ctx, func() {
 		stop()
-		cancel()
+		cancel(nil)
 		a.ctx = saved
 	}
 }
@@ -167,7 +172,10 @@ func (a *Agent) Context() context.Context { return a.ctx }
 
 // Interrupt ends the agent's own context, and a moment later every context that the agent runs under. The agent then
 // terminates at its next safepoint. Any goroutine may call it.
-func (a *Agent) Interrupt() { a.cancel() }
+func (a *Agent) Interrupt() { a.cancel(ErrInterrupted) }
+
+// ErrInterrupted is the cause of the end of the contexts that Interrupt ends.
+var ErrInterrupted = errors.New("the agent was interrupted")
 
 // SafepointFunc returns Safepoint as a function. Avoids making the function again each time that it is passed on.
 func (a *Agent) SafepointFunc() func() {

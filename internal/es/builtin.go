@@ -12,24 +12,26 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// The definitions of the built-in objects. A definition is a package variable that the linker lays out complete, and
-// each realm makes its own objects of it. The functions of a built-in object are methods of a Go type, whose value a
-// call takes from the this value.
+// A definition of a built-in object is a package variable that the linker lays out complete, with methods of a Go type
+// as its functions. A type ending in Base takes the types of the agent and of the values as A and V, which have the
+// memory layout of the engine's agent and values.
 
-// Property is a property of a built-in object. It is a function when Method is set, an accessor when Getter or Setter
-// is, and otherwise what Value says.
-type Property[T any] struct {
+type PropertyBase[T, A, V any] struct {
 	Name   string
 	Symbol value.WellKnown // The key when Name is empty.
 	Length int
-	Method func(recv T, a *Agent, args []value.Value) value.Value
-	Getter func(recv T, a *Agent) value.Value
-	Setter func(recv T, a *Agent, v value.Value)
-	// Value is a constant of Go, or one of the types of this file that stand for what a realm has or makes.
+	Method func(recv T, a A, args []V) V // The arguments last only until the method returns.
+	Getter func(recv T, a A) V
+	Setter func(recv T, a A, v V)
+	// Value is a constant of Go, or a value of one of the types that stand for what a realm has or makes.
 	Value any
 	// Attrs are the attributes that differ from those the specification gives by default.
 	Attrs PropertyAttrs
 }
+
+// Property is a property of a built-in object. It is a function when Method is set, an accessor when Getter or Setter
+// is, and otherwise what Value says.
+type Property[T any] = PropertyBase[T, *Agent, value.Value]
 
 // Accessor is the value of an accessor property whose functions are intrinsics.
 type Accessor struct{ Get, Set Intrinsic }
@@ -58,30 +60,34 @@ const (
 	AllAttrs                              // Writable, enumerable and configurable.
 )
 
-// BuiltinObject is a built-in object that is no constructor, such as Math, or the prototype of a BuiltinClass.
-type BuiltinObject[T any] struct {
+type BuiltinObjectBase[T, A, V any] struct {
 	Name      string // How messages name the object. A prototype takes it from its class.
 	Intrinsic Intrinsic
 	Proto     Intrinsic // Its [[Prototype]], NoIntrinsic for %Object.prototype%, or NullProto.
 	// New makes the object when it is not an ordinary one.
-	New func(a *Agent, proto *Object) *Object
+	New func(a A, proto *Object) *Object
 	// This returns the receiver of a call with the this value v, and false when v is not What. Without it, the
 	// receiver is the zero T.
-	This       func(a *Agent, v value.Value) (T, bool)
+	This       func(a A, v V) (T, bool)
 	What       string
-	Properties []Property[T]
+	Properties []PropertyBase[T, A, V]
 	Also       builtinMethods
 
 	contents contents
 }
 
-// Methods are more properties of a BuiltinObject, whose methods take another receiver.
-type Methods[T any] struct {
-	This       func(a *Agent, v value.Value) (T, bool)
+// BuiltinObject is a built-in object that is no constructor, such as Math, or the prototype of a built-in class.
+type BuiltinObject[T any] BuiltinObjectBase[T, *Agent, value.Value]
+
+type MethodsBase[T, A, V any] struct {
+	This       func(a A, v V) (T, bool)
 	What       string
-	Properties []Property[T]
+	Properties []PropertyBase[T, A, V]
 	Also       builtinMethods
 }
+
+// Methods are more properties of a built-in object, whose methods take another receiver.
+type Methods[T any] MethodsBase[T, *Agent, value.Value]
 
 // BuiltinConstructor is the constructor of a BuiltinClass.
 type BuiltinConstructor[T any] struct {
@@ -198,9 +204,22 @@ func (b *BuiltinObject[T]) proto(r *Realm) *Object {
 	return r.defined(b.Proto)
 }
 
-// Extend gives obj, an object that the realm r has, the properties of the definition on the first operation that
-// observes them, after those of the definitions that extended it before.
-func (b *BuiltinObject[T]) Extend(r *Realm, obj *Object) { b.addProperties(r, obj, b.Name) }
+// Extend gives obj, an object that the realm r has, the properties of the definition. An ordinary object that is
+// extensible and has none gets them when they are first observed, and another object gets them at once.
+func (b *BuiltinObject[T]) Extend(r *Realm, obj *Object) {
+	if obj.plain() && obj.shape.kind.DefineOwnProperty == nil && obj.shape.extensible() && len(obj.shape.props) == 0 &&
+		!obj.shape.dictionary() {
+		b.addProperties(r, obj, b.Name)
+		return
+	}
+	a := r.AgentSignifier()
+	obj.materialize(a)
+	b.prepare(b.Name)
+	b.contents.define(a, obj, b.contents.slotsIn(a, r))
+}
+
+// Check panics for a wrong definition at once, before any object gets its properties.
+func (b *BuiltinObject[T]) Check() { b.prepare(b.Name) }
 
 // newObject returns a new object of the definition, which is the value of a property.
 func (b *BuiltinObject[T]) newObject(a *Agent, r *Realm) *Object {
@@ -218,11 +237,15 @@ func (b *BuiltinObject[T]) addProperties(r *Realm, obj *Object, name string) {
 		if before != nil {
 			before(a, obj)
 		}
-		b.contents.once.Do(func() {
-			all := Methods[T]{This: b.This, What: b.What, Properties: b.Properties, Also: b.Also}
-			all.prepare(&b.contents, name)
-		})
+		b.prepare(name)
 		b.contents.fill(a, r, obj)
+	})
+}
+
+func (b *BuiltinObject[T]) prepare(name string) {
+	b.contents.once.Do(func() {
+		all := Methods[T]{This: b.This, What: b.What, Properties: b.Properties, Also: b.Also}
+		all.prepare(&b.contents, name)
 	})
 }
 
@@ -236,7 +259,8 @@ func (r *Realm) defined(i Intrinsic) *Object {
 }
 
 func definitionMistake(what string) {
-	panic("esgo: a definition of a built-in object is wrong: " + what) //nolint:forbidigo // a mistake in the engine
+	//nolint:forbidigo // a misuse that the author of a definition rules out
+	panic("esgo: a definition of a built-in object is wrong: " + what)
 }
 
 func (b *BuiltinConstructor[T]) createConstructor(a *Agent, r *Realm, name string) {
@@ -378,7 +402,7 @@ func prepare[T any](t *contents, object string, props []Property[T], this func(*
 		}
 		var has content
 		if p.Method != nil || p.Getter != nil || p.Setter != nil {
-			has = p.functions(shared)
+			has = functionsOf(p, shared)
 		} else {
 			has = t.contentOf(p.Value)
 		}
@@ -391,8 +415,8 @@ func prepare[T any](t *contents, object string, props []Property[T], this func(*
 	t.places = newPlaceTable(t.props)
 }
 
-// functions returns the function or the accessor that p is, with code of its own made from shared.
-func (p *Property[T]) functions(shared methodCode[T]) content {
+// functionsOf returns the function or the accessor that p is, with code of its own made from shared.
+func functionsOf[T any](p *Property[T], shared methodCode[T]) content {
 	function := func(code methodCode[T], prefix string, length int) content {
 		name := functionName(nil, code.key.Value(), prefix)
 		return content{v: name.Value(), code: &code.Code, length: length}
@@ -481,19 +505,30 @@ func (t *contents) sameAs(name *value.Atom) content {
 	return content{}
 }
 
-// fill gives obj the properties of t. An object without any shares the keys and the table of t. Another one, such as a
-// global object that a host extends, gets them one by one.
+// fill gives obj the properties of t. An extensible object without any shares the keys and the table of t, and another
+// one gets them one by one.
 func (t *contents) fill(a *Agent, r *Realm, obj *Object) {
-	slots := make([]value.Value, len(t.values))
-	for i := range t.values {
-		slots[i] = t.values[i].valueIn(a, r, slots)
-	}
-	if len(obj.shape.props) == 0 && !obj.shape.dictionary() {
+	slots := t.slotsIn(a, r)
+	if len(obj.shape.props) == 0 && !obj.shape.dictionary() && obj.shape.extensible() {
 		obj.shape = newShape(obj.shape.proto, obj.shape.kind, t.props, obj.shape.flags|shapeUnique)
 		obj.shape.places = t.places
 		obj.slots = slots
 		return
 	}
+	t.define(a, obj, slots)
+}
+
+// slotsIn returns what the slots of the properties hold for the realm r.
+func (t *contents) slotsIn(a *Agent, r *Realm) []value.Value {
+	slots := make([]value.Value, len(t.values))
+	for i := range t.values {
+		slots[i] = t.values[i].valueIn(a, r, slots)
+	}
+	return slots
+}
+
+// define gives obj the properties of t one by one, with the values in slots.
+func (t *contents) define(a *Agent, obj *Object, slots []value.Value) {
 	for i, p := range t.props {
 		desc := DataDescriptor(slots[i], p.attrs)
 		if p.attrs&AttrAccessor != 0 {

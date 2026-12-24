@@ -88,7 +88,7 @@ func (l *Loop) Terminate() { l.agent.Interrupt() }
 // when ctx ends first.
 func (l *Loop) Run(ctx context.Context) error {
 	l.agent.RejectionTracker = l.track
-	restore := l.agent.WithContext(ctx)
+	_, restore := l.agent.WithContext(ctx)
 	defer restore()
 	var err error
 	if l.agent.CatchTerminate(func() { err = l.drive() }) {
