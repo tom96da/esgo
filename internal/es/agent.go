@@ -4,6 +4,7 @@
 package es
 
 import (
+	"context"
 	"math"
 	"runtime"
 	"sync"
@@ -48,8 +49,8 @@ type Agent struct {
 	microtasks []Job
 	yieldIn    int // The back edges left until the next yield.
 
-	// The work for the next safepoint, which any goroutine may add. The flag lets a safepoint with nothing to do
-	// take one atomic load.
+	// The work for the next safepoint, which any goroutine may add. The flag spares a safepoint the lock when nothing
+	// waits.
 	safepointMu      sync.Mutex
 	safepointWork    []Job
 	safepointPending atomic.Bool
@@ -88,11 +89,20 @@ type Agent struct {
 	nullRoots map[*ObjectKind]*Shape // The root shapes of objects without a prototype.
 
 	globalSymbolRegistry map[value.Key]*value.Atom // The symbols by the strings that registered them.
+
+	// The context that the agent runs under, which only the agent's goroutine reads, and the function that ends the
+	// agent's own context, which any goroutine may call.
+	//
+	//nolint:containedctx // the safepoints read the context that the agent runs under
+	ctx    context.Context
+	cancel context.CancelFunc
 }
 
 // NewAgent returns an agent record without a realm.
 func NewAgent() *Agent {
-	return &Agent{canBlock: true, depthLimit: DefaultDepthLimit}
+	a := &Agent{canBlock: true, depthLimit: DefaultDepthLimit}
+	a.ctx, a.cancel = context.WithCancel(context.Background())
+	return a
 }
 
 func (a *Agent) CanBlock() bool             { return a.canBlock }
@@ -133,8 +143,31 @@ func (a *Agent) RequestSafepoint(job Job) {
 	a.safepointMu.Unlock()
 }
 
-// Interrupt terminates the agent at its next safepoint. Any goroutine may call it.
-func (a *Agent) Interrupt() { a.RequestSafepoint(func(a *Agent) { a.Terminate() }) }
+// WithContext makes the agent run under a context made from parent, which also ends with the context that the agent
+// ran under before. The function that it returns goes back to that context.
+//
+//nolint:contextcheck // the agent's context is only watched
+func (a *Agent) WithContext(parent context.Context) func() {
+	saved := a.ctx
+	ctx, cancel := context.WithCancel(parent)
+	stop := context.AfterFunc(saved, cancel)
+	if saved.Err() != nil {
+		cancel() // Avoids the delay of AfterFunc, which cancels from a goroutine of its own.
+	}
+	a.ctx = ctx
+	return func() {
+		stop()
+		cancel()
+		a.ctx = saved
+	}
+}
+
+// Context returns the context that the agent runs under. Only the agent's goroutine may call it.
+func (a *Agent) Context() context.Context { return a.ctx }
+
+// Interrupt ends the agent's own context, and a moment later every context that the agent runs under. The agent then
+// terminates at its next safepoint. Any goroutine may call it.
+func (a *Agent) Interrupt() { a.cancel() }
 
 // SafepointFunc returns Safepoint as a function. Avoids making the function again each time that it is passed on.
 func (a *Agent) SafepointFunc() func() {
@@ -144,24 +177,26 @@ func (a *Agent) SafepointFunc() func() {
 	return a.safepointFunc
 }
 
-// Safepoint runs the work that other goroutines asked for. What runs for long calls it from time to time.
+// Safepoint terminates the agent when its context has ended, and runs the work that other goroutines asked for. What
+// runs for long calls it from time to time.
 func (a *Agent) Safepoint() {
-	if a.safepointPending.Load() {
-		a.runSafepoint() // Avoids a call when nothing waits.
+	if a.safepointPending.Load() || a.ctx.Err() != nil {
+		a.runSafepoint() // Avoids the lock of the queue when nothing waits.
 	}
 }
 
 // BackEdge is the safepoint of a loop back edge, which also yields the processor now and then.
 func (a *Agent) BackEdge() {
 	a.yieldIn--
-	if a.yieldIn <= 0 || a.safepointPending.Load() {
-		a.backEdgeSlow() // Avoids a call on every iteration when nothing is due.
+	if a.yieldIn <= 0 || a.safepointPending.Load() || a.ctx.Err() != nil {
+		a.backEdgeSlow() // Avoids the slow path on every iteration when nothing is due.
 	}
 }
 
 // RunMicrotasks runs the microtask queue until it is empty, or until a job throws, which it returns. The jobs after
 // a throw stay queued, so the caller decides whether to go on.
 func (a *Agent) RunMicrotasks() *Throw {
+	a.Safepoint() // Keeps a terminated agent from running jobs that reach no other safepoint.
 	for len(a.microtasks) > 0 {
 		job := a.microtasks[0]
 		a.microtasks[0] = nil
@@ -218,6 +253,9 @@ func (a *Agent) backEdgeSlow() {
 // runSafepoint takes the jobs one at a time, so that the jobs after one that throws stay queued for the next
 // safepoint.
 func (a *Agent) runSafepoint() {
+	if a.ctx.Err() != nil {
+		a.Terminate()
+	}
 	for {
 		a.safepointMu.Lock()
 		if len(a.safepointWork) == 0 {

@@ -44,7 +44,6 @@ type Loop struct {
 	inbox []es.Job
 	wake  chan struct{} // Holds one signal at most, so a post never blocks.
 	refs  atomic.Int64
-	runs  atomic.Uint64 // Counts the calls of Run, so that the end of a context stops only its own run.
 
 	timers   timerHeap
 	timerIDs map[int]*timer
@@ -81,22 +80,18 @@ func (l *Loop) Unref() {
 	l.signal()
 }
 
-// Terminate stops the agent at its next safepoint, and wakes the loop if it waits.
-func (l *Loop) Terminate() {
-	l.agent.Interrupt()
-	l.signal()
-}
+// Terminate stops the agent at a safepoint soon after and in every later run, and wakes the loop if it waits.
+func (l *Loop) Terminate() { l.agent.Interrupt() }
 
 // Run runs the loop on the calling goroutine until no task, timer or host reference remains. It returns the first
 // uncaught exception or unhandled rejection, ErrTerminated when the agent was terminated, and the context's error
 // when ctx ends first.
 func (l *Loop) Run(ctx context.Context) error {
 	l.agent.RejectionTracker = l.track
-	run := l.runs.Add(1)
-	stop := context.AfterFunc(ctx, func() { l.terminateRun(run) })
-	defer stop()
+	restore := l.agent.WithContext(ctx)
+	defer restore()
 	var err error
-	if l.agent.CatchTerminate(func() { err = l.drive(ctx) }) {
+	if l.agent.CatchTerminate(func() { err = l.drive() }) {
 		if ctx.Err() != nil {
 			return fmt.Errorf("esgo: the loop stopped: %w", ctx.Err())
 		}
@@ -105,17 +100,7 @@ func (l *Loop) Run(ctx context.Context) error {
 	return err
 }
 
-// terminateRun stops the agent at its next safepoint if Run has not been called again since the run numbered run.
-func (l *Loop) terminateRun(run uint64) {
-	l.agent.RequestSafepoint(func(a *es.Agent) {
-		if l.runs.Load() == run {
-			a.Terminate()
-		}
-	})
-	l.signal()
-}
-
-func (l *Loop) drive(ctx context.Context) error {
+func (l *Loop) drive() error {
 	for {
 		// Lets a task that runs only Go code be terminated between tasks.
 		if thrown := l.agent.Catch(l.agent.Safepoint); thrown != nil {
@@ -130,9 +115,7 @@ func (l *Loop) drive(ctx context.Context) error {
 		if l.idle() {
 			return nil
 		}
-		if err := l.wait(ctx); err != nil {
-			return err
-		}
+		l.wait()
 	}
 }
 
@@ -203,8 +186,8 @@ func (l *Loop) idle() bool {
 	return empty && l.timers.Len() == 0 && l.refs.Load() <= 0
 }
 
-// wait blocks until a post, an Unref or Terminate signals, the next timer is due, or ctx ends.
-func (l *Loop) wait(ctx context.Context) error {
+// wait blocks until a post or an Unref signals, the next timer is due, or the context that the agent runs under ends.
+func (l *Loop) wait() {
 	var due <-chan time.Time
 	if t := l.timers.first(); t != nil {
 		timer := time.NewTimer(time.Until(t.at))
@@ -214,8 +197,6 @@ func (l *Loop) wait(ctx context.Context) error {
 	select {
 	case <-l.wake:
 	case <-due:
-	case <-ctx.Done():
-		return fmt.Errorf("esgo: the loop stopped: %w", ctx.Err())
+	case <-l.agent.Context().Done():
 	}
-	return nil
 }

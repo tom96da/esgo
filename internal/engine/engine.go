@@ -49,7 +49,10 @@ func (e *Engine) ParseScript(r *es.Realm, name, text string) (*exec.Script, *es.
 }
 
 // ScriptEvaluation is ScriptEvaluation, which returns the completion value of s or throws.
-func (e *Engine) ScriptEvaluation(s *exec.Script) value.Value { return e.tier.ScriptEvaluation(s) }
+func (e *Engine) ScriptEvaluation(s *exec.Script) value.Value {
+	e.agent.Safepoint() // Keeps a terminated agent from running a script that reaches no other safepoint.
+	return e.tier.ScriptEvaluation(s)
+}
 
 // ParseModule is ParseModule. It returns the module record of text in the realm r, or the error object of the
 // current realm that its early error becomes.
@@ -90,5 +93,6 @@ func (e *Engine) Link(m *exec.Module) { exec.Link(e.agent, m, e.tier) }
 
 // Evaluate evaluates the linked graph of m and returns the promise of its evaluation.
 func (e *Engine) Evaluate(m *exec.Module) *es.Object {
+	e.agent.Safepoint() // Keeps a terminated agent from running a module that reaches no other safepoint.
 	return exec.Evaluate(e.agent, e.state, m, e.tier)
 }
