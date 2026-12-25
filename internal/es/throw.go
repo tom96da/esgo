@@ -32,8 +32,8 @@ func (*Agent) Terminate() {
 }
 
 // Catch runs body and returns what it throws, and nil if it returns normally. It restores the call depth, the value
-// stack and the realm that a throw left behind and releases the frames of the calls that it ended, as calls do so only
-// on a normal return. Termination and panics of the engine pass through.
+// stack and the realm that a panic left behind and releases the frames of the calls that it ended, as calls do so only
+// on a normal return. Termination and panics of the engine pass through after that.
 //
 //nolint:nonamedreturns // only a named result lets recover return a value
 func (a *Agent) Catch(body func()) (thrown *Throw) {
@@ -43,31 +43,38 @@ func (a *Agent) Catch(body func()) (thrown *Throw) {
 		if r == nil {
 			return
 		}
-		t, ok := r.(*Throw)
-		if !ok {
-			panic(r)
-		}
 		if a.ReleaseFrames != nil {
 			a.ReleaseFrames(depth, a.depth)
 		}
 		a.depth, a.weight, a.realm = depth, weight, realm
 		a.Stack.Release(top)
+		t, ok := r.(*Throw)
+		if !ok {
+			panic(r)
+		}
 		thrown = t
 	}()
 	body()
 	return nil
 }
 
-// CatchTerminate runs body and reports whether the agent was terminated during it. Throws and panics of the engine
-// pass through.
+// CatchTerminate runs body and reports whether the agent was terminated during it. It restores the call depth, the
+// value stack and the realm that a panic left behind and releases the frames of the calls that it ended. Throws and
+// panics of the engine pass through after that.
 //
 //nolint:nonamedreturns // only a named result lets recover return a value
-func (*Agent) CatchTerminate(body func()) (terminated bool) {
+func (a *Agent) CatchTerminate(body func()) (terminated bool) {
+	depth, weight, top, realm := a.depth, a.weight, a.Stack.Mark(), a.realm
 	defer func() {
 		r := recover()
 		if r == nil {
 			return
 		}
+		if a.ReleaseFrames != nil {
+			a.ReleaseFrames(depth, a.depth)
+		}
+		a.depth, a.weight, a.realm = depth, weight, realm
+		a.Stack.Release(top)
 		if _, ok := r.(*Terminate); !ok {
 			panic(r)
 		}
