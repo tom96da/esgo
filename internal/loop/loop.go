@@ -17,23 +17,13 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// ErrTerminated is what Run returns when the agent was terminated.
-var ErrTerminated = errors.New("esgo: the agent was terminated")
-
-// UncaughtError is an exception that no code caught.
-type UncaughtError struct {
-	Value value.Value
-}
-
-func (*UncaughtError) Error() string { return "esgo: uncaught exception" }
-
 // UnhandledRejectionError is a rejected promise that had no handler after a microtask checkpoint.
 type UnhandledRejectionError struct {
 	Promise *es.Object
 	Reason  value.Value
 }
 
-func (*UnhandledRejectionError) Error() string { return "esgo: unhandled promise rejection" }
+func (*UnhandledRejectionError) Error() string { return "unhandled promise rejection" }
 
 // Loop is the event loop of one agent. Only Post, Terminate, Ref and Unref may be called from other goroutines.
 type Loop struct {
@@ -84,28 +74,28 @@ func (l *Loop) Unref() {
 func (l *Loop) Terminate() { l.agent.Interrupt() }
 
 // Run runs the loop on the calling goroutine until no task, timer or host reference remains. It returns the first
-// uncaught exception or unhandled rejection, ErrTerminated when the agent was terminated, and the context's error
-// when ctx ends first.
+// unhandled rejection, and the cause of the end of ctx or of an interrupt when one comes first. A throw passes through.
 func (l *Loop) Run(ctx context.Context) error {
 	l.agent.RejectionTracker = l.track
-	_, restore := l.agent.WithContext(ctx)
+	ctx, restore := l.agent.WithContext(ctx)
 	defer restore()
-	var err error
-	if l.agent.CatchTerminate(func() { err = l.drive() }) {
-		if ctx.Err() != nil {
-			return fmt.Errorf("esgo: the loop stopped: %w", ctx.Err())
-		}
-		return ErrTerminated
+	var rejected error
+	l.agent.CatchTerminate(func() { rejected = l.drive() })
+	// The context decides the end, also when the tasks returned.
+	if ctx.Err() == nil {
+		return rejected
 	}
-	return err
+	err, cause := ctx.Err(), context.Cause(ctx)
+	if errors.Is(err, cause) {
+		return fmt.Errorf("the loop stopped: %w", err)
+	}
+	return fmt.Errorf("the loop stopped: %w: %w", err, cause)
 }
 
 func (l *Loop) drive() error {
 	for {
 		// Lets a task that runs only Go code be terminated between tasks.
-		if thrown := l.agent.Catch(l.agent.Safepoint); thrown != nil {
-			return &UncaughtError{Value: thrown.Value}
-		}
+		l.agent.Safepoint()
 		if task, ok := l.next(); ok {
 			if err := l.runTask(task); err != nil {
 				return err
@@ -129,11 +119,9 @@ func (l *Loop) signal() {
 // runTask runs one macrotask and the microtask checkpoint after it.
 func (l *Loop) runTask(task es.Job) error {
 	a := l.agent
-	if thrown := a.Catch(func() { task(a) }); thrown != nil {
-		return &UncaughtError{Value: thrown.Value}
-	}
+	task(a)
 	if thrown := a.RunMicrotasks(); thrown != nil {
-		return &UncaughtError{Value: thrown.Value}
+		a.Throw(thrown.Value)
 	}
 	if len(l.rejected) > 0 {
 		p := l.rejected[0]
