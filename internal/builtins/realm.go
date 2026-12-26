@@ -36,7 +36,7 @@ var libraryBuiltins = []interface {
 	&typeErrorBuiltin,
 	&uriErrorBuiltin,
 	&aggregateErrorBuiltin,
-	&suppressedErrorPrototypeBuiltin,
+	&suppressedErrorBuiltin,
 	&numberBuiltin,
 	&bigIntBuiltin,
 	&mathBuiltin,

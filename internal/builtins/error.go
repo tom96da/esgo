@@ -10,7 +10,11 @@ import (
 
 // Error Objects (20.5).
 
-var keyCause = value.KeyFromGo("cause")
+var (
+	keyCause      = value.KeyFromGo("cause")
+	keyError      = value.KeyFromGo("error")
+	keySuppressed = value.KeyFromGo("suppressed")
+)
 
 // errorConstructor is the constructor of a type of errors. Its instances have the prototype proto unless the new
 // target has another.
@@ -262,10 +266,36 @@ func (aggregateErrorConstructor) construct(a *es.Agent, args []value.Value, newT
 	return obj.Value()
 }
 
-var suppressedErrorPrototypeBuiltin = es.BuiltinObject[struct{}]{
-	Name:      "SuppressedError.prototype",
-	Intrinsic: es.SuppressedErrorPrototype,
-	Proto:     es.ErrorPrototype,
+// SuppressedError Objects (20.5.8).
+
+var suppressedErrorBuiltin = es.BuiltinClass{
+	Name: "SuppressedError",
+	Constructor: &es.BuiltinConstructor[errorConstructor]{
+		Intrinsic: es.SuppressedErrorConstructor,
+		Proto:     es.ErrorConstructor,
+		Length:    3,
+		Self:      errorConstructor{es.SuppressedErrorConstructor, es.SuppressedErrorPrototype},
+		Construct: errorConstructor.constructSuppressed,
+		Properties: []es.Property[errorConstructor]{
+			{Name: "prototype", Value: es.SuppressedErrorPrototype, Attrs: es.ConstantAttrs},
+		},
+	},
+	Prototype: &es.BuiltinObject[errorPrototype]{
+		Intrinsic: es.SuppressedErrorPrototype,
+		Proto:     es.ErrorPrototype,
+		Properties: []es.Property[errorPrototype]{
+			{Name: "constructor", Value: es.SuppressedErrorConstructor},
+			{Name: "message", Value: ""},
+			{Name: "name", Value: "SuppressedError"},
+		},
+	},
+}
+
+func (ctor errorConstructor) constructSuppressed(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+	obj := ctor.create(a, es.Argument(args, 2), value.Undefined(), newTarget)
+	es.CreateNonEnumerableDataPropertyOrThrow(a, obj, keyError, es.Argument(args, 0))
+	es.CreateNonEnumerableDataPropertyOrThrow(a, obj, keySuppressed, es.Argument(args, 1))
+	return obj.Value()
 }
 
 // installErrorCause is InstallErrorCause.

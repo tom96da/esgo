@@ -56,6 +56,7 @@ var globalBuiltin = es.BuiltinObject[struct{}]{
 		{Name: "RegExp", Value: es.RegExpConstructor},
 		{Name: "Set", Value: es.SetConstructor},
 		{Name: "String", Value: es.StringConstructor},
+		{Name: "SuppressedError", Value: es.SuppressedErrorConstructor},
 		{Name: "Symbol", Value: es.SymbolConstructor},
 		{Name: "SyntaxError", Value: es.SyntaxErrorConstructor},
 		{Name: "TypeError", Value: es.TypeErrorConstructor},

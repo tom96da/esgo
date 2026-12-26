@@ -100,6 +100,7 @@ const (
 	StringConstructor
 	StringIteratorPrototype
 	StringPrototype
+	SuppressedErrorConstructor
 	SuppressedErrorPrototype
 	SymbolConstructor
 	SymbolPrototype
