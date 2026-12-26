@@ -121,7 +121,7 @@ func op(o ir.Op, p ir.Pos, args ...ir.Expr) *ir.OpCall {
 	return &ir.OpCall{Meta: ir.Meta{P: p}, Op: o, Args: args}
 }
 
-func not(x ir.Expr) *ir.Unary { return &ir.Unary{Meta: ir.Meta{P: x.Pos()}, Op: ir.UnaryNot, X: x} }
+func not(x ir.Expr, p ir.Pos) *ir.Unary { return &ir.Unary{Meta: ir.Meta{P: p}, Op: ir.UnaryNot, X: x} }
 
 func str(s string, p ir.Pos) *ir.Lit { return &ir.Lit{Meta: ir.Meta{P: p}, Kind: ir.LitString, Str: s} }
 

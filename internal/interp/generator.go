@@ -86,7 +86,7 @@ func (act *activation) suspend(kind suspendKind, v value.Value) { act.kind, act.
 // newActivation makes the heap frame of an activation of fn.
 func (fn *function) newActivation(a *es.Agent, f *es.Function, realm *es.Realm) *activation {
 	act := &activation{body: fn.body, realm: realm, weight: fn.weight, async: fn.src.Async}
-	frm := &frame{agent: a, fn: fn, obj: f, slots: make([]value.Value, len(fn.boxed)), ret: value.Undefined(), act: act}
+	frm := &frame{agent: a, fn: fn, obj: f, slots: make([]value.Value, fn.layout.Slots), ret: value.Undefined(), act: act}
 	if f != nil {
 		frm.caps = f.Captures
 	}

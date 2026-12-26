@@ -11,7 +11,7 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-//nolint:cyclop,funlen // one case per node type, and a switch in parts no longer shows that every type has one
+//nolint:cyclop,funlen // a switch split in parts would no longer show one case for every node type
 func (cp *compiler) expr(node ir.Expr) expr {
 	cp.nest()
 	defer cp.unnest()
@@ -77,10 +77,8 @@ func (cp *compiler) expr(node ir.Expr) expr {
 	case *ir.OpCall:
 		return cp.opCall(node)
 	}
-	return func(frm *frame) value.Value {
-		frm.agent.ThrowSyntaxError("the interpreter cannot run this expression outside the normal form")
-		return value.Undefined()
-	}
+	//nolint:forbidigo // the normal form leaves no other expression here
+	panic("interp: an expression of an unknown kind")
 }
 
 // literal returns the value of a literal.

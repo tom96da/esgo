@@ -117,11 +117,7 @@ func newArguments(a *Agent, list []value.Value, kind *ObjectKind) *arguments {
 	dense := make([]value.Value, len(list))
 	copy(dense, list)
 	args.elems.set(dense)
-	values := a.realm.Intrinsic(ArrayPrototypeValues)
-	iterator := value.Undefined()
-	if values != nil {
-		iterator = values.Value()
-	}
+	iterator := a.realm.defined(ArrayPrototypeValues).Value()
 	args.store(keyIterator, DataDescriptor(iterator, AttrWritable|AttrConfigurable), false)
 	return args
 }

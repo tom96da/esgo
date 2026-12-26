@@ -15,7 +15,6 @@ var (
 	keyDone   = value.KeyFromGo("done")
 	keyValue  = value.KeyFromGo("value")
 	keyReturn = value.KeyFromGo("return")
-	keyThrow  = value.KeyFromGo("throw")
 )
 
 // IteratorRecord steps an iterator through the next method read when the record was made.

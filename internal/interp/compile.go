@@ -37,10 +37,7 @@ func (cp *compiler) unnest() { cp.depth-- }
 func (fn *function) compile() {
 	src := fn.src
 	fn.compiled = true
-	layout := exec.LayoutOf(src)
-	fn.boxed, fn.params, fn.rest = layout.Boxed, layout.Params, layout.Rest
-	sp := layout.Special
-	fn.special = specials{this: sp.This, newTarget: sp.NewTarget, home: sp.Home, arguments: sp.Arguments, self: sp.Self}
+	fn.layout = *exec.LayoutOf(src)
 	if src.MappedArguments {
 		fn.mapped = make([]int, len(src.Params))
 		for i, p := range src.Params {
@@ -153,9 +150,14 @@ func (e *scopeEntry) enterFuncs(frm *frame) {
 
 // closure creates the function object of src as a closure of the running code, with the home object home.
 func (frm *frame) closure(src *ir.Function, home *es.Object) *es.Function {
+	return frm.closureWithPrototype(src, frm.agent.Realm().Intrinsic(exec.FunctionPrototype(src)), home)
+}
+
+// closureWithPrototype creates the function object of src as a closure of the running code, with the prototype proto
+// and the home object home.
+func (frm *frame) closureWithPrototype(src *ir.Function, proto, home *es.Object) *es.Function {
 	a := frm.agent
-	r := a.Realm()
-	fobj := es.NewFunction(a, r.Intrinsic(exec.FunctionPrototype(src)), frm.fn.unit.codes.Of(src), r)
+	fobj := es.NewFunction(a, proto, frm.fn.unit.codes.Of(src), a.Realm())
 	if len(src.Captures) > 0 {
 		fobj.Captures = make([]*es.Cell, len(src.Captures))
 		for i, capture := range src.Captures {

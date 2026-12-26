@@ -13,7 +13,7 @@ var libraryBuiltins = []interface {
 	&iteratorHelperPrototypeBuiltin,
 	&wrapForValidIteratorPrototypeBuiltin,
 	&asyncIteratorPrototypeBuiltin,
-	&es.AsyncFromSyncIteratorPrototypeBuiltin,
+	&asyncFromSyncIteratorPrototypeBuiltin,
 	&evalBuiltin,
 	&isFiniteBuiltin,
 	&isNaNBuiltin,

@@ -33,6 +33,9 @@ type templateKey struct {
 	site  *ir.Template
 }
 
+//nolint:gochecknoglobals // a key interned once for the process
+var keyName = value.KeyFromGo("name")
+
 // prepare returns the record of a new unit, whose code is in the normal form for suspension points.
 func (in *Interp) prepare(file string, templates []*ir.Template) *unit {
 	rec := &unit{
@@ -57,8 +60,8 @@ func (in *Interp) runTop(r *es.Realm, code *function, this value.Value, caps []*
 	}
 	code.body(frm)
 	result := value.Undefined()
-	if code.src.Completion != nil {
-		result = frm.get(code.src.Completion.Index)
+	if slot := code.layout.Special.Completion; slot >= 0 {
+		result = frm.get(slot)
 	}
 	frm.release()
 	a.Stack.Release(mark)
@@ -123,7 +126,7 @@ func (in *Interp) createDynamicFunction(
 	rec.referrer = exec.Referrer{Realm: r}
 	f := es.ObjectOf(in.runTop(r, rec.compiled(code.Body), r.GlobalObject().Value(), nil, nil))
 	f.SetPrototypeOf(a, proto)
-	f.DefineOwnProperty(a, value.KeyFromGo("name"), es.DataDescriptor(nameValue("anonymous"), es.AttrConfigurable))
+	f.DefineOwnProperty(a, keyName, es.DataDescriptor(nameValue("anonymous"), es.AttrConfigurable))
 	return f
 }
 

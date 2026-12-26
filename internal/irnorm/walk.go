@@ -8,7 +8,7 @@ import "github.com/tom96da/esgo/internal/ir"
 // eachExpr calls visit on an expression and, while visit returns true, on the expressions inside it. It enters the
 // statements of a StmtExpr but never a nested function.
 //
-//nolint:cyclop,funlen // one case per node type, and a switch in parts no longer shows that every type has one
+//nolint:cyclop,funlen // a switch split in parts would no longer show one case for every node type
 func eachExpr(expr ir.Expr, visit func(ir.Expr) bool) {
 	if expr == nil || !visit(expr) {
 		return

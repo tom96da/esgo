@@ -12,7 +12,7 @@ import (
 // expr emits the statements that evaluate an expression up to its last suspension and returns the rest of it, which
 // does not suspend.
 //
-//nolint:cyclop,funlen // one case per node type, and a switch in parts no longer shows that every type has one
+//nolint:cyclop,funlen // a switch split in parts would no longer show one case for every node type
 func (n *normer) expr(expr ir.Expr) ir.Expr {
 	if !n.suspends(expr) {
 		return expr
@@ -179,7 +179,7 @@ func continues(o ir.LogicalOp, left ir.Expr) ir.Expr {
 	case ir.LogicalAnd:
 		return left
 	case ir.LogicalOr:
-		return not(left)
+		return not(left, left.Pos())
 	case ir.LogicalCoalesce:
 	}
 	return op(ir.OpIsUndefinedOrNull, left.Pos(), left)

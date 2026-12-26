@@ -53,7 +53,8 @@ func (cp *compiler) stmt(s ir.Stmt) stmt {
 	case *ir.Try:
 		return cp.try(node)
 	}
-	return nil
+	//nolint:forbidigo // the IR has no other statement
+	panic("interp: a statement of an unknown kind")
 }
 
 func (cp *compiler) stmts(list []ir.Stmt) stmt {

@@ -25,6 +25,7 @@ func (an *analyzer) block(node syntax.Node, list []syntax.Stmt) {
 	an.pop()
 }
 
+//nolint:cyclop,funlen // a switch split in parts would no longer show one case for every node type
 func (an *analyzer) stmt(s syntax.Stmt) {
 	switch s := s.(type) {
 	case *syntax.BlockStmt:
@@ -51,17 +52,6 @@ func (an *analyzer) stmt(s syntax.Stmt) {
 		an.forInOf(s, s.Left, s.Right, s.Body)
 	case *syntax.ForOfStmt:
 		an.forInOf(s, s.Left, s.Right, s.Body)
-	case *syntax.Function:
-		an.function(s)
-	case *syntax.Class:
-		an.class(s)
-	default:
-		an.otherStmt(s)
-	}
-}
-
-func (an *analyzer) otherStmt(s syntax.Stmt) {
-	switch s := s.(type) {
 	case *syntax.ReturnStmt:
 		an.expr(s.X)
 	case *syntax.WithStmt:
@@ -74,6 +64,10 @@ func (an *analyzer) otherStmt(s syntax.Stmt) {
 		an.expr(s.X)
 	case *syntax.TryStmt:
 		an.tryStmt(s)
+	case *syntax.Function:
+		an.function(s)
+	case *syntax.Class:
+		an.class(s)
 	case *syntax.ImportDecl:
 		for _, id := range syntax.BoundNames(nil, s) {
 			an.info.References[id] = &Reference{Binding: an.cur.Names[id.Name], Function: an.fn, Decl: true}

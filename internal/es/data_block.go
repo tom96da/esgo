@@ -62,8 +62,8 @@ func resizeBlock(block []byte, size, limit float64) ([]byte, bool) {
 		clear(block[min(int(size), len(block)):])
 		return block[:int(size)], true
 	}
-	const growth = 2 // Avoids a copy at each step of a block that grows in many.
-	grown, ok := newBlock(size, min(max(size, growth*float64(len(block))), limit))
+	capacity := min(max(size, 2*float64(len(block))), limit) //nolint:mnd // a doubling spares a copy at each step
+	grown, ok := newBlock(size, capacity)
 	if !ok {
 		grown, ok = newBlock(size, size)
 	}

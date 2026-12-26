@@ -260,7 +260,7 @@ func (s *Shape) addTransition(key transitionKey, next *Shape) {
 				delete(s.transitions, k)
 			}
 		}
-		s.sweepAt = len(s.transitions) << 1
+		s.sweepAt = 2 * len(s.transitions) //nolint:mnd // twice as many transitions pay for the next sweep
 	}
 	s.transitions[key] = weak.Make(next)
 }

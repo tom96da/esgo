@@ -31,7 +31,7 @@ func opCompilers() map[ir.Op]opCompiler {
 	return opTable.compilers
 }
 
-//nolint:funlen // one entry for each IR operation, and a table in parts no longer shows that every operation has one
+//nolint:funlen // a table split in parts would no longer show one entry for every IR operation
 func makeOpCompilers() map[ir.Op]opCompiler {
 	return map[ir.Op]opCompiler{
 		ir.OpMakeReference: compileMakeReference,
@@ -94,7 +94,7 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 			return value.Undefined()
 		}),
 		ir.OpIteratorReturnMethod: internalOf(func(frm *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
-			return es.GetMethod(frm.agent, x.Iterator.Value(), value.KeyFromGo("return"), "", "", nil)
+			return es.GetMethod(frm.agent, x.Iterator.Value(), keyReturn, "", "", nil)
 		}),
 		ir.OpIteratorToList: internalOf(func(frm *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
 			return internal(es.IteratorToList(frm.agent, x))
@@ -381,10 +381,17 @@ func compileRegExpCreate(_ *compiler, call *ir.OpCall) expr {
 func compileThrowError(_ *compiler, call *ir.OpCall) expr {
 	kind, msg := litString(call.Args[0]), litString(call.Args[1])
 	t := es.Error
-	for i, name := range []string{"Error", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError"} {
-		if name == kind {
-			t = es.ErrorType(i)
-		}
+	switch kind {
+	case "EvalError":
+		t = es.EvalError
+	case "RangeError":
+		t = es.RangeError
+	case "ReferenceError":
+		t = es.ReferenceError
+	case "SyntaxError":
+		t = es.SyntaxError
+	case "TypeError":
+		t = es.TypeError
 	}
 	return func(frm *frame) value.Value {
 		frm.agent.ThrowError(t, msg)

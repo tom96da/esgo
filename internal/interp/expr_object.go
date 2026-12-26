@@ -10,6 +10,9 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
+//nolint:gochecknoglobals // a key interned once for the process
+var keyLength = value.KeyFromGo("length")
+
 // propKey compiles a property key, which ToPropertyKey converts.
 func (cp *compiler) propKey(e ir.Expr) func(frm *frame) value.Key {
 	if k, ok := propertyKey(e); ok {
@@ -144,7 +147,7 @@ func (args *argList) withHoles(frm *frame) *es.Object {
 			add(elem(frm))
 		}
 	}
-	es.Set(a, array, value.KeyFromGo("length"), value.Number(float64(index)), true)
+	es.Set(a, array, keyLength, value.Number(float64(index)), true)
 	return array
 }
 

@@ -338,78 +338,74 @@ func (l *lowerer) unary(e *syntax.UnaryExpr) ir.Expr {
 
 // unaryOp names each operator of the syntax tree by its operator of the IR.
 func unaryOp(op syntax.UnaryOp) ir.UnaryOp {
-	var r ir.UnaryOp
 	switch op {
 	case syntax.UnaryDelete:
-		r = ir.UnaryDelete
+		return ir.UnaryDelete
 	case syntax.UnaryVoid:
-		r = ir.UnaryVoid
+		return ir.UnaryVoid
 	case syntax.UnaryTypeof:
-		r = ir.UnaryTypeof
+		return ir.UnaryTypeof
 	case syntax.UnaryPlus:
-		r = ir.UnaryPlus
+		return ir.UnaryPlus
 	case syntax.UnaryMinus:
-		r = ir.UnaryMinus
+		return ir.UnaryMinus
 	case syntax.UnaryBitNot:
-		r = ir.UnaryBitNot
+		return ir.UnaryBitNot
 	case syntax.UnaryNot:
-		r = ir.UnaryNot
 	}
-	return r
+	return ir.UnaryNot
 }
 
 // binaryOp names each operator of the syntax tree by its operator of the IR.
 //
 //nolint:cyclop,funlen // one case per operator, which exhaustive checks against the syntax tree's list
 func binaryOp(op syntax.BinaryOp) ir.BinaryOp {
-	var r ir.BinaryOp
 	switch op {
 	case syntax.BinaryExp:
-		r = ir.BinaryExp
+		return ir.BinaryExp
 	case syntax.BinaryMul:
-		r = ir.BinaryMul
+		return ir.BinaryMul
 	case syntax.BinaryDiv:
-		r = ir.BinaryDiv
+		return ir.BinaryDiv
 	case syntax.BinaryRemainder:
-		r = ir.BinaryRemainder
+		return ir.BinaryRemainder
 	case syntax.BinaryAdd:
-		r = ir.BinaryAdd
+		return ir.BinaryAdd
 	case syntax.BinarySub:
-		r = ir.BinarySub
+		return ir.BinarySub
 	case syntax.BinaryShl:
-		r = ir.BinaryShl
+		return ir.BinaryShl
 	case syntax.BinaryShr:
-		r = ir.BinaryShr
+		return ir.BinaryShr
 	case syntax.BinaryUShr:
-		r = ir.BinaryUShr
+		return ir.BinaryUShr
 	case syntax.BinaryLt:
-		r = ir.BinaryLt
+		return ir.BinaryLt
 	case syntax.BinaryGt:
-		r = ir.BinaryGt
+		return ir.BinaryGt
 	case syntax.BinaryLe:
-		r = ir.BinaryLe
+		return ir.BinaryLe
 	case syntax.BinaryGe:
-		r = ir.BinaryGe
+		return ir.BinaryGe
 	case syntax.BinaryInstanceof:
-		r = ir.BinaryInstanceof
+		return ir.BinaryInstanceof
 	case syntax.BinaryIn:
-		r = ir.BinaryIn
+		return ir.BinaryIn
 	case syntax.BinaryEq:
-		r = ir.BinaryEq
+		return ir.BinaryEq
 	case syntax.BinaryNe:
-		r = ir.BinaryNe
+		return ir.BinaryNe
 	case syntax.BinaryStrictEq:
-		r = ir.BinaryStrictEq
+		return ir.BinaryStrictEq
 	case syntax.BinaryStrictNe:
-		r = ir.BinaryStrictNe
+		return ir.BinaryStrictNe
 	case syntax.BinaryBitAnd:
-		r = ir.BinaryBitAnd
+		return ir.BinaryBitAnd
 	case syntax.BinaryBitXor:
-		r = ir.BinaryBitXor
+		return ir.BinaryBitXor
 	case syntax.BinaryBitOr:
-		r = ir.BinaryBitOr
 	}
-	return r
+	return ir.BinaryBitOr
 }
 
 func (l *lowerer) privateName(name *syntax.PrivateIdentifier) *ir.Ident {
@@ -419,16 +415,14 @@ func (l *lowerer) privateName(name *syntax.PrivateIdentifier) *ir.Ident {
 
 // logicalOp names each operator of the syntax tree by its operator of the IR.
 func logicalOp(op syntax.LogicalOp) ir.LogicalOp {
-	var r ir.LogicalOp
 	switch op {
 	case syntax.LogicalAnd:
-		r = ir.LogicalAnd
+		return ir.LogicalAnd
 	case syntax.LogicalOr:
-		r = ir.LogicalOr
+		return ir.LogicalOr
 	case syntax.LogicalCoalesce:
-		r = ir.LogicalCoalesce
 	}
-	return r
+	return ir.LogicalCoalesce
 }
 
 func (l *lowerer) assign(node *syntax.AssignExpr) ir.Expr {

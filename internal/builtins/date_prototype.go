@@ -262,8 +262,7 @@ func (date *dateObject) setSeconds(a *es.Agent, args []value.Value) value.Value 
 }
 
 func (date *dateObject) setTime(a *es.Agent, args []value.Value) value.Value {
-	date.dateValue = datetime.TimeClip(es.ToNumber(a, es.Argument(args, 0)))
-	return value.Number(date.dateValue)
+	return date.store(es.ToNumber(a, es.Argument(args, 0)))
 }
 
 func (date *dateObject) setUTCDate(a *es.Agent, args []value.Value) value.Value {

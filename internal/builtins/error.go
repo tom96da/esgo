@@ -234,16 +234,15 @@ var uriErrorBuiltin = es.BuiltinClass{
 }
 
 // aggregateErrorConstructor is the AggregateError constructor (20.5.7).
-type aggregateErrorConstructor struct{}
-
 var aggregateErrorBuiltin = es.BuiltinClass{
 	Name: "AggregateError",
-	Constructor: &es.BuiltinConstructor[aggregateErrorConstructor]{
+	Constructor: &es.BuiltinConstructor[errorConstructor]{
 		Intrinsic: es.AggregateErrorConstructor,
 		Proto:     es.ErrorConstructor,
 		Length:    2,
-		Construct: aggregateErrorConstructor.construct,
-		Properties: []es.Property[aggregateErrorConstructor]{
+		Self:      errorConstructor{es.AggregateErrorConstructor, es.AggregateErrorPrototype},
+		Construct: errorConstructor.constructAggregate,
+		Properties: []es.Property[errorConstructor]{
 			{Name: "prototype", Value: es.AggregateErrorPrototype, Attrs: es.ConstantAttrs},
 		},
 	},
@@ -258,9 +257,8 @@ var aggregateErrorBuiltin = es.BuiltinClass{
 	},
 }
 
-func (aggregateErrorConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
-	kind := errorConstructor{es.AggregateErrorConstructor, es.AggregateErrorPrototype}
-	obj := kind.create(a, es.Argument(args, 1), es.Argument(args, 2), newTarget)
+func (ctor errorConstructor) constructAggregate(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+	obj := ctor.create(a, es.Argument(args, 1), es.Argument(args, 2), newTarget)
 	rec := es.GetIterator(a, es.Argument(args, 0), es.IteratorSync, "", "the errors of AggregateError")
 	errors := es.IteratorToList(a, rec)
 	es.CreateNonEnumerableDataPropertyOrThrow(a, obj, keyErrors, es.CreateArrayFromList(a, errors).Value())

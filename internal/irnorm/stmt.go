@@ -159,7 +159,7 @@ func (n *normer) exit(l *ir.Loop) {
 	}
 	n.top = n.floor
 	test := n.expr(l.Test)
-	n.emit(&ir.If{Meta: l.Meta, Test: not(test), Then: &ir.Break{Meta: l.Meta, ID: l.ID}})
+	n.emit(&ir.If{Meta: l.Meta, Test: not(test, test.Pos()), Then: &ir.Break{Meta: l.Meta, ID: l.ID}})
 }
 
 // doWhileBody runs the body in a label that its continue statements leave, then the test.

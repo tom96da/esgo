@@ -343,3 +343,110 @@ func (recv asyncIteratorPrototype) asyncDispose(a *es.Agent, _ []value.Value) va
 func (recv asyncIteratorPrototype) asyncIterator(_ *es.Agent, _ []value.Value) value.Value {
 	return recv.this
 }
+
+// Async-from-Sync Iterator Objects (27.1.5).
+
+var keyThrow = value.KeyFromGo("throw")
+
+type asyncFromSyncIteratorPrototype struct{ syncIteratorRecord *es.IteratorRecord }
+
+func asAsyncFromSyncIteratorPrototype(_ *es.Agent, v value.Value) (asyncFromSyncIteratorPrototype, bool) {
+	rec, ok := es.SyncIteratorRecordOf(v)
+	return asyncFromSyncIteratorPrototype{rec}, ok
+}
+
+var asyncFromSyncIteratorPrototypeBuiltin = es.BuiltinObject[asyncFromSyncIteratorPrototype]{
+	Name:      "%AsyncFromSyncIteratorPrototype%",
+	Intrinsic: es.AsyncFromSyncIteratorPrototype,
+	Proto:     es.AsyncIteratorPrototype,
+	This:      asAsyncFromSyncIteratorPrototype,
+	What:      "an Async-from-Sync Iterator",
+	Properties: []es.Property[asyncFromSyncIteratorPrototype]{
+		{Name: "next", Length: 1, Method: asyncFromSyncIteratorPrototype.next},
+		{Name: "return", Length: 1, Method: asyncFromSyncIteratorPrototype.returnValue},
+		{Name: "throw", Length: 1, Method: asyncFromSyncIteratorPrototype.throw},
+	},
+}
+
+// promiseOfSteps returns the promise of a method whose steps are step, and rejects it with what they throw.
+func promiseOfSteps(a *es.Agent, step func(capability *es.PromiseCapability)) value.Value {
+	capability := es.NewPromiseCapabilityIntrinsic(a)
+	es.IfAbruptRejectPromise(a, capability, func() { step(capability) })
+	return capability.Promise.Value()
+}
+
+func (iter asyncFromSyncIteratorPrototype) next(a *es.Agent, args []value.Value) value.Value {
+	return promiseOfSteps(a, func(capability *es.PromiseCapability) {
+		var sent *value.Value
+		if len(args) > 0 {
+			sent = &args[0]
+		}
+		result := es.IteratorNext(a, iter.syncIteratorRecord, sent)
+		asyncFromSyncIteratorContinuation(a, result, capability, iter.syncIteratorRecord, true)
+	})
+}
+
+// returnValue is the return method.
+func (iter asyncFromSyncIteratorPrototype) returnValue(a *es.Agent, args []value.Value) value.Value {
+	return promiseOfSteps(a, func(capability *es.PromiseCapability) {
+		iterator := iter.syncIteratorRecord.Iterator.Value()
+		ret := es.GetMethod(a, iterator, keyReturn, "", "", nil)
+		if ret.IsUndefined() {
+			result := es.CreateIteratorResultObject(a, es.Argument(args, 0), true)
+			es.Call(a, capability.Resolve, value.Undefined(), result.Value())
+			return
+		}
+		result := callWithOptional(a, ret, iterator, args)
+		es.CheckReturnResult(a, result)
+		asyncFromSyncIteratorContinuation(a, es.ObjectOf(result), capability, iter.syncIteratorRecord, false)
+	})
+}
+
+func (iter asyncFromSyncIteratorPrototype) throw(a *es.Agent, args []value.Value) value.Value {
+	return promiseOfSteps(a, func(capability *es.PromiseCapability) {
+		iterator := iter.syncIteratorRecord.Iterator.Value()
+		throw := es.GetMethod(a, iterator, keyThrow, "", "", nil)
+		if throw.IsUndefined() {
+			es.IteratorClose(a, iter.syncIteratorRecord)
+			es.ThrowNoThrowMethod(a)
+		}
+		result := callWithOptional(a, throw, iterator, args)
+		if !result.IsObject() {
+			a.ThrowTypeError(es.NotA("the result of the throw method of an iterator", result, "an object"))
+		}
+		asyncFromSyncIteratorContinuation(a, es.ObjectOf(result), capability, iter.syncIteratorRecord, true)
+	})
+}
+
+// callWithOptional passes the first argument only when it is present.
+func callWithOptional(a *es.Agent, f, this value.Value, args []value.Value) value.Value {
+	if len(args) > 0 {
+		return es.Call(a, f, this, args[0])
+	}
+	return es.Call(a, f, this)
+}
+
+// asyncFromSyncIteratorContinuation takes Go functions as its reactions, as no program reaches them.
+func asyncFromSyncIteratorContinuation(
+	a *es.Agent, result *es.Object, capability *es.PromiseCapability, rec *es.IteratorRecord, closeOnRejection bool,
+) {
+	done := es.IteratorComplete(a, result)
+	v := es.IteratorValue(a, result)
+	var wrapper *es.Object
+	if thrown := a.Catch(func() { wrapper = es.PromiseResolveIntrinsic(a, v) }); thrown != nil {
+		if !done && closeOnRejection {
+			es.IteratorCloseOnThrow(a, rec)
+		}
+		a.Throw(thrown.Value)
+	}
+	es.PerformPromiseThenNative(a, wrapper,
+		func(a *es.Agent, v value.Value) {
+			es.Call(a, capability.Resolve, value.Undefined(), es.CreateIteratorResultObject(a, v, done).Value())
+		},
+		func(a *es.Agent, reason value.Value) {
+			if !done && closeOnRejection {
+				es.IteratorCloseOnThrow(a, rec)
+			}
+			es.Call(a, capability.Reject, value.Undefined(), reason)
+		})
+}

@@ -10,6 +10,9 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
+//nolint:gochecknoglobals // a key interned once for the process
+var keyConstructor = value.KeyFromGo("constructor")
+
 // classHeritage is the result of %ClassHeritage, kept in an internal value until the class definition reads it.
 func classHeritage(a *es.Agent, superclass value.Value, name string) *es.ClassParents {
 	parents := es.ClassHeritage(a, superclass, name)
@@ -104,19 +107,10 @@ func (cls *classState) finish(frm *frame, ctor *es.Function, instanceInit, stati
 // classConstructor creates the constructor F of a class with its prototype property.
 func (frm *frame) classConstructor(src *ir.Function, parent, proto *es.Object, name value.Value) *es.Function {
 	a := frm.agent
-	r := a.Realm()
-	ctor := es.NewFunction(a, parent, frm.fn.unit.codes.Of(src), r)
-	if len(src.Captures) > 0 {
-		ctor.Captures = make([]*es.Cell, len(src.Captures))
-		for i, capture := range src.Captures {
-			ctor.Captures[i] = frm.capture(capture.From)
-		}
-	}
-	ctor.HomeObject = proto
-	es.SetFunctionLength(a, &ctor.Object, float64(src.Length))
+	ctor := frm.closureWithPrototype(src, parent, proto)
 	es.SetFunctionName(a, &ctor.Object, name, "")
 	es.MakeConstructor(a, &ctor.Object, false, proto)
-	proto.DefineOwnProperty(a, value.KeyFromGo("constructor"),
+	proto.DefineOwnProperty(a, keyConstructor,
 		es.DataDescriptor(ctor.Value(), es.AttrWritable|es.AttrConfigurable))
 	return ctor
 }

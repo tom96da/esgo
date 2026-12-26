@@ -39,7 +39,8 @@ func (cp *compiler) resumableStmt(s ir.Stmt) stmt {
 	case *ir.Try:
 		return cp.resumableTry(node)
 	}
-	return nil
+	//nolint:forbidigo // the IR has no other statement
+	panic("interp: a statement of an unknown kind")
 }
 
 // rexpr is a suspension, which gives the value it resumes with, or a ctl other than ctlNormal.
@@ -81,7 +82,8 @@ func (cp *compiler) suspensionExpr(e ir.Expr) rexpr {
 		}
 		return syncYield(arg)
 	}
-	return nil
+	//nolint:forbidigo // only a yield and an await suspend
+	panic("interp: a suspension of an unknown kind")
 }
 
 func await(arg expr) rexpr {

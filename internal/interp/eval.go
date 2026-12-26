@@ -236,10 +236,11 @@ func declareEvalFunction(frm *frame, code *ir.Eval, call *evalCall, global bool,
 	a := frm.agent
 	fobj := frm.closure(init.Fn, nil)
 	exec.FinishFunction(a, fobj, init.Fn, nameValue(init.Fn.Name), "")
-	k := value.KeyFromGo(init.Target.Name)
+	name := value.Intern(init.Target.Name)
+	k := value.AtomKey(name)
 	switch {
 	case global:
-		a.Realm().CreateGlobalFunctionBinding(a, k.Atom(), fobj.Value(), true)
+		a.Realm().CreateGlobalFunctionBinding(a, name, fobj.Value(), true)
 	case init.Target.Kind == ir.RefDynamic && call.varEnv != nil:
 		if es.HasOwnProperty(a, call.varEnv, k) {
 			es.Set(a, call.varEnv, k, fobj.Value(), false)

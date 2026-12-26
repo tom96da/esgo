@@ -11,6 +11,7 @@ func (an *analyzer) exprs(list []syntax.Expr) {
 	}
 }
 
+//nolint:cyclop,funlen // a switch split in parts would no longer show one case for every node type
 func (an *analyzer) expr(expr syntax.Expr) {
 	switch expr := expr.(type) {
 	case nil:
@@ -23,8 +24,39 @@ func (an *analyzer) expr(expr syntax.Expr) {
 			an.propertyKey(p.Key, p.Computed)
 			an.expr(p.Value)
 		}
+	case *syntax.Function:
+		an.function(expr)
+	case *syntax.Class:
+		an.class(expr)
 	case *syntax.TemplateLit:
 		an.exprs(expr.Substitutions)
+	case *syntax.ParenExpr:
+		an.expr(expr.X)
+	case *syntax.MemberExpr:
+		an.member(expr)
+	case *syntax.NewExpr:
+		an.expr(expr.Callee)
+		an.exprs(expr.Args)
+	case *syntax.CallExpr:
+		if _, ok := syntax.DirectEvalCallee(expr); ok {
+			an.directEval(expr)
+		}
+		an.expr(expr.Callee)
+		an.exprs(expr.Args)
+	case *syntax.SuperProperty:
+		an.propertyKey(expr.Property, expr.Computed)
+	case *syntax.SuperCall:
+		an.exprs(expr.Args)
+	case *syntax.SpreadElement:
+		an.expr(expr.X)
+	case *syntax.OptionalExpr:
+		an.expr(expr.X)
+	case *syntax.ImportCall:
+		an.expr(expr.Specifier)
+		an.expr(expr.Options)
+	case *syntax.TaggedTemplate:
+		an.expr(expr.Tag)
+		an.exprs(expr.Template.Substitutions)
 	case *syntax.UpdateExpr:
 		an.assignTarget(expr.X)
 	case *syntax.UnaryExpr:
@@ -45,58 +77,12 @@ func (an *analyzer) expr(expr syntax.Expr) {
 	case *syntax.AssignExpr:
 		an.assignTarget(expr.Target)
 		an.expr(expr.Value)
-	default:
-		an.otherExpr(expr)
-	}
-}
-
-func (an *analyzer) otherExpr(expr syntax.Expr) {
-	switch expr := expr.(type) {
-	case *syntax.Function:
-		an.function(expr)
-	case *syntax.Class:
-		an.class(expr)
-	case *syntax.ParenExpr:
-		an.expr(expr.X)
-	case *syntax.SpreadElement:
-		an.expr(expr.X)
 	case *syntax.SequenceExpr:
 		an.exprs(expr.List)
 	case *syntax.YieldExpr:
 		an.expr(expr.X)
 	case *syntax.AwaitExpr:
 		an.expr(expr.X)
-	default:
-		an.accessExpr(expr)
-	}
-}
-
-// accessExpr analyzes calls, member accesses and the like.
-func (an *analyzer) accessExpr(expr syntax.Expr) {
-	switch expr := expr.(type) {
-	case *syntax.MemberExpr:
-		an.member(expr)
-	case *syntax.NewExpr:
-		an.expr(expr.Callee)
-		an.exprs(expr.Args)
-	case *syntax.CallExpr:
-		if _, ok := syntax.DirectEvalCallee(expr); ok {
-			an.directEval(expr)
-		}
-		an.expr(expr.Callee)
-		an.exprs(expr.Args)
-	case *syntax.SuperProperty:
-		an.propertyKey(expr.Property, expr.Computed)
-	case *syntax.SuperCall:
-		an.exprs(expr.Args)
-	case *syntax.OptionalExpr:
-		an.expr(expr.X)
-	case *syntax.ImportCall:
-		an.expr(expr.Specifier)
-		an.expr(expr.Options)
-	case *syntax.TaggedTemplate:
-		an.expr(expr.Tag)
-		an.exprs(expr.Template.Substitutions)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/tom96da/esgo/internal/es"
+	"github.com/tom96da/esgo/internal/exec"
 	"github.com/tom96da/esgo/internal/ir"
 	"github.com/tom96da/esgo/internal/value"
 )
@@ -50,21 +51,13 @@ type function struct {
 	code     *es.Code
 	compiled bool
 
-	boxed      []bool
-	params     []int
-	rest       int
-	special    specials
+	layout     exec.Layout
 	mapped     []int // The slot that index i of a mapped arguments object aliases, and -1 for none.
 	paramScope scopeEntry
 	paramInit  stmt
 	body       stmt
 	resumable  bool // The body is a generator or async, compiled to resumable closures.
 	weight     int  // The weight of a call in the depth limit.
-}
-
-// specials holds the slots of the special bindings, and -1 for an absent one.
-type specials struct {
-	this, newTarget, home, arguments, self int
 }
 
 // function returns the record of src, a function of the unit, creating it on first need.
@@ -122,7 +115,7 @@ func (fn *function) push(a *es.Agent, f *es.Function, caps []*es.Cell) (*frame, 
 	mark := a.Stack.Mark()
 	// Avoids writing the whole frame, whose other fields are empty or written before they are read.
 	frm.fn, frm.obj, frm.caps, frm.ret = fn, f, caps, value.Undefined()
-	frm.slots = a.Stack.Alloc(len(fn.boxed))
+	frm.slots = a.Stack.Alloc(fn.layout.Slots)
 	return frm, mark
 }
 
@@ -158,7 +151,7 @@ func (fn *function) callN(a *es.Agent, fobj *es.Function, this value.Value, args
 // ordinaryCallBindThis is OrdinaryCallBindThis for a call, run in the callee's realm.
 func (fn *function) ordinaryCallBindThis(a *es.Agent, this value.Value) value.Value {
 	switch {
-	case fn.special.this < 0 || fn.src.Strict:
+	case fn.layout.Special.This < 0 || fn.src.Strict:
 		return this
 	case this.IsNullish():
 		return a.Realm().GlobalObject().Value()
@@ -187,7 +180,7 @@ func (fn *function) construct(a *es.Agent, fobj *es.Function, args []value.Value
 		result = frm.ret
 	}
 	if derived {
-		this = frm.get(fn.special.this)
+		this = frm.get(fn.layout.Special.This)
 	}
 	frm.release()
 	a.Stack.Release(mark)
@@ -204,39 +197,39 @@ func (fn *function) construct(a *es.Agent, fobj *es.Function, args []value.Value
 // prologue binds the parameters and the special bindings, as FunctionDeclarationInstantiation does.
 func (fn *function) prologue(frm *frame, this value.Value, args []value.Value, newTarget value.Value) {
 	fn.paramScope.enterLocals(frm)
-	special := &fn.special
-	if special.this >= 0 {
-		frm.init(special.this, this)
+	special := &fn.layout.Special
+	if special.This >= 0 {
+		frm.init(special.This, this)
 	}
-	if special.newTarget >= 0 {
-		frm.init(special.newTarget, newTarget)
+	if special.NewTarget >= 0 {
+		frm.init(special.NewTarget, newTarget)
 	}
-	if special.home >= 0 {
+	if special.Home >= 0 {
 		home := value.Undefined()
 		if frm.obj.HomeObject != nil {
 			home = frm.obj.HomeObject.Value()
 		}
-		frm.init(special.home, home)
+		frm.init(special.Home, home)
 	}
-	if special.self >= 0 {
-		frm.init(special.self, frm.obj.Value())
+	if special.Self >= 0 {
+		frm.init(special.Self, frm.obj.Value())
 	}
-	if special.arguments >= 0 {
-		frm.init(special.arguments, fn.arguments(frm, args).Value())
+	if special.Arguments >= 0 {
+		frm.init(special.Arguments, fn.arguments(frm, args).Value())
 	}
-	for i, slot := range fn.params {
+	for i, slot := range fn.layout.Params {
 		v := value.Undefined()
 		if i < len(args) {
 			v = args[i]
 		}
 		frm.init(slot, v)
 	}
-	if fn.rest >= 0 {
+	if fn.layout.Rest >= 0 {
 		var rest []value.Value
-		if len(args) > len(fn.params) {
-			rest = slices.Clone(args[len(fn.params):]) // The array keeps the list, and args may be on the value stack.
+		if len(args) > len(fn.layout.Params) {
+			rest = slices.Clone(args[len(fn.layout.Params):]) // The array keeps the list, and args may be on the value stack.
 		}
-		frm.init(fn.rest, es.CreateArrayFromList(frm.agent, rest).Value())
+		frm.init(fn.layout.Rest, es.CreateArrayFromList(frm.agent, rest).Value())
 	}
 	fn.paramScope.enterFuncs(frm)
 	if fn.paramInit != nil {
@@ -259,7 +252,7 @@ func (fn *function) arguments(frm *frame, args []value.Value) *es.Object {
 
 // get reads a local without a check.
 func (frm *frame) get(slot int) value.Value {
-	if frm.fn.boxed[slot] {
+	if frm.fn.layout.Boxed[slot] {
 		return es.CellOf(frm.slots[slot]).V
 	}
 	return frm.slots[slot]
@@ -267,7 +260,7 @@ func (frm *frame) get(slot int) value.Value {
 
 // init writes a local without a check.
 func (frm *frame) init(slot int, v value.Value) {
-	if frm.fn.boxed[slot] {
+	if frm.fn.layout.Boxed[slot] {
 		es.CellOf(frm.slots[slot]).V = v
 		return
 	}

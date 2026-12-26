@@ -269,7 +269,7 @@ func (b *BuiltinObject[T]) prepare(name string) {
 	})
 }
 
-// defined returns the intrinsic i that a definition names, which the realm must have by then.
+// defined returns the intrinsic i, which the realm must have by then.
 func (r *Realm) defined(i Intrinsic) *Object {
 	obj := r.Intrinsic(i)
 	if obj == nil {
