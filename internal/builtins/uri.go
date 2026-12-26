@@ -20,6 +20,8 @@ const uriReserved = ";/?:@&=+$,#"
 // escapeLength is the length of a percent sign with two hexadecimal digits.
 const escapeLength = 3
 
+const uppercaseHexDigits = "0123456789ABCDEF"
+
 var decodeURIBuiltin = es.BuiltinFunction[globalFunctions]{
 	Intrinsic: es.DecodeURI, Name: "decodeURI", Length: 1, Method: globalFunctions.decodeURI,
 }
@@ -56,7 +58,6 @@ func (globalFunctions) encodeURIComponent(a *es.Agent, args []value.Value) value
 
 // encode is Encode.
 func encode(a *es.Agent, s value.String, extraUnescaped string) value.Value {
-	const hexDigits = "0123456789ABCDEF"
 	var builder value.Builder
 	var buffer [utf8.UTFMax]byte // Avoids an allocation for each escape.
 	start := 0                   // Keeps the text between two escapes from being added one code unit at a time.
@@ -78,8 +79,8 @@ func encode(a *es.Agent, s value.String, extraUnescaped string) value.Value {
 		}
 		for _, octet := range utf8.AppendRune(buffer[:0], char) {
 			builder.AddUnit('%')
-			builder.AddUnit(uint16(hexDigits[octet>>4]))
-			builder.AddUnit(uint16(hexDigits[octet&0xF]))
+			builder.AddUnit(uint16(uppercaseHexDigits[octet>>4]))
+			builder.AddUnit(uint16(uppercaseHexDigits[octet&0xF]))
 		}
 		start = k
 	}

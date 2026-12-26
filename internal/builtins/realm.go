@@ -23,6 +23,8 @@ var libraryBuiltins = []interface {
 	&decodeURIComponentBuiltin,
 	&encodeURIBuiltin,
 	&encodeURIComponentBuiltin,
+	&escapeBuiltin,
+	&unescapeBuiltin,
 	&objectBuiltin,
 	&functionPrototypeHasInstanceBuiltin,
 	&functionBuiltin,

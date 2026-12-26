@@ -45,6 +45,7 @@ const (
 	EncodeURIComponent
 	ErrorConstructor
 	ErrorPrototype
+	Escape
 	Eval
 	EvalErrorConstructor
 	EvalErrorPrototype
@@ -119,6 +120,7 @@ const (
 	Uint16ArrayPrototype
 	Uint32ArrayConstructor
 	Uint32ArrayPrototype
+	Unescape
 	URIErrorConstructor
 	URIErrorPrototype
 	WeakMapConstructor
