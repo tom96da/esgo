@@ -12,16 +12,16 @@ import (
 // binding is a compiled reference to a binding. A static one reads and writes a slot, a capture or a cell, and the
 // others resolve their name at run time.
 type binding struct {
-	ref    ir.Ref
-	name   *value.Atom
-	strict bool
-	kind   ir.LocalKind
-	check  bool // The access checks the temporal dead zone.
-	read   func(frm *frame) value.Value
-	write  func(frm *frame, v value.Value)
-	scopes []*binding // For RefDynamic, the with objects and eval variable objects.
-	with   []bool     // For RefDynamic, whether each scope is a with object.
-	back   *binding   // For RefDynamic, the static fallback.
+	ref      ir.Ref
+	name     *value.Atom
+	strict   bool
+	kind     ir.LocalKind
+	check    bool // The access checks the temporal dead zone.
+	read     func(frm *frame) value.Value
+	write    func(frm *frame, v value.Value)
+	dynamic  []*binding // For RefDynamic, the with objects and eval variable objects.
+	with     []bool     // For RefDynamic, whether each scope is a with object.
+	fallback *binding   // For RefDynamic, the static fallback.
 }
 
 // placeKind is what a binding resolved to, the base of a Reference Record.
@@ -55,16 +55,16 @@ func (cp *compiler) binding(r ir.Ref) *binding {
 		b.write = func(frm *frame, v value.Value) { frm.caps[i].V = v }
 	case ir.RefCell:
 		cell := cp.unit.module.Environment[r.Name]
-		b.kind = cp.unit.module.Code.Binding(r.Name).Kind
+		b.kind = cp.unit.module.ECMAScriptCode.Binding(r.Name).Kind
 		b.read = func(*frame) value.Value { return cell.V }
 		b.write = func(_ *frame, v value.Value) { cell.V = v }
 	case ir.RefDynamic:
-		for _, s := range r.Scopes {
+		for _, s := range r.Dynamic {
 			sb := cp.binding(s)
-			b.scopes = append(b.scopes, sb)
+			b.dynamic = append(b.dynamic, sb)
 			b.with = append(b.with, sb.kind == ir.LocalWithObject)
 		}
-		b.back = cp.binding(*r.Fallback)
+		b.fallback = cp.binding(*r.Fallback)
 	case ir.RefGlobal, ir.RefNone:
 	}
 	return b
@@ -82,11 +82,11 @@ func (*compiler) localAccess(b *binding, slot int, boxed bool) {
 
 func (b *binding) isStatic() bool { return b.read != nil }
 
-// resolve is ResolveBinding.
-func (b *binding) resolve(frm *frame) place {
+// resolveBinding is ResolveBinding.
+func (b *binding) resolveBinding(frm *frame) place {
 	switch b.ref.Kind {
 	case ir.RefGlobal:
-		if frm.agent.Realm().HasGlobalBinding(frm.agent, b.name) {
+		if frm.agent.Realm().HasBinding(frm.agent, b.name) {
 			return place{kind: placeGlobal}
 		}
 		return place{kind: placeUnresolvable}
@@ -99,26 +99,17 @@ func (b *binding) resolve(frm *frame) place {
 
 func (b *binding) resolveDynamic(frm *frame) place {
 	k := value.AtomKey(b.name)
-	for i, s := range b.scopes {
+	for i, s := range b.dynamic {
 		obj := es.ObjectOf(s.read(frm))
 		if b.with[i] {
-			if hasWithBinding(frm.agent, obj, k) {
+			if es.ObjectEnvironmentHasBinding(frm.agent, obj, k) {
 				return place{kind: placeObject, obj: obj}
 			}
 		} else if es.HasOwnProperty(frm.agent, obj, k) {
 			return place{kind: placeEvalVars, obj: obj}
 		}
 	}
-	return b.back.resolve(frm)
-}
-
-// hasWithBinding is HasBinding of an object environment record of a with statement.
-func hasWithBinding(a *es.Agent, obj *es.Object, k value.Key) bool {
-	if !obj.HasProperty(a, k) {
-		return false
-	}
-	unscopables := es.ObjectOf(obj.Get(a, value.AtomKey(value.SymbolUnscopables.Symbol()), obj.Value()))
-	return unscopables == nil || !es.ToBoolean(unscopables.Get(a, k, unscopables.Value()))
+	return b.fallback.resolveBinding(frm)
 }
 
 // get is GetValue of the binding.
@@ -126,7 +117,7 @@ func (b *binding) get(frm *frame) value.Value {
 	if b.read != nil {
 		return b.getStatic(frm)
 	}
-	return b.getAt(frm, b.resolve(frm))
+	return b.getAt(frm, b.resolveBinding(frm))
 }
 
 func (b *binding) getStatic(frm *frame) value.Value {
@@ -143,16 +134,9 @@ func (b *binding) getAt(frm *frame, p place) value.Value {
 	case placeStatic:
 		return p.b.getStatic(frm)
 	case placeGlobal:
-		return a.Realm().GetGlobalBindingValue(a, b.name, b.strict)
+		return a.Realm().GetBindingValue(a, b.name, b.strict)
 	case placeObject:
-		k := value.AtomKey(b.name)
-		if !p.obj.HasProperty(a, k) {
-			if b.strict {
-				b.throwUndefined(frm)
-			}
-			return value.Undefined()
-		}
-		return p.obj.Get(a, k, p.obj.Value())
+		return es.ObjectEnvironmentGetBindingValue(a, p.obj, b.name, b.strict)
 	case placeEvalVars:
 		return p.obj.Get(a, value.AtomKey(b.name), p.obj.Value())
 	case placeUnresolvable:
@@ -167,7 +151,7 @@ func (b *binding) put(frm *frame, v value.Value) {
 		b.putStatic(frm, v)
 		return
 	}
-	b.putAt(frm, b.resolve(frm), v)
+	b.putAt(frm, b.resolveBinding(frm), v)
 }
 
 func (b *binding) putStatic(frm *frame, val value.Value) {
@@ -175,7 +159,7 @@ func (b *binding) putStatic(frm *frame, val value.Value) {
 		b.throwUninitialized(frm)
 	}
 	if b.kind.Immutable() {
-		if b.kind == ir.LocalFuncName && !b.strict {
+		if b.kind == ir.LocalFunctionName && !b.strict {
 			return
 		}
 		es.ThrowAssignToConstant(frm.agent, value.AtomKey(b.name))
@@ -190,12 +174,9 @@ func (b *binding) putAt(frm *frame, p place, val value.Value) {
 	case placeStatic:
 		p.b.putStatic(frm, val)
 	case placeGlobal:
-		a.Realm().SetGlobalMutableBinding(a, b.name, val, b.strict)
+		a.Realm().SetMutableBinding(a, b.name, val, b.strict)
 	case placeObject:
-		if !p.obj.HasProperty(a, k) && b.strict {
-			b.throwUndefined(frm)
-		}
-		es.Set(a, p.obj, k, val, b.strict)
+		es.ObjectEnvironmentSetMutableBinding(a, p.obj, b.name, val, b.strict)
 	case placeEvalVars:
 		if !es.HasOwnProperty(a, p.obj, k) {
 			if b.strict {
@@ -209,12 +190,12 @@ func (b *binding) putAt(frm *frame, p place, val value.Value) {
 		if b.strict {
 			b.throwUndefined(frm)
 		}
-		es.Set(a, a.Realm().Global(), k, val, false)
+		es.Set(a, a.Realm().GlobalObject(), k, val, false)
 	}
 }
 
-// initialize is InitializeBinding, which ends a temporal dead zone without the checks of an assignment.
-func (b *binding) initialize(frm *frame, val value.Value) {
+// initializeBinding is InitializeBinding, which ends a temporal dead zone without the checks of an assignment.
+func (b *binding) initializeBinding(frm *frame, val value.Value) {
 	if b.read != nil {
 		b.write(frm, val)
 		return
@@ -228,8 +209,8 @@ func (b *binding) initialize(frm *frame, val value.Value) {
 	b.put(frm, val)
 }
 
-// thisAt is the this value of a call through the binding, WithBaseObject of its environment.
-func thisAt(p place) value.Value {
+// withBaseObject is the this value of a call through the binding, WithBaseObject of its environment.
+func withBaseObject(p place) value.Value {
 	if p.kind == placeObject {
 		return p.obj.Value()
 	}
@@ -241,7 +222,7 @@ func (b *binding) deleteAt(frm *frame, p place) bool {
 	a := frm.agent
 	switch p.kind {
 	case placeGlobal:
-		return a.Realm().DeleteGlobalBinding(a, b.name)
+		return a.Realm().DeleteBinding(a, b.name)
 	case placeObject, placeEvalVars:
 		return p.obj.Delete(a, value.AtomKey(b.name))
 	case placeUnresolvable:

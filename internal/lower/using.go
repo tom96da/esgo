@@ -8,11 +8,6 @@ import (
 	"github.com/tom96da/esgo/internal/syntax"
 )
 
-// disposal is the resource stack of the innermost statement list or loop with using declarations.
-type disposal struct {
-	stack *ir.Local
-}
-
 func isUsing(s syntax.Stmt) bool {
 	d, ok := s.(*syntax.VarDecl)
 	return ok && (d.Kind == syntax.DeclUsing || d.Kind == syntax.DeclAwaitUsing)
@@ -33,13 +28,13 @@ func (l *lowerer) disposing(p ir.Pos, async bool, body func(*[]ir.Stmt)) []ir.St
 	stack := l.temp("%stack", p)
 	errValue := l.temp("%err", p)
 	has := l.temp("%has", p)
-	saved := l.fn.dispose
-	l.fn.dispose = &disposal{stack: stack}
+	saved := l.funcCtx.disposableResourceStack
+	l.funcCtx.disposableResourceStack = stack
 	var inner []ir.Stmt
 	body(&inner)
-	l.fn.dispose = saved
+	l.funcCtx.disposableResourceStack = saved
 	cs := &ir.Scope{}
-	caught := l.fn.f.NewLocal(cs, "%e", ir.LocalTemp, p)
+	caught := l.funcCtx.f.NewLocal(cs, "%e", ir.LocalTemp, p)
 	catch := block(p, cs,
 		exprStmt(set(l.use(has, p), boolean(true, p), p)),
 		exprStmt(set(l.use(errValue, p), l.use(caught, p), p)))
@@ -70,7 +65,7 @@ func (l *lowerer) disposeAsync(stack, has, errValue *ir.Local, p ir.Pos) *ir.Blo
 	isAsync := func() ir.Expr { return op(ir.OpDisposeIsAsync, p, l.use(r, p)) }
 	pending := func() ir.Expr { return and(l.use(needs, p), not(l.use(awaited, p), p)) }
 	cs := &ir.Scope{}
-	e := l.fn.f.NewLocal(cs, "%e", ir.LocalTemp, p)
+	e := l.funcCtx.f.NewLocal(cs, "%e", ir.LocalTemp, p)
 	call := &ir.Try{
 		Meta: ir.Meta{P: p},
 		Body: block(p, nil,
@@ -103,12 +98,12 @@ func (l *lowerer) disposeAsync(stack, has, errValue *ir.Local, p ir.Pos) *ir.Blo
 func (l *lowerer) addDisposableResource(v ir.Expr, kind syntax.DeclKind, target syntax.Node, out *[]ir.Stmt) {
 	id, _ := target.(*syntax.Identifier)
 	p := pos(id)
-	hint := "sync-dispose"
+	disposeKind := "sync-dispose"
 	if kind == syntax.DeclAwaitUsing {
-		hint = "async-dispose"
+		disposeKind = "async-dispose"
 	}
-	stack := l.use(l.fn.dispose.stack, p)
-	add := op(ir.OpAddDisposableResource, p, stack, v, str(hint, p))
+	stack := l.use(l.funcCtx.disposableResourceStack, p)
+	add := op(ir.OpAddDisposableResource, p, stack, v, str(disposeKind, p))
 	add.SourceName = id.Name
 	*out = append(*out, exprStmt(add))
 }

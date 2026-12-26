@@ -231,8 +231,8 @@ func (p *parser) combine(start Pos, op binaryOperator, left, right Expr) Expr {
 	if !op.logical {
 		return p.nodes.binary(BinaryExpr{Span: p.span(start), Op: op.binary, X: left, Y: right})
 	}
-	if op.logicalOp == LogicalNullish && (isAndOr(left) || isAndOr(right)) ||
-		op.logicalOp != LogicalNullish && (isNullish(left) || isNullish(right)) {
+	if op.logicalOp == LogicalCoalesce && (isAndOr(left) || isAndOr(right)) ||
+		op.logicalOp != LogicalCoalesce && (isCoalesce(left) || isCoalesce(right)) {
 		p.fail(start, `"??" cannot be mixed with "&&" or "||" without parentheses`)
 	}
 	return &LogicalExpr{Span: p.span(start), Op: op.logicalOp, X: left, Y: right}
@@ -240,12 +240,12 @@ func (p *parser) combine(start Pos, op binaryOperator, left, right Expr) Expr {
 
 func isAndOr(e Expr) bool {
 	l, ok := e.(*LogicalExpr)
-	return ok && l.Op != LogicalNullish
+	return ok && l.Op != LogicalCoalesce
 }
 
-func isNullish(e Expr) bool {
+func isCoalesce(e Expr) bool {
 	l, ok := e.(*LogicalExpr)
-	return ok && l.Op == LogicalNullish
+	return ok && l.Op == LogicalCoalesce
 }
 
 // parsePrivateIn parses PrivateIdentifier in ShiftExpression.
@@ -265,7 +265,7 @@ func (p *parser) parsePrivateIn(least precedence) Expr {
 	return &PrivateInExpr{Span: p.span(start), Name: name, X: x}
 }
 
-//nolint:gochecknoglobals // a fixed table of the unary operators by their token
+//nolint:gochecknoglobals // a table that nothing writes to
 var unaryOperators = [tokenKindCount]struct {
 	ok bool
 	op UnaryOp

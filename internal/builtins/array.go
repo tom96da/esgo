@@ -96,13 +96,13 @@ var arrayBuiltin = es.BuiltinClass{
 			{Name: "values", Value: es.ArrayPrototypeValues},
 			{Name: "with", Length: 2, Method: arrayPrototype.with},
 			{Symbol: value.SymbolIterator, Value: es.ArrayPrototypeValues},
-			{Symbol: value.SymbolUnscopables, Value: &arrayUnscopables, Attrs: es.ConfigurableOnly},
+			{Symbol: value.SymbolUnscopables, Value: &arrayUnscopablesBuiltin, Attrs: es.ConfigurableAttrs},
 		},
 	},
 }
 
-// arrayUnscopables is the value of Array.prototype[%Symbol.unscopables%].
-var arrayUnscopables = es.BuiltinObject[struct{}]{
+// arrayUnscopablesBuiltin is the value of Array.prototype[%Symbol.unscopables%].
+var arrayUnscopablesBuiltin = es.BuiltinObject[struct{}]{
 	Proto: es.NullProto,
 	Properties: []es.Property[struct{}]{
 		{Name: "at", Value: true, Attrs: es.AllAttrs},
@@ -281,7 +281,7 @@ func (run *arrayFromAsync) next(a *es.Agent) {
 		run.abandon(a, es.NewError(a, es.TypeError, tooManyElements).Value())
 	case run.rec != nil:
 		result := es.Call(a, run.rec.NextMethod, run.rec.Iterator.Value())
-		awaitValue(a, result, run.takeResult, run.reject)
+		awaitValue(a, result, run.takeIteratorResult, run.reject)
 	case run.k < run.length:
 		v := run.arrayLike.Get(a, value.KeyFromNumber(run.k), run.arrayLike.Value())
 		awaitValue(a, v, run.mapElement, run.reject)
@@ -290,8 +290,8 @@ func (run *arrayFromAsync) next(a *es.Agent) {
 	}
 }
 
-// takeResult takes the settled result of the iterator.
-func (run *arrayFromAsync) takeResult(a *es.Agent, result value.Value) {
+// takeIteratorResult takes the settled result of the iterator.
+func (run *arrayFromAsync) takeIteratorResult(a *es.Agent, result value.Value) {
 	es.IfAbruptRejectPromise(a, run.capability, func() {
 		obj := es.CheckIteratorResult(a, result)
 		if es.IteratorComplete(a, obj) {
@@ -305,20 +305,20 @@ func (run *arrayFromAsync) takeResult(a *es.Agent, result value.Value) {
 // mapElement passes the element k through the mapping function.
 func (run *arrayFromAsync) mapElement(a *es.Agent, v value.Value) {
 	if run.mapper.IsUndefined() {
-		run.define(a, v)
+		run.defineElement(a, v)
 		return
 	}
 	thrown := a.Catch(func() {
 		mapped := es.Call(a, run.mapper, run.thisArg, v, value.Number(run.k))
-		awaitValue(a, mapped, run.define, run.abandon)
+		awaitValue(a, mapped, run.defineElement, run.abandon)
 	})
 	if thrown != nil {
 		run.abandon(a, thrown.Value)
 	}
 }
 
-// define gives the array the element k.
-func (run *arrayFromAsync) define(a *es.Agent, v value.Value) {
+// defineElement gives the array the element k.
+func (run *arrayFromAsync) defineElement(a *es.Agent, v value.Value) {
 	thrown := a.Catch(func() { es.CreateDataPropertyOrThrow(a, run.array, value.KeyFromNumber(run.k), v) })
 	if thrown != nil {
 		run.abandon(a, thrown.Value)

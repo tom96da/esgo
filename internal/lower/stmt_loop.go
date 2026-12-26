@@ -11,12 +11,12 @@ import (
 func (l *lowerer) forStmt(s *syntax.ForStmt, out *[]ir.Stmt) {
 	l.resetCompletion(pos(s), out)
 	if d, ok := s.Init.(*syntax.VarDecl); ok && (d.Kind == syntax.DeclUsing || d.Kind == syntax.DeclAwaitUsing) {
-		tail := l.fn.tail
-		l.fn.tail = false // The disposal runs after any call that the loop returns.
+		tail := l.funcCtx.inTailPosition
+		l.funcCtx.inTailPosition = false // The disposal runs after any call that the loop returns.
 		*out = append(*out, l.disposing(pos(s), d.Kind == syntax.DeclAwaitUsing, func(inner *[]ir.Stmt) {
 			l.forLoop(s, inner)
 		})...)
-		l.fn.tail = tail
+		l.funcCtx.inTailPosition = tail
 		return
 	}
 	l.forLoop(s, out)
@@ -60,16 +60,16 @@ func (l *lowerer) forLoop(s *syntax.ForStmt, out *[]ir.Stmt) {
 	*out = append(*out, block(p, head, append(pre, loop)...))
 }
 
-// iterationScope lowers the expression after in or of into the temporary it, and returns the scope of the bindings
-// of a lexical head for one iteration. While the expression runs, the head's names are in a temporal dead zone of
-// their own.
-func (l *lowerer) iterationScope(node, left syntax.Node, right syntax.Expr, start func(ir.Expr) ir.Expr,
+// forInOfHeadEvaluation lowers the expression after in or of into the temporary it, and returns the scope of the
+// bindings of a lexical head for one iteration. While the expression runs, the head's names are in a temporal dead zone
+// of their own.
+func (l *lowerer) forInOfHeadEvaluation(node, left syntax.Node, right syntax.Expr, start func(ir.Expr) ir.Expr,
 	iter *ir.Local, out *[]ir.Stmt,
 ) *ir.Scope {
 	p := pos(node)
 	d, isDecl := left.(*syntax.VarDecl)
 	if !isDecl || d.Kind == syntax.DeclVar {
-		if isDecl && d.List[0].Init != nil {
+		if isDecl && d.List[0].Initializer != nil {
 			l.varDecl(d, out) // The initializer of for (var x = init in o) runs first (B.3.5).
 		}
 		*out = append(*out, exprStmt(set(l.use(iter, p), start(l.expr(right)), p)))
@@ -111,7 +111,7 @@ func (l *lowerer) forIn(s *syntax.ForInStmt, out *[]ir.Stmt) {
 	it := l.temp("%it", p)
 	key := l.temp("%k", p)
 	start := func(x ir.Expr) ir.Expr { return op(ir.OpForInStart, p, x) }
-	iteration := l.iterationScope(s, s.Left, s.Right, start, it, out)
+	iteration := l.forInOfHeadEvaluation(s, s.Left, s.Right, start, it, out)
 	j := l.pushLoop(nil)
 	body := block(p, iteration,
 		exprStmt(set(l.use(key, p), op(ir.OpForInNext, p, l.use(it, p)), p)),
@@ -138,12 +138,12 @@ func (l *lowerer) forOf(s *syntax.ForOfStmt, out *[]ir.Stmt) {
 		get.SourceName = sourceName(s.Right)
 		return get
 	}
-	iteration := l.iterationScope(s, s.Left, s.Right, start, iter, out)
+	iteration := l.forInOfHeadEvaluation(s, s.Left, s.Right, start, iter, out)
 	j := l.pushLoop(normal)
 	head, value := l.step(s.Await, iter, j.id, p)
 	head = append(head, exprStmt(set(l.use(normal, p), boolean(false, p), p)))
-	tail := l.fn.tail
-	l.fn.tail = false
+	tail := l.funcCtx.inTailPosition
+	l.funcCtx.inTailPosition = false
 	var tryBody []ir.Stmt
 	if d, ok := s.Left.(*syntax.VarDecl); ok && (d.Kind == syntax.DeclUsing || d.Kind == syntax.DeclAwaitUsing) {
 		tryBody = l.disposing(pos(d), d.Kind == syntax.DeclAwaitUsing, func(inner *[]ir.Stmt) {
@@ -154,21 +154,22 @@ func (l *lowerer) forOf(s *syntax.ForOfStmt, out *[]ir.Stmt) {
 		l.bindHead(s.Left, value, &tryBody)
 		tryBody = append(tryBody, l.branch(s.Body))
 	}
-	l.fn.tail = tail
+	l.funcCtx.inTailPosition = tail
 	l.popJump()
 	tryBody = append(tryBody, exprStmt(set(l.use(normal, p), boolean(true, p), p)))
 	cs := &ir.Scope{}
-	caught := l.fn.f.NewLocal(cs, "%e", ir.LocalTemp, p)
+	caught := l.funcCtx.f.NewLocal(cs, "%e", ir.LocalTemp, p)
 	catch := block(p, cs, exprStmt(set(l.use(normal, p), boolean(true, p), p)))
 	if s.Await {
-		catch.List = append(catch.List, &ir.Try{Meta: ir.Meta{P: p}, Body: l.asyncClose(iter, p), Catch: block(p, nil)})
+		closing := &ir.Try{Meta: ir.Meta{P: p}, Body: l.asyncIteratorClose(iter, p), Catch: block(p, nil)}
+		catch.List = append(catch.List, closing)
 	} else {
 		catch.List = append(catch.List, exprStmt(op(ir.OpIteratorCloseOnThrow, p, l.use(iter, p))))
 	}
 	catch.List = append(catch.List, throw(l.use(caught, p), p))
 	var closing ir.Stmt = exprStmt(op(ir.OpIteratorClose, p, l.use(iter, p)))
 	if s.Await {
-		closing = l.asyncClose(iter, p)
+		closing = l.asyncIteratorClose(iter, p)
 	}
 	try := &ir.Try{
 		Meta: ir.Meta{P: p}, Body: block(p, nil, tryBody...), CatchParam: caught, Catch: catch,
@@ -195,8 +196,8 @@ func (l *lowerer) step(async bool, iter *ir.Local, id int, p ir.Pos) ([]ir.Stmt,
 	}, l.use(v, p)
 }
 
-// asyncClose is AsyncIteratorClose for a completion other than a throw, which awaits the result of return().
-func (l *lowerer) asyncClose(it *ir.Local, p ir.Pos) *ir.Block {
+// asyncIteratorClose is AsyncIteratorClose for a completion other than a throw, which awaits the result of return().
+func (l *lowerer) asyncIteratorClose(it *ir.Local, p ir.Pos) *ir.Block {
 	m := l.temp("%m", p)
 	call := &ir.Call{Meta: ir.Meta{P: p}, This: op(ir.OpIteratorObject, p, l.use(it, p)), Callee: l.use(m, p)}
 	return block(p, nil,

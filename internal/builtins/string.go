@@ -235,9 +235,9 @@ func (s stringPrototype) includes(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (s stringPrototype) indexOf(a *es.Agent, args []value.Value) value.Value {
-	searchStr := es.ToString(a, es.Argument(args, 0))
+	searchString := es.ToString(a, es.Argument(args, 0))
 	start := clamp(es.ToIntegerOrInfinity(a, es.Argument(args, 1)), float64(s.Len()))
-	return value.Number(float64(s.IndexOf(searchStr, int(start))))
+	return value.Number(float64(s.IndexOf(searchString, int(start))))
 }
 
 func (s stringPrototype) isWellFormed(*es.Agent, []value.Value) value.Value {
@@ -245,13 +245,13 @@ func (s stringPrototype) isWellFormed(*es.Agent, []value.Value) value.Value {
 }
 
 func (s stringPrototype) lastIndexOf(a *es.Agent, args []value.Value) value.Value {
-	searchStr := es.ToString(a, es.Argument(args, 0))
+	searchString := es.ToString(a, es.Argument(args, 0))
 	pos := math.Inf(1)
 	if numPos := es.ToNumber(a, es.Argument(args, 1)); !math.IsNaN(numPos) {
-		pos = value.IntegerOrInfinity(numPos)
+		pos = value.ToIntegerOrInfinity(numPos)
 	}
 	start := clamp(pos, float64(s.Len()))
-	return value.Number(float64(s.LastIndexOf(searchStr, int(start))))
+	return value.Number(float64(s.LastIndexOf(searchString, int(start))))
 }
 
 // localeCompare orders strings by the code units of their canonical forms, as there is no locale.
@@ -437,7 +437,7 @@ var stringIteratorPrototypeBuiltin = es.BuiltinObject[*stringIteratorObject]{
 	What:      "a String Iterator",
 	Properties: []es.Property[*stringIteratorObject]{
 		{Name: "next", Method: (*stringIteratorObject).next},
-		{Symbol: value.SymbolToStringTag, Value: "String Iterator", Attrs: es.ConfigurableOnly},
+		{Symbol: value.SymbolToStringTag, Value: "String Iterator", Attrs: es.ConfigurableAttrs},
 	},
 }
 

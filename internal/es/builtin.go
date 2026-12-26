@@ -34,7 +34,7 @@ type PropertyBase[T, A, V any] struct {
 type Property[T any] = PropertyBase[T, *Agent, value.Value]
 
 // Accessor is the value of an accessor property whose functions are intrinsics.
-type Accessor struct{ Get, Set Intrinsic }
+type Accessor struct{ Getter, Setter Intrinsic }
 
 // SameAs is the value of the earlier property of the name.
 type SameAs string
@@ -54,10 +54,10 @@ const (
 type PropertyAttrs uint8
 
 const (
-	DefaultAttrs     PropertyAttrs = iota // Writable and configurable, or configurable for an accessor.
-	ConstantAttrs                         // None.
-	ConfigurableOnly                      // Configurable.
-	AllAttrs                              // Writable, enumerable and configurable.
+	DefaultAttrs      PropertyAttrs = iota // Writable and configurable, or configurable for an accessor.
+	ConstantAttrs                          // None.
+	ConfigurableAttrs                      // Configurable.
+	AllAttrs                               // Writable, enumerable and configurable.
 )
 
 type BuiltinObjectBase[T, A, V any] struct {
@@ -176,6 +176,18 @@ func (b *BuiltinFunction[T]) Create(a *Agent, r *Realm) {
 	r.SetIntrinsic(b.Intrinsic, function)
 }
 
+func (r *Realm) newBuiltinFunction(a *Agent, p *content) *Function {
+	if r.builtinShape == nil {
+		r.builtinShape = rootShape(a, r.defined(FunctionPrototype), functionKind).
+			withAdded(keyLength.Atom(), AttrConfigurable).withAdded(keyName.Atom(), AttrConfigurable)
+	}
+	f := &Function{Code: p.code, Realm: r}
+	f.shape = r.builtinShape
+	f.inline[0], f.inline[1] = value.Number(float64(p.length)), p.v
+	f.slots = f.inline[:2:functionSlots]
+	return f
+}
+
 // createPrototype makes the object of the realm r, unless the realm has it already, and leaves its properties to the
 // first operation that observes them.
 func (b *BuiltinObject[T]) createPrototype(a *Agent, r *Realm, name string) {
@@ -187,13 +199,18 @@ func (b *BuiltinObject[T]) createPrototype(a *Agent, r *Realm, name string) {
 	case obj == nil && b.New != nil:
 		obj = b.New(a, proto)
 	case obj == nil:
-		obj = NewObject(a, proto)
+		obj = OrdinaryObjectCreate(a, proto)
 	case obj.shape.proto != proto:
 		definitionMistake("the [[Prototype]] of " + name + " is not the one it was made with")
 	}
 	r.SetIntrinsic(b.Intrinsic, obj)
 	obj.MakePrototype()
 	b.addProperties(r, obj, name)
+}
+
+func definitionMistake(what string) {
+	//nolint:forbidigo // a misuse that the author of a definition rules out
+	panic("esgo: a definition of a built-in object is wrong: " + what)
 }
 
 // proto returns the [[Prototype]] of the object of the realm r.
@@ -226,7 +243,7 @@ func (b *BuiltinObject[T]) Check() { b.prepare(b.Name) }
 
 // newObject returns a new object of the definition, which is the value of a property.
 func (b *BuiltinObject[T]) newObject(a *Agent, r *Realm) *Object {
-	obj := NewObject(a, b.proto(r))
+	obj := OrdinaryObjectCreate(a, b.proto(r))
 	b.Extend(r, obj)
 	return obj
 }
@@ -259,11 +276,6 @@ func (r *Realm) defined(i Intrinsic) *Object {
 		definitionMistake("it names intrinsic " + strconv.Itoa(int(i)) + ", which the realm does not have yet")
 	}
 	return obj
-}
-
-func definitionMistake(what string) {
-	//nolint:forbidigo // a misuse that the author of a definition rules out
-	panic("esgo: a definition of a built-in object is wrong: " + what)
 }
 
 func (b *BuiltinConstructor[T]) createConstructor(a *Agent, r *Realm, name string) {
@@ -333,7 +345,7 @@ func callMethod[T any](a *Agent, f *Function, this value.Value, args []value.Val
 	if code.this != nil {
 		var ok bool
 		if recv, ok = code.this(a, this); !ok {
-			a.ThrowTypeError(NotA("the this value of "+code.functionName(), this, code.what))
+			a.ThrowTypeError(NotA("the this value of "+code.messageName(), this, code.what))
 		}
 	}
 	result := value.Undefined()
@@ -349,8 +361,8 @@ func callMethod[T any](a *Agent, f *Function, this value.Value, args []value.Val
 	return result
 }
 
-// functionName returns how a message names the function.
-func (m *methodCode[T]) functionName() string {
+// messageName returns how a message names the function.
+func (m *methodCode[T]) messageName() string {
 	if m.key.IsSymbol() {
 		return m.object + "[" + m.key.Atom().Str().ToGo() + "]"
 	}
@@ -360,7 +372,7 @@ func (m *methodCode[T]) functionName() string {
 // contents is what the objects that the realms make of one definition share.
 type contents struct {
 	once   sync.Once
-	props  []property
+	props  []shapeProperty
 	values []content
 	places placeTable
 }
@@ -385,7 +397,7 @@ type builtinValue interface {
 }
 
 func (t *contents) add(k value.Key, attrs uint8, v content) {
-	t.props = append(t.props, property{key: k.Atom(), attrs: attrs})
+	t.props = append(t.props, shapeProperty{key: k.Atom(), attrs: attrs})
 	t.values = append(t.values, v)
 }
 
@@ -394,7 +406,7 @@ func prepare[T any](t *contents, object string, props []Property[T], this func(*
 	what string, self T,
 ) {
 	n := len(t.props) + len(props)
-	t.props = append(make([]property, 0, n), t.props...)
+	t.props = append(make([]shapeProperty, 0, n), t.props...)
 	t.values = append(make([]content, 0, n), t.values...)
 	shared := methodCode[T]{Code: Code{CallN: callMethod[T]}, self: self, this: this, object: object, what: what}
 	for i := range props {
@@ -452,7 +464,7 @@ func (attrs PropertyAttrs) bits(byDefault uint8) uint8 {
 	switch attrs {
 	case ConstantAttrs:
 		return 0
-	case ConfigurableOnly:
+	case ConfigurableAttrs:
 		return AttrConfigurable
 	case AllAttrs:
 		return AttrDefault
@@ -475,7 +487,7 @@ func (t *contents) contentOf(v any) content {
 	case Intrinsic:
 		return content{link: constant}
 	case Accessor:
-		return content{accessor: &accessorContent{get: content{link: constant.Get}, set: content{link: constant.Set}}}
+		return content{accessor: &accessorContent{get: content{link: constant.Getter}, set: content{link: constant.Setter}}}
 	case SpecialValue:
 		return constant.content()
 	case builtinValue:
@@ -542,7 +554,7 @@ func (t *contents) define(a *Agent, obj *Object, slots []value.Value) {
 		desc := DataDescriptor(slots[i], p.attrs)
 		if p.attrs&AttrAccessor != 0 {
 			pair := pairOf(slots[i])
-			desc = AccessorDescriptor(pair.get, pair.set, p.attrs&^AttrAccessor)
+			desc = AccessorDescriptor(pair.getter, pair.setter, p.attrs&^AttrAccessor)
 		}
 		DefinePropertyOrThrow(a, obj, value.AtomKey(p.key), desc)
 	}
@@ -560,22 +572,10 @@ func (p *content) valueIn(a *Agent, r *Realm, slots []value.Value) value.Value {
 	case p.link != NoIntrinsic:
 		return r.defined(p.link).Value()
 	case p.global:
-		return r.global.Value()
+		return r.globalObject.Value()
 	case p.object != nil:
 		return p.object.newObject(a, r).Value()
 	default:
 		return p.v
 	}
-}
-
-func (r *Realm) newBuiltinFunction(a *Agent, p *content) *Function {
-	if r.builtinShape == nil {
-		r.builtinShape = rootShape(a, r.defined(FunctionPrototype), functionKind).
-			withAdded(keyLength.Atom(), AttrConfigurable).withAdded(keyName.Atom(), AttrConfigurable)
-	}
-	f := &Function{Code: p.code, Realm: r}
-	f.shape = r.builtinShape
-	f.inline[0], f.inline[1] = value.Number(float64(p.length)), p.v
-	f.slots = f.inline[:2:functionSlots]
-	return f
 }

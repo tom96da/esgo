@@ -17,23 +17,23 @@ const arrayLengthSlot = 0
 //nolint:gochecknoglobals // a kind is a fixed table that every agent shares
 var arrayKind = &ObjectKind{Name: "Array", DefineOwnProperty: arrayDefineOwnProperty}
 
-func arrayDefineOwnProperty(a *Agent, obj *Object, k value.Key, desc PropertyDescriptor) bool {
+func arrayDefineOwnProperty(a *Agent, o *Object, k value.Key, desc PropertyDescriptor) bool {
 	if k == keyLength {
-		return ArraySetLength(a, obj, desc)
+		return ArraySetLength(a, o, desc)
 	}
 	if !k.IsIndex() || k.Index() == maxUint32 {
-		return obj.OrdinaryDefineOwnProperty(a, k, desc)
+		return o.OrdinaryDefineOwnProperty(a, k, desc)
 	}
-	length := ArrayLength(obj)
+	length := ArrayLength(o)
 	index := k.Index()
-	if index >= length && !arrayLengthWritable(obj) {
+	if index >= length && !arrayLengthWritable(o) {
 		return false
 	}
-	if !obj.OrdinaryDefineOwnProperty(a, k, desc) {
+	if !o.OrdinaryDefineOwnProperty(a, k, desc) {
 		return false
 	}
 	if index >= length {
-		obj.slots[arrayLengthSlot] = value.Number(float64(index) + 1)
+		o.slots[arrayLengthSlot] = value.Number(float64(index) + 1)
 	}
 	return true
 }

@@ -56,9 +56,9 @@ func createArrayBuffer(a *Agent, proto *Object, data []byte, maxByteLength float
 // Bytes returns the bytes of the buffer, which a resize replaces, and nil when it is detached.
 func (buf *ArrayBuffer) Bytes() []byte { return buf.data }
 
-// CopyAndDetach is ArrayBufferCopyAndDetach with a length that is converted already. It moves the bytes instead of
-// copying them where it can.
-func (buf *ArrayBuffer) CopyAndDetach(a *Agent, byteLength, maxByteLength float64) *ArrayBuffer {
+// ArrayBufferCopyAndDetach takes a length that is converted already. It moves the bytes instead of copying them where
+// it can.
+func (buf *ArrayBuffer) ArrayBufferCopyAndDetach(a *Agent, byteLength, maxByteLength float64) *ArrayBuffer {
 	limit := maxByteLength
 	if maxByteLength == FixedLength {
 		limit = byteLength
@@ -69,18 +69,15 @@ func (buf *ArrayBuffer) CopyAndDetach(a *Agent, byteLength, maxByteLength float6
 	if !ok {
 		throwBlockTooLarge(a)
 	}
-	buf.Detach()
+	buf.DetachArrayBuffer()
 	return createArrayBuffer(a, a.realm.Intrinsic(ArrayBufferPrototype), data, maxByteLength)
 }
 
-// IsDetached is IsDetachedBuffer.
-func (buf *ArrayBuffer) IsDetached() bool { return buf.data == nil }
+func (buf *ArrayBuffer) IsDetachedBuffer() bool { return buf.data == nil }
 
-// Detach is DetachArrayBuffer.
-func (buf *ArrayBuffer) Detach() { buf.data = nil }
+func (buf *ArrayBuffer) DetachArrayBuffer() { buf.data = nil }
 
-// IsFixedLength is IsFixedLengthArrayBuffer.
-func (buf *ArrayBuffer) IsFixedLength() bool { return buf.maxByteLength == FixedLength }
+func (buf *ArrayBuffer) IsFixedLengthArrayBuffer() bool { return buf.maxByteLength == FixedLength }
 
 // MaxByteLength returns FixedLength for a fixed-length buffer.
 func (buf *ArrayBuffer) MaxByteLength() float64 { return buf.maxByteLength }

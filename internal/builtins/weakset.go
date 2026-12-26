@@ -45,7 +45,7 @@ var weakSetBuiltin = es.BuiltinClass{
 			{Name: "constructor", Value: es.WeakSetConstructor},
 			{Name: "delete", Length: 1, Method: (*weakSetObject).delete},
 			{Name: "has", Length: 1, Method: (*weakSetObject).has},
-			{Symbol: value.SymbolToStringTag, Value: "WeakSet", Attrs: es.ConfigurableOnly},
+			{Symbol: value.SymbolToStringTag, Value: "WeakSet", Attrs: es.ConfigurableAttrs},
 		},
 	},
 }

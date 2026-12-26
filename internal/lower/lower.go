@@ -13,17 +13,17 @@ import (
 // lowerer lowers one unit. Its input is a program without early errors whose scopes Analyze built, so lowering
 // cannot fail.
 type lowerer struct {
-	info      *scope.Info
-	module    *ir.Module   // Nil outside module code.
-	eval      *EvalContext // Nil outside eval code.
-	templates []*ir.Template
-	nextFunc  int
-	locals    map[*scope.Binding]*ir.Local
-	outer     map[int]*ir.Local                   // The eval code locals of EvalContext.Visible.
-	tail      map[syntax.Node]bool                // The calls in tail position.
-	fn        *funcCtx                            // The function being lowered.
-	annexB    map[*syntax.Function]*scope.Binding // The block binding of each function declaration in a block.
-	visible   map[visibleKey][]ir.EvalBinding     // Avoids a list of the visible bindings for each direct eval.
+	info          *scope.Info
+	module        *ir.Module   // Nil outside module code.
+	eval          *EvalContext // Nil outside eval code.
+	templates     []*ir.Template
+	nextFunc      int
+	locals        map[*scope.Binding]*ir.Local
+	outer         map[int]*ir.Local                   // The eval code locals of EvalContext.Visible.
+	tailCalls     map[syntax.Node]bool                // The calls in tail position.
+	funcCtx       *functionContext                    // The function being lowered.
+	blockBindings map[*syntax.Function]*scope.Binding // The block binding of each function declaration in a block.
+	visible       map[visibleKey][]ir.EvalBinding     // Avoids a list of the visible bindings for each direct eval.
 }
 
 // visibleKey is where a direct eval stands, which decides what it sees.
@@ -32,19 +32,20 @@ type visibleKey struct {
 	inParams bool
 }
 
-// funcCtx is the state of one function being lowered.
-type funcCtx struct {
-	f           *ir.Function
-	parent      *funcCtx
-	temps       *ir.Scope // Where temporaries are declared.
-	jumps       []*jump
-	nextID      int
-	labels      []string  // The labels of a labeled statement, whose loop takes them as its own.
-	completion  *ir.Local // The temporary that holds the completion value of script and eval code.
-	tail        bool      // A call that a return here returns is in tail position.
-	inParams    bool
-	inFieldInit bool
-	dispose     *disposal
+// functionContext is the state of one function being lowered.
+type functionContext struct {
+	f                       *ir.Function
+	parent                  *functionContext
+	temps                   *ir.Scope // Where temporaries are declared.
+	jumps                   []*jump
+	nextID                  int
+	labels                  []string  // The labels of a labeled statement, whose loop takes them as its own.
+	completion              *ir.Local // The temporary that holds the completion value of script and eval code.
+	inTailPosition          bool      // A call that a return here returns is in tail position.
+	inParams                bool
+	inClassFieldInitializer bool
+	// Of the innermost statement list or loop with using declarations.
+	disposableResourceStack *ir.Local
 }
 
 // jump is a target of break and continue.
@@ -59,7 +60,7 @@ type jump struct {
 func newLowerer(info *scope.Info) *lowerer {
 	return &lowerer{
 		info: info, locals: map[*scope.Binding]*ir.Local{}, outer: map[int]*ir.Local{},
-		tail: map[syntax.Node]bool{}, annexB: map[*syntax.Function]*scope.Binding{},
+		tailCalls: map[syntax.Node]bool{}, blockBindings: map[*syntax.Function]*scope.Binding{},
 	}
 }
 
@@ -80,35 +81,35 @@ func (l *lowerer) newFunc(kind ir.FuncKind, name string, span syntax.Span) *ir.F
 	}
 	function.Body = &ir.Block{Meta: ir.Meta{P: function.P}, Scope: &ir.Scope{}}
 	l.nextFunc++
-	if l.fn != nil {
-		function.Parent = l.fn.f
-		function.Strict = l.fn.f.Strict
+	if l.funcCtx != nil {
+		function.Parent = l.funcCtx.f
+		function.Strict = l.funcCtx.f.Strict
 	}
 	return function
 }
 
 // enter makes f the current function, whose temporaries go into its parameter scope until the body starts.
-func (l *lowerer) enter(f *ir.Function) *funcCtx {
-	fc := &funcCtx{f: f, parent: l.fn, temps: f.ParamScope}
-	l.fn = fc
-	return fc
+func (l *lowerer) enter(f *ir.Function) *functionContext {
+	funcCtx := &functionContext{f: f, parent: l.funcCtx, temps: f.ParamScope}
+	l.funcCtx = funcCtx
+	return funcCtx
 }
 
-func (l *lowerer) leave() { l.fn = l.fn.parent }
+func (l *lowerer) leave() { l.funcCtx = l.funcCtx.parent }
 
 // temp declares a temporary of the current function.
 func (l *lowerer) temp(name string, p ir.Pos) *ir.Local {
-	return l.fn.f.NewLocal(l.fn.temps, name, ir.LocalTemp, p)
+	return l.funcCtx.f.NewLocal(l.funcCtx.temps, name, ir.LocalTemp, p)
 }
 
 // use returns a read of a local from the current function.
 func (l *lowerer) use(local *ir.Local, p ir.Pos) *ir.Ident {
-	return &ir.Ident{Meta: ir.Meta{P: p}, Ref: ir.RefTo(l.fn.f, local)}
+	return &ir.Ident{Meta: ir.Meta{P: p}, Ref: ir.RefTo(l.funcCtx.f, local)}
 }
 
 func (l *lowerer) newID() int {
-	l.fn.nextID++
-	return l.fn.nextID
+	l.funcCtx.nextID++
+	return l.funcCtx.nextID
 }
 
 func undefined(p ir.Pos) *ir.Lit { return &ir.Lit{Meta: ir.Meta{P: p}, Kind: ir.LitUndefined} }

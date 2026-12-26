@@ -98,7 +98,7 @@ func (h *hoister) walk(s syntax.Stmt, inBlock bool) {
 	case *syntax.WithStmt:
 		h.walk(s.Body, inBlock)
 	case *syntax.LabelledStmt:
-		h.labeled(s, inBlock)
+		h.labelledStmt(s, inBlock)
 	case *syntax.SwitchStmt:
 		h.switchStmt(s)
 	case *syntax.TryStmt:
@@ -175,7 +175,7 @@ func (h *hoister) forHead(decl *syntax.VarDecl) map[string]bool {
 	return names
 }
 
-func (h *hoister) labeled(s *syntax.LabelledStmt, inBlock bool) {
+func (h *hoister) labelledStmt(s *syntax.LabelledStmt, inBlock bool) {
 	if f, ok := s.Body.(*syntax.Function); ok {
 		if !inBlock && !h.module {
 			h.funcs = append(h.funcs, f)

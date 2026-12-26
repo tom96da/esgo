@@ -34,8 +34,8 @@ func (k DeclKind) String() string {
 type Declarator struct {
 	Span
 
-	Target Node // A binding pattern.
-	Init   Expr // May be nil.
+	Target      Node // A binding pattern.
+	Initializer Expr // May be nil.
 }
 
 // VarDecl is a declaration of Kind.
@@ -211,11 +211,11 @@ type ImportSpecifier struct {
 type ImportDecl struct {
 	Span
 
-	Default    *Identifier
-	Namespace  *Identifier
-	Specifiers []*ImportSpecifier
-	Specifier  *StringLit
-	Attributes []ImportAttribute
+	Default         *Identifier
+	Namespace       *Identifier
+	Specifiers      []*ImportSpecifier
+	ModuleSpecifier *StringLit
+	Attributes      []ImportAttribute
 }
 
 // ExportSpecifier is Local as Exported, where Local is the imported name when the export has a from clause.
@@ -230,18 +230,18 @@ type ExportSpecifier struct {
 type ExportNamed struct {
 	Span
 
-	Specifiers []*ExportSpecifier
-	Specifier  *StringLit // Nil without a from clause.
-	Attributes []ImportAttribute
+	Specifiers      []*ExportSpecifier
+	ModuleSpecifier *StringLit // Nil without a from clause.
+	Attributes      []ImportAttribute
 }
 
 // ExportAll is export * from "Specifier", or export * as Exported from "Specifier".
 type ExportAll struct {
 	Span
 
-	Exported   *ModuleExportName // Nil without as.
-	Specifier  *StringLit
-	Attributes []ImportAttribute
+	Exported        *ModuleExportName // Nil without as.
+	ModuleSpecifier *StringLit
+	Attributes      []ImportAttribute
 }
 
 // ExportDefault is export default Value, where Value is a Function or Class declaration, whose name may be absent, or

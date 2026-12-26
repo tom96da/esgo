@@ -139,12 +139,12 @@ func (fn *function) callN(a *es.Agent, fobj *es.Function, this value.Value, args
 		es.ThrowClassConstructorCall(a, fn.src.Name)
 	}
 	if fn.resumable {
-		v := fn.start(a, fobj, fn.bindThis(a, this), args)
+		v := fn.start(a, fobj, fn.ordinaryCallBindThis(a, this), args)
 		a.Leave(saved, fn.weight)
 		return v
 	}
 	frm, mark := fn.push(a, fobj, fobj.Captures)
-	fn.prologue(frm, fn.bindThis(a, this), args, value.Undefined())
+	fn.prologue(frm, fn.ordinaryCallBindThis(a, this), args, value.Undefined())
 	v := value.Undefined()
 	if fn.body(frm) == ctlReturn {
 		v = frm.ret
@@ -155,13 +155,13 @@ func (fn *function) callN(a *es.Agent, fobj *es.Function, this value.Value, args
 	return v
 }
 
-// bindThis is OrdinaryCallBindThis for a call, run in the callee's realm.
-func (fn *function) bindThis(a *es.Agent, this value.Value) value.Value {
+// ordinaryCallBindThis is OrdinaryCallBindThis for a call, run in the callee's realm.
+func (fn *function) ordinaryCallBindThis(a *es.Agent, this value.Value) value.Value {
 	switch {
 	case fn.special.this < 0 || fn.src.Strict:
 		return this
 	case this.IsNullish():
-		return a.Realm().Global().Value()
+		return a.Realm().GlobalObject().Value()
 	}
 	return es.ToObject(a, this, "").Value()
 }
@@ -213,8 +213,8 @@ func (fn *function) prologue(frm *frame, this value.Value, args []value.Value, n
 	}
 	if special.home >= 0 {
 		home := value.Undefined()
-		if frm.obj.Home != nil {
-			home = frm.obj.Home.Value()
+		if frm.obj.HomeObject != nil {
+			home = frm.obj.HomeObject.Value()
 		}
 		frm.init(special.home, home)
 	}

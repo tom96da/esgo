@@ -51,22 +51,22 @@ type ModuleRequest struct {
 
 // ImportEntry is an ImportEntry Record.
 type ImportEntry struct {
-	Request    int    // An index into Program.ModuleRequests.
-	ImportName string // Empty for a namespace import.
-	Namespace  bool   // The import name is namespace-object, as import * as ns makes.
-	LocalName  string
-	Pos        Pos
+	ModuleRequest int    // An index into Program.ModuleRequests.
+	ImportName    string // Empty for a namespace import.
+	Namespace     bool   // The import name is namespace-object, as import * as ns makes.
+	LocalName     string
+	Pos           Pos
 }
 
 // ExportEntry is an ExportEntry Record.
 type ExportEntry struct {
-	ExportName string // Absent for a star export.
-	Request    int    // An index into Program.ModuleRequests, and -1 for a local export.
-	ImportName string // Set for an indirect export of a name.
-	Namespace  bool   // The import name is all, as export * as ns from makes.
-	Star       bool   // The import name is all-but-default, as export * from makes, and there is no export name.
-	LocalName  string // Set for a local export.
-	Pos        Pos
+	ExportName    string // Absent for a star export.
+	ModuleRequest int    // An index into Program.ModuleRequests, and -1 for a local export.
+	ImportName    string // Set for an indirect export of a name.
+	Namespace     bool   // The import name is all, as export * as ns from makes.
+	Star          bool   // The import name is all-but-default, as export * from makes, and there is no export name.
+	LocalName     string // Set for a local export.
+	Pos           Pos
 }
 
 // Identifier is an IdentifierReference or a BindingIdentifier.

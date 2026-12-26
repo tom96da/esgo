@@ -48,7 +48,7 @@ type Function struct {
 	// The special bindings are nil when unused, and always in an arrow, which captures those of its surroundings.
 	This            *Local
 	NewTarget       *Local
-	Home            *Local
+	HomeObject      *Local
 	Arguments       *Local
 	MappedArguments bool   // The arguments object aliases the parameters.
 	Self            *Local // The running function object, or the self binding of a named function expression.
@@ -70,7 +70,7 @@ func (f *Function) NewLocal(s *Scope, name string, kind LocalKind, p Pos) *Local
 	switch kind {
 	case LocalLet, LocalConst, LocalClass, LocalClassInner, LocalUsing:
 		local.Uninit = true
-	case LocalVar, LocalFuncName, LocalParam, LocalCatch, LocalTemp, LocalThis, LocalNewTarget, LocalHome,
+	case LocalVar, LocalFunctionName, LocalParam, LocalCatch, LocalTemp, LocalThis, LocalNewTarget, LocalHomeObject,
 		LocalArguments, LocalSelf, LocalPrivateName, LocalWithObject, LocalEvalVars:
 	}
 	f.Locals = append(f.Locals, local)

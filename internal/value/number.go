@@ -45,9 +45,9 @@ func NumberUnsignedRightShift(x, y float64) float64 {
 }
 
 // NumberToString returns Number::toString(f) in base 10.
-func NumberToString(f float64) String {
+func NumberToString(num float64) String {
 	var buf [numberBufferSize]byte
-	b := AppendNumber(buf[:0], f)
+	b := AppendNumber(buf[:0], num)
 	if len(b) == 1 {
 		return unitStrings[b[0]]
 	}
@@ -184,9 +184,9 @@ func AppendNumber(dst []byte, num float64) []byte {
 
 // shortestDigits appends the shortest digits that round-trip f to digits, and returns them with the position of the
 // decimal point after the first n digits, as Number::toString's n.
-func shortestDigits(digits []byte, f float64) ([]byte, int) {
+func shortestDigits(digits []byte, num float64) ([]byte, int) {
 	var buf [numberBufferSize]byte
-	e := strconv.AppendFloat(buf[:0], f, 'e', -1, float64Bits)
+	e := strconv.AppendFloat(buf[:0], num, 'e', -1, float64Bits)
 	i := 0
 	for ; e[i] != 'e'; i++ {
 		if e[i] != '.' {
@@ -229,24 +229,24 @@ func appendDecimal(dst, digits []byte, n int) []byte {
 	return strconv.AppendInt(append(dst, '+'), int64(n-1), radixDecimal)
 }
 
-// IntegerOrInfinity returns ToIntegerOrInfinity of the number f.
-func IntegerOrInfinity(f float64) float64 {
-	if math.IsNaN(f) || f == 0 {
+// ToIntegerOrInfinity returns ToIntegerOrInfinity of the number f.
+func ToIntegerOrInfinity(num float64) float64 {
+	if math.IsNaN(num) || num == 0 {
 		return 0
 	}
-	return math.Trunc(f) + 0 // Adding +0 turns -0 into +0.
+	return math.Trunc(num) + 0 // Adding +0 turns -0 into +0.
 }
 
 // ToInt32 returns ToInt32 of the number f.
-func ToInt32(f float64) int32 {
-	if i := int32(f); float64(i) == f {
+func ToInt32(num float64) int32 {
+	if i := int32(num); float64(i) == num {
 		return i
 	}
-	return toInt32Wrapped(f) // Keeps the rare case out of the body that callers inline.
+	return toInt32Wrapped(num) // Keeps the rare case out of the body that callers inline.
 }
 
-func toInt32Wrapped(f float64) int32 {
-	u := ToUint32(f)
+func toInt32Wrapped(num float64) int32 {
+	u := ToUint32(num)
 	if u <= math.MaxInt32 {
 		return int32(u)
 	}

@@ -30,8 +30,8 @@ type ObjectKind struct {
 	OrdinaryAsPrototype bool
 
 	bound      bool // Whether the objects are bound functions.
-	proxy      bool // Whether the objects are proxies.
 	typedArray bool // Whether the objects are TypedArrays.
+	proxy      bool // Whether the objects are proxies.
 }
 
 // ordinaryAsPrototype reports whether the internal methods of a kind that has its own act as the ordinary ones for k on
@@ -40,7 +40,7 @@ func (kind *ObjectKind) ordinaryAsPrototype(k value.Key) bool {
 	if !kind.typedArray || k.IsIndex() {
 		return kind.OrdinaryAsPrototype
 	}
-	_, numeric := k.Atom().CanonicalNumeric()
+	_, numeric := k.Atom().CanonicalNumericIndexString()
 	return !numeric
 }
 

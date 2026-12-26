@@ -7,29 +7,29 @@ package ir
 type LocalKind uint8
 
 const (
-	LocalVar         LocalKind = iota // Starts undefined.
-	LocalLet                          // Starts in its temporal dead zone.
-	LocalConst                        // Starts in its temporal dead zone, and assigning to it throws TypeError.
-	LocalClass                        // The outer binding of a class declaration.
-	LocalClassInner                   // The inner name of a class, which assigning to throws TypeError.
-	LocalFuncName                     // The self binding of a named function expression.
-	LocalParam                        // A formal parameter.
-	LocalCatch                        // A catch parameter.
-	LocalUsing                        // A binding of using or await using.
-	LocalTemp                         // A temporary that no source declaration makes, never in a temporal dead zone.
-	LocalThis                         // The this binding, uninitialized in a derived constructor.
-	LocalNewTarget                    // The new.target binding.
-	LocalHome                         // The home object of the running method.
-	LocalArguments                    // The arguments object.
-	LocalSelf                         // The running function object.
-	LocalPrivateName                  // A Private Name created by a class evaluation.
-	LocalWithObject                   // The binding object of a with statement.
-	LocalEvalVars                     // The variable object of a non-strict direct eval in this function.
+	LocalVar          LocalKind = iota // Starts undefined.
+	LocalLet                           // Starts in its temporal dead zone.
+	LocalConst                         // Starts in its temporal dead zone, and assigning to it throws TypeError.
+	LocalClass                         // The outer binding of a class declaration.
+	LocalClassInner                    // The inner name of a class, which assigning to throws TypeError.
+	LocalFunctionName                  // The self binding of a named function expression.
+	LocalParam                         // A formal parameter.
+	LocalCatch                         // A catch parameter.
+	LocalUsing                         // A binding of using or await using.
+	LocalTemp                          // A temporary that no source declaration makes, never in a temporal dead zone.
+	LocalThis                          // The this binding, uninitialized in a derived constructor.
+	LocalNewTarget                     // The new.target binding.
+	LocalHomeObject                    // The home object of the running method.
+	LocalArguments                     // The arguments object.
+	LocalSelf                          // The running function object.
+	LocalPrivateName                   // A Private Name created by a class evaluation.
+	LocalWithObject                    // The binding object of a with statement.
+	LocalEvalVars                      // The variable object of a non-strict direct eval in this function.
 )
 
 func (k LocalKind) Immutable() bool {
 	switch k {
-	case LocalConst, LocalClassInner, LocalFuncName, LocalUsing, LocalThis, LocalNewTarget, LocalHome, LocalSelf,
+	case LocalConst, LocalClassInner, LocalFunctionName, LocalUsing, LocalThis, LocalNewTarget, LocalHomeObject, LocalSelf,
 		LocalPrivateName, LocalWithObject, LocalEvalVars:
 		return true
 	case LocalVar, LocalLet, LocalClass, LocalParam, LocalCatch, LocalTemp, LocalArguments:
@@ -86,7 +86,7 @@ type Ref struct {
 	Local    *Local // For RefLocal.
 	Index    int    // For RefCapture.
 	Name     string // The cell key for RefCell, and the name for RefGlobal and RefDynamic.
-	Scopes   []Ref  // For RefDynamic, the with objects and eval variable objects to consult, innermost first.
+	Dynamic  []Ref  // For RefDynamic, the with objects and eval variable objects to consult, innermost first.
 	Fallback *Ref   // For RefDynamic, the static resolution when no scope has the name.
 	Check    bool   // The access checks the temporal dead zone.
 }

@@ -5,14 +5,13 @@ package exec
 
 import (
 	"github.com/tom96da/esgo/internal/es"
-	"github.com/tom96da/esgo/internal/value"
 )
 
 // ResolvedBinding is a ResolvedBinding Record. Namespace stands for the binding name ~namespace~.
 type ResolvedBinding struct {
-	Module    *Module
-	Key       string
-	Namespace bool
+	Module      *Module
+	BindingName string
+	Namespace   bool
 }
 
 // resolution is what resolveExport gives, where ambiguous stands for ~ambiguous~ and a nil binding for null.
@@ -22,19 +21,19 @@ type resolution struct {
 }
 
 type resolveEntry struct {
-	module *Module
-	name   string
+	mod        *Module
+	exportName string
 }
 
 const defaultExport = "default"
 
-// Link links m. A cyclic module whose linking throws is left unlinked.
-func Link(a *es.Agent, m *Module, tier Tier) {
-	if !m.isCyclic() {
+// Link links mod. A cyclic module whose linking throws is left unlinked.
+func Link(a *es.Agent, mod *Module, tier Tier) {
+	if !mod.isCyclic() {
 		return // A synthetic module has its environment from its creation.
 	}
 	var stack []*Module
-	if thrown := a.Catch(func() { innerLink(a, m, &stack, 0, tier) }); thrown != nil {
+	if thrown := a.Catch(func() { innerModuleLinking(a, mod, &stack, 0, tier) }); thrown != nil {
 		for _, required := range stack {
 			required.Status = StatusUnlinked
 		}
@@ -42,8 +41,8 @@ func Link(a *es.Agent, m *Module, tier Tier) {
 	}
 }
 
-// innerLink is InnerModuleLinking.
-func innerLink(a *es.Agent, mod *Module, stack *[]*Module, index int, tier Tier) int {
+// innerModuleLinking is InnerModuleLinking.
+func innerModuleLinking(a *es.Agent, mod *Module, stack *[]*Module, index int, tier Tier) int {
 	if !mod.isCyclic() {
 		return index
 	}
@@ -56,7 +55,7 @@ func innerLink(a *es.Agent, mod *Module, stack *[]*Module, index int, tier Tier)
 	index++
 	*stack = append(*stack, mod)
 	for _, required := range mod.LoadedModules {
-		index = innerLink(a, required, stack, index, tier)
+		index = innerModuleLinking(a, required, stack, index, tier)
 		if required.isCyclic() && required.Status == StatusLinking {
 			mod.DFSAncestorIndex = min(mod.DFSAncestorIndex, required.DFSAncestorIndex)
 		}
@@ -75,41 +74,9 @@ func innerLink(a *es.Agent, mod *Module, stack *[]*Module, index int, tier Tier)
 	return index
 }
 
-// initializeEnvironment is InitializeEnvironment of a Source Text Module Record.
-func initializeEnvironment(a *es.Agent, mod *Module, tier Tier) {
-	for _, entry := range mod.Code.IndirectExports {
-		if r := resolveExport(mod, entry.ExportName); r.binding == nil {
-			a.ThrowSyntaxError("the export " + es.QuoteName(entry.ExportName) + " cannot be resolved")
-		}
-	}
-	for _, binding := range mod.Code.Bindings {
-		if binding.Import == nil {
-			continue
-		}
-		imported := mod.LoadedModules[binding.Import.Request]
-		if binding.Import.Namespace {
-			mod.Environment[binding.Key] = &es.Cell{V: GetModuleNamespace(a, imported).Value()}
-			continue
-		}
-		r := resolveExport(imported, binding.Import.ImportName)
-		switch {
-		case r.binding == nil:
-			a.ThrowSyntaxError("the module " + es.QuoteName(mod.Code.Requests[binding.Import.Request].Specifier) +
-				" does not provide an export named " + es.QuoteName(binding.Import.ImportName))
-		case r.binding.Namespace:
-			mod.Environment[binding.Key] = &es.Cell{V: GetModuleNamespace(a, r.binding.Module).Value()}
-		default:
-			mod.Environment[binding.Key] = r.binding.Module.Environment[r.binding.Key]
-		}
-	}
-	for _, init := range mod.Code.Funcs {
-		mod.Environment[init.Target.Name].V = tier.Instantiate(a, mod, init.Fn).Value()
-	}
-}
-
 // GetExportedNames is GetExportedNames.
-func GetExportedNames(m *Module) []string {
-	return exportedNames(m, map[*Module]bool{})
+func GetExportedNames(mod *Module) []string {
+	return exportedNames(mod, map[*Module]bool{})
 }
 
 func exportedNames(mod *Module, starSet map[*Module]bool) []string {
@@ -120,17 +87,17 @@ func exportedNames(mod *Module, starSet map[*Module]bool) []string {
 		return nil
 	}
 	starSet[mod] = true
-	names := make([]string, 0, len(mod.Code.LocalExports)+len(mod.Code.IndirectExports))
+	names := make([]string, 0, len(mod.ECMAScriptCode.LocalExports)+len(mod.ECMAScriptCode.IndirectExports))
 	seen := map[string]bool{}
-	for _, entry := range mod.Code.LocalExports {
+	for _, entry := range mod.ECMAScriptCode.LocalExports {
 		names = append(names, entry.ExportName)
 		seen[entry.ExportName] = true
 	}
-	for _, entry := range mod.Code.IndirectExports {
+	for _, entry := range mod.ECMAScriptCode.IndirectExports {
 		names = append(names, entry.ExportName)
 		seen[entry.ExportName] = true
 	}
-	for _, request := range mod.Code.StarExports {
+	for _, request := range mod.ECMAScriptCode.StarExports {
 		for _, name := range exportedNames(mod.LoadedModules[request], starSet) {
 			if name != defaultExport && !seen[name] {
 				names = append(names, name)
@@ -142,26 +109,26 @@ func exportedNames(mod *Module, starSet map[*Module]bool) []string {
 }
 
 // resolveExport is ResolveExport.
-func resolveExport(m *Module, name string) resolution {
-	return resolveIn(m, name, map[resolveEntry]bool{})
+func resolveExport(mod *Module, name string) resolution {
+	return resolveIn(mod, name, map[resolveEntry]bool{})
 }
 
 func resolveIn(mod *Module, name string, resolveSet map[resolveEntry]bool) resolution {
 	if !mod.isCyclic() {
 		return resolveSyntheticExport(mod, name)
 	}
-	if resolveSet[resolveEntry{module: mod, name: name}] {
+	if resolveSet[resolveEntry{mod: mod, exportName: name}] {
 		return resolution{}
 	}
-	resolveSet[resolveEntry{module: mod, name: name}] = true
-	for _, entry := range mod.Code.LocalExports {
+	resolveSet[resolveEntry{mod: mod, exportName: name}] = true
+	for _, entry := range mod.ECMAScriptCode.LocalExports {
 		if entry.ExportName == name {
-			return resolution{binding: &ResolvedBinding{Module: mod, Key: entry.Key}}
+			return resolution{binding: &ResolvedBinding{Module: mod, BindingName: entry.LocalName}}
 		}
 	}
-	for _, entry := range mod.Code.IndirectExports {
+	for _, entry := range mod.ECMAScriptCode.IndirectExports {
 		if entry.ExportName == name {
-			imported := mod.LoadedModules[entry.Request]
+			imported := mod.LoadedModules[entry.ModuleRequest]
 			if entry.Namespace {
 				return resolution{binding: &ResolvedBinding{Module: imported, Namespace: true}}
 			}
@@ -177,7 +144,7 @@ func resolveIn(mod *Module, name string, resolveSet map[resolveEntry]bool) resol
 // resolveStar resolves name through the export * declarations of mod, which must agree on one binding.
 func resolveStar(mod *Module, name string, resolveSet map[resolveEntry]bool) resolution {
 	var star *ResolvedBinding
-	for _, request := range mod.Code.StarExports {
+	for _, request := range mod.ECMAScriptCode.StarExports {
 		r := resolveIn(mod.LoadedModules[request], name, resolveSet)
 		switch {
 		case r.ambiguous:
@@ -192,6 +159,39 @@ func resolveStar(mod *Module, name string, resolveSet map[resolveEntry]bool) res
 	return resolution{binding: star}
 }
 
+// initializeEnvironment is InitializeEnvironment of a Source Text Module Record.
+func initializeEnvironment(a *es.Agent, mod *Module, tier Tier) {
+	for _, entry := range mod.ECMAScriptCode.IndirectExports {
+		if r := resolveExport(mod, entry.ExportName); r.binding == nil {
+			a.ThrowSyntaxError("the export " + es.QuoteName(entry.ExportName) + " cannot be resolved")
+		}
+	}
+	for _, binding := range mod.ECMAScriptCode.Bindings {
+		if binding.Import == nil {
+			continue
+		}
+		imported := mod.LoadedModules[binding.Import.ModuleRequest]
+		if binding.Import.Namespace {
+			mod.Environment[binding.Key] = &es.Cell{V: GetModuleNamespace(a, imported).Value()}
+			continue
+		}
+		r := resolveExport(imported, binding.Import.ImportName)
+		switch {
+		case r.binding == nil:
+			request := mod.ECMAScriptCode.RequestedModules[binding.Import.ModuleRequest]
+			a.ThrowSyntaxError("the module " + es.QuoteName(request.Specifier) +
+				" does not provide an export named " + es.QuoteName(binding.Import.ImportName))
+		case r.binding.Namespace:
+			mod.Environment[binding.Key] = &es.Cell{V: GetModuleNamespace(a, r.binding.Module).Value()}
+		default:
+			mod.Environment[binding.Key] = r.binding.Module.Environment[r.binding.BindingName]
+		}
+	}
+	for _, init := range mod.ECMAScriptCode.Funcs {
+		mod.Environment[init.Target.Name].V = tier.Instantiate(a, mod, init.Fn).Value()
+	}
+}
+
 // GetModuleNamespace creates the namespace of mod on first use.
 func GetModuleNamespace(a *es.Agent, mod *Module) *es.Object {
 	if mod.Namespace != nil {
@@ -203,12 +203,6 @@ func GetModuleNamespace(a *es.Agent, mod *Module) *es.Object {
 			exports = append(exports, export{name: name, binding: r.binding})
 		}
 	}
-	mod.Namespace = newNamespace(a, exports)
+	mod.Namespace = moduleNamespaceCreate(a, exports)
 	return mod.Namespace
-}
-
-// keyOf returns the property key of the export name, which the IR holds in WTF-8.
-func keyOf(name string) (value.Key, value.String) {
-	s, _ := value.FromWTF8(name)
-	return value.KeyFromString(s), s
 }

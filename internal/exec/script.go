@@ -13,9 +13,9 @@ import (
 
 // Script is a Script Record.
 type Script struct {
-	Realm    *es.Realm
-	Code     *ir.Script
-	Prepared any // What the tier makes of the code on its first use. It lives as long as the record.
+	Realm          *es.Realm
+	ECMAScriptCode *ir.Script
+	Prepared       any // What the tier makes of the code on its first use. It lives as long as the record.
 }
 
 // GlobalDeclarationInstantiation is the part of GlobalDeclarationInstantiation before the functions and variables are
@@ -33,7 +33,11 @@ func GlobalDeclarationInstantiation(a *es.Agent, r *es.Realm, script *ir.Script)
 		}
 	}
 	for _, lex := range script.LexNames {
-		r.CreateLexical(value.Intern(lex.Name), lex.Const)
+		if lex.Const {
+			r.CreateImmutableBinding(value.Intern(lex.Name))
+		} else {
+			r.CreateMutableBinding(value.Intern(lex.Name))
+		}
 	}
 	return defs
 }
@@ -54,6 +58,15 @@ func checkGlobalDeclarations(a *es.Agent, r *es.Realm, script *ir.Script) {
 	CheckGlobalDefinable(a, r, script.Funcs, script.VarNames)
 }
 
+// FuncNames returns the names of the functions that funcs declare.
+func FuncNames(funcs []ir.FuncInit) []string {
+	names := make([]string, len(funcs))
+	for i, init := range funcs {
+		names[i] = init.Target.Name
+	}
+	return names
+}
+
 // CheckGlobalDefinable throws TypeError when the global object cannot take a function or a var of global code.
 func CheckGlobalDefinable(a *es.Agent, r *es.Realm, funcs []ir.FuncInit, varNames []string) {
 	for _, init := range funcs {
@@ -68,15 +81,6 @@ func CheckGlobalDefinable(a *es.Agent, r *es.Realm, funcs []ir.FuncInit, varName
 	}
 }
 
-// FuncNames returns the names of the functions that funcs declare.
-func FuncNames(funcs []ir.FuncInit) []string {
-	names := make([]string, len(funcs))
-	for i, init := range funcs {
-		names[i] = init.Target.Name
-	}
-	return names
-}
-
 // Referrer is what GetActiveScriptOrModule gives for the code that calls import(), with the current realm in place
 // of null, as HostLoadImportedModule takes it.
 type Referrer struct {
@@ -87,12 +91,12 @@ type Referrer struct {
 
 // Hooks are the host-defined operations that running code calls.
 type Hooks struct {
+	// FillImportMeta fills a new import.meta object of a module, as HostGetImportMetaProperties and
+	// HostFinalizeImportMeta do. Nil leaves it empty.
+	FillImportMeta func(a *es.Agent, meta *es.Object, mod *Module)
 	// LoadImportedModule is HostLoadImportedModule. The host finishes the load with payload, at once or later. Nil
 	// fails every load with a TypeError.
 	LoadImportedModule func(a *es.Agent, referrer Referrer, request ir.ModuleRequest, payload *Payload)
-	// ImportAttributes is HostGetSupportedImportAttributes, the keys of import attributes that the host supports.
-	ImportAttributes []string
-	// ImportMeta fills a new import.meta object of a module, as HostGetImportMetaProperties and
-	// HostFinalizeImportMeta do. Nil leaves it empty.
-	ImportMeta func(a *es.Agent, meta *es.Object, m *Module)
+	// SupportedImportAttributes is the result of HostGetSupportedImportAttributes.
+	SupportedImportAttributes []string
 }

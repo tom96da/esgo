@@ -19,9 +19,9 @@ type boundFunction struct {
 
 //nolint:gochecknoglobals // a kind is a fixed table that every agent shares
 var (
-	boundFunctionKind    = &ObjectKind{Name: "Bound Function", Call: callBound, bound: true}
+	boundFunctionKind    = &ObjectKind{Name: "Bound Function", Call: boundCall, bound: true}
 	boundConstructorKind = &ObjectKind{
-		Name: "Bound Function", Call: callBound, Construct: constructBound, bound: true,
+		Name: "Bound Function", Call: boundCall, Construct: boundConstruct, bound: true,
 	}
 )
 
@@ -51,14 +51,14 @@ func unbind(first *Object, args []value.Value) (*Object, *boundFunction, []value
 	return last.target, last, all
 }
 
-// callBound is [[Call]] of a bound function.
-func callBound(a *Agent, o *Object, _ value.Value, args []value.Value) value.Value {
+// boundCall is [[Call]] of a bound function.
+func boundCall(a *Agent, o *Object, _ value.Value, args []value.Value) value.Value {
 	target, last, args := unbind(o, args)
 	return Call(a, target.Value(), last.this, args...)
 }
 
-// constructBound is [[Construct]] of a bound function.
-func constructBound(a *Agent, o *Object, args []value.Value, newTarget *Object) value.Value {
+// boundConstruct is [[Construct]] of a bound function.
+func boundConstruct(a *Agent, o *Object, args []value.Value, newTarget *Object) value.Value {
 	for bound := boundOf(o); bound != nil; bound = boundOf(bound.target) {
 		if newTarget == &bound.Object {
 			newTarget = bound.target

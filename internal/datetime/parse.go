@@ -460,7 +460,7 @@ func (word *letters) is(name string) bool {
 // word.
 func indexOfName(word *letters, names []string) int {
 	return slices.IndexFunc(names, func(name string) bool {
-		return word.n >= shortName && word.n <= len(name) && word.is(name[:word.n])
+		return word.n >= shortNameLength && word.n <= len(name) && word.is(name[:word.n])
 	})
 }
 
@@ -495,7 +495,7 @@ type abbreviatedZone struct {
 	hours int
 }
 
-//nolint:gochecknoglobals // a fixed table
+//nolint:gochecknoglobals // a table that nothing writes to
 var abbreviatedZones = [...]abbreviatedZone{
 	{"ut", 0},
 	{"utc", 0},

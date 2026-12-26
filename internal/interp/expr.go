@@ -176,7 +176,7 @@ func (cp *compiler) logical(node *ir.Logical) expr {
 			}
 			return r(frm)
 		}
-	case ir.LogicalNullish:
+	case ir.LogicalCoalesce:
 	}
 	return func(frm *frame) value.Value {
 		if v := left(frm); !v.IsNullish() {

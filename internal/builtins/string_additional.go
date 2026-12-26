@@ -47,6 +47,34 @@ func (s stringPrototype) anchor(a *es.Agent, args []value.Value) value.Value {
 	return s.createHTML(a, "a", "name", es.Argument(args, 0))
 }
 
+// createHTML is CreateHTML, where attr is empty for a tag without an attribute.
+func (s stringPrototype) createHTML(a *es.Agent, tag, attr string, attrValue value.Value) value.Value {
+	parts := []value.String{es.GoString("<" + tag)}
+	if attr != "" {
+		parts = append(parts, es.GoString(" "+attr+`="`), escapeQuotes(a, es.ToString(a, attrValue)), es.GoString(`"`))
+	}
+	parts = append(parts, es.GoString(">"), s.String, es.GoString("</"+tag+">"))
+	return es.Concat(a, parts...).Value()
+}
+
+// escapeQuotes returns s with &quot; in the place of each quotation mark.
+func escapeQuotes(a *es.Agent, s value.String) value.String {
+	quote, escaped := value.FromUnit('"'), es.GoString("&quot;")
+	var builder value.Builder
+	start := 0
+	for at := s.IndexOf(quote, 0); at >= 0; at = s.IndexOf(quote, start) {
+		a.Safepoint()
+		addSubstring(a, &builder, s, start, at)
+		addString(a, &builder, escaped)
+		start = at + 1
+	}
+	if start == 0 {
+		return s
+	}
+	addSubstring(a, &builder, s, start, s.Len())
+	return buildString(a, &builder)
+}
+
 func (s stringPrototype) big(a *es.Agent, _ []value.Value) value.Value {
 	return s.createHTML(a, "big", "", value.Undefined())
 }
@@ -93,32 +121,4 @@ func (s stringPrototype) sub(a *es.Agent, _ []value.Value) value.Value {
 
 func (s stringPrototype) sup(a *es.Agent, _ []value.Value) value.Value {
 	return s.createHTML(a, "sup", "", value.Undefined())
-}
-
-// createHTML is CreateHTML, where attr is empty for a tag without an attribute.
-func (s stringPrototype) createHTML(a *es.Agent, tag, attr string, attrValue value.Value) value.Value {
-	parts := []value.String{es.GoString("<" + tag)}
-	if attr != "" {
-		parts = append(parts, es.GoString(" "+attr+`="`), escapeQuotes(a, es.ToString(a, attrValue)), es.GoString(`"`))
-	}
-	parts = append(parts, es.GoString(">"), s.String, es.GoString("</"+tag+">"))
-	return es.Concat(a, parts...).Value()
-}
-
-// escapeQuotes returns s with &quot; in the place of each quotation mark.
-func escapeQuotes(a *es.Agent, s value.String) value.String {
-	quote, escaped := value.FromUnit('"'), es.GoString("&quot;")
-	var builder value.Builder
-	start := 0
-	for at := s.IndexOf(quote, 0); at >= 0; at = s.IndexOf(quote, start) {
-		a.Safepoint()
-		addSubstring(a, &builder, s, start, at)
-		addString(a, &builder, escaped)
-		start = at + 1
-	}
-	if start == 0 {
-		return s
-	}
-	addSubstring(a, &builder, s, start, s.Len())
-	return buildString(a, &builder)
 }

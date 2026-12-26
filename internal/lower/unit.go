@@ -18,16 +18,16 @@ func (l *lowerer) script() *ir.Script {
 	body := l.newFunc(ir.FuncScript, "", prog.Span)
 	body.Strict = prog.Strict
 	unit := &ir.Script{File: prog.File.Name, Strict: prog.Strict, Body: body}
-	fc := l.enter(body)
-	fc.completion = body.NewLocal(body.ParamScope, "%completion", ir.LocalTemp, body.P)
-	body.Completion = fc.completion
-	fc.temps = body.Body.Scope
-	unit.VarNames = append(unit.VarNames, info.VarNames...)
+	funcCtx := l.enter(body)
+	funcCtx.completion = body.NewLocal(body.ParamScope, "%completion", ir.LocalTemp, body.P)
+	body.Completion = funcCtx.completion
+	funcCtx.temps = body.Body.Scope
 	for _, b := range info.Top.Decls {
 		if b.Kind == scope.BindLet || b.Kind == scope.BindClass || b.Kind == scope.BindConst {
 			unit.LexNames = append(unit.LexNames, ir.LexName{Name: b.Name, Const: b.Kind == scope.BindConst})
 		}
 	}
+	unit.VarNames = append(unit.VarNames, info.VarNames...)
 	for _, decl := range info.TopFuncs {
 		target := ir.GlobalRef(decl.Name.Name)
 		target.Check = false
@@ -53,7 +53,7 @@ func (l *lowerer) moduleUnit() *ir.Module {
 		for _, a := range r.Attributes {
 			req.Attributes = append(req.Attributes, [2]string{a.Key, a.Value})
 		}
-		mod.Requests = append(mod.Requests, req)
+		mod.RequestedModules = append(mod.RequestedModules, req)
 	}
 	imports := map[string]*syntax.ImportEntry{}
 	for i := range prog.ImportEntries {
@@ -67,8 +67,8 @@ func (l *lowerer) moduleUnit() *ir.Module {
 	body.Strict = true
 	body.Async = prog.HasTopLevelAwait
 	mod.Body = body
-	fc := l.enter(body)
-	fc.temps = body.Body.Scope
+	funcCtx := l.enter(body)
+	funcCtx.temps = body.Body.Scope
 	for _, decl := range info.Top.Funcs {
 		name := ""
 		if decl.Name == nil {
@@ -95,10 +95,12 @@ func moduleBinding(b *scope.Binding, entry *syntax.ImportEntry) *ir.ModuleBindin
 		binding.Kind = ir.LocalUsing
 	case scope.BindImport:
 		binding.Kind = ir.LocalConst
-		binding.Import = &ir.ImportEntry{Request: entry.Request, ImportName: entry.ImportName, Namespace: entry.Namespace}
+		binding.Import = &ir.ImportEntry{
+			ModuleRequest: entry.ModuleRequest, ImportName: entry.ImportName, Namespace: entry.Namespace,
+		}
 	case scope.BindVar, scope.BindClassInner, scope.BindFunction, scope.BindParam, scope.BindCatch,
-		scope.BindFunctionName, scope.BindArguments, scope.BindWith, scope.BindEvalVars, scope.BindOuter,
-		scope.BindPrivate:
+		scope.BindFunctionName, scope.BindArguments, scope.BindWithObject, scope.BindEvalVars, scope.BindOuter,
+		scope.BindPrivateName:
 	}
 	binding.Uninit = binding.Kind != ir.LocalVar
 	return binding
@@ -110,19 +112,20 @@ func moduleExports(mod *ir.Module, prog *syntax.Program, imports map[string]*syn
 	for _, entry := range prog.ExportEntries {
 		switch {
 		case entry.Star:
-			mod.StarExports = append(mod.StarExports, entry.Request)
-		case entry.Request >= 0:
+			mod.StarExports = append(mod.StarExports, entry.ModuleRequest)
+		case entry.ModuleRequest >= 0:
 			mod.IndirectExports = append(mod.IndirectExports, ir.ExportEntry{
-				ExportName: entry.ExportName, Request: entry.Request, ImportName: entry.ImportName, Namespace: entry.Namespace,
+				ExportName: entry.ExportName, ModuleRequest: entry.ModuleRequest, ImportName: entry.ImportName,
+				Namespace: entry.Namespace,
 			})
 		case imports[entry.LocalName] != nil:
 			ie := imports[entry.LocalName]
 			mod.IndirectExports = append(mod.IndirectExports, ir.ExportEntry{
-				ExportName: entry.ExportName, Request: ie.Request, ImportName: ie.ImportName, Namespace: ie.Namespace,
+				ExportName: entry.ExportName, ModuleRequest: ie.ModuleRequest, ImportName: ie.ImportName, Namespace: ie.Namespace,
 			})
 		default:
 			mod.LocalExports = append(mod.LocalExports, ir.ExportEntry{
-				ExportName: entry.ExportName, Key: entry.LocalName, Request: -1,
+				ExportName: entry.ExportName, LocalName: entry.LocalName, ModuleRequest: -1,
 			})
 		}
 	}

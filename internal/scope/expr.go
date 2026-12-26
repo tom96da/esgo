@@ -128,7 +128,7 @@ func (an *analyzer) bindingPattern(pattern syntax.Node, kind BindingKind) {
 		an.info.References[p] = &Reference{Binding: an.lookup(an.cur, p.Name), Function: an.fn, Decl: true}
 	case *syntax.AssignPattern:
 		an.bindingPattern(p.Target, kind)
-		an.expr(p.Default)
+		an.expr(p.Initializer)
 	case *syntax.ObjectPattern:
 		for _, prop := range p.Properties {
 			an.propertyKey(prop.Key, prop.Computed)
@@ -168,7 +168,7 @@ func (an *analyzer) assignTarget(target syntax.Node) {
 		an.assignTarget(t.X)
 	case *syntax.AssignPattern:
 		an.assignTarget(t.Target)
-		an.expr(t.Default)
+		an.expr(t.Initializer)
 	case *syntax.ObjectPattern:
 		for _, prop := range t.Properties {
 			an.propertyKey(prop.Key, prop.Computed)
@@ -195,11 +195,11 @@ func (an *analyzer) assignTarget(target syntax.Node) {
 // so may the arguments object of the closest function that is not an arrow.
 func (an *analyzer) directEval(c *syntax.CallExpr) {
 	an.info.DirectEvals[c] = an.cur
-	an.fn.DirectEval = true
+	an.fn.HasDirectEval = true
 	for f := an.fn; f != nil; f = f.Parent {
 		if !f.Arrow {
 			if f.Arguments != nil {
-				f.ArgsUsed = true
+				f.ArgumentsUsed = true
 			}
 			return
 		}

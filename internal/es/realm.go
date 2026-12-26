@@ -139,7 +139,7 @@ const NullProto Intrinsic = -1
 type Realm struct {
 	agentSignifier *Agent
 	intrinsics     [intrinsicCount]*Object
-	global         *Object
+	globalObject   *Object
 	lexical        map[*value.Atom]*GlobalLexical // The declarative record of the global environment.
 	// The shape of the built-in functions, with their length and name.
 	builtinShape *Shape
@@ -182,7 +182,7 @@ func NewRealm(a *Agent) *Realm {
 	r.SetIntrinsic(FunctionPrototype, functionProto)
 
 	throwTypeErrorBuiltin.Create(a, r)
-	r.global = NewObject(a, &objectProto.Object)
+	r.globalObject = OrdinaryObjectCreate(a, &objectProto.Object)
 	return r
 }
 
@@ -203,4 +203,4 @@ func (throwTypeErrorFunction) call(a *Agent, _ []value.Value) value.Value {
 func (r *Realm) AgentSignifier() *Agent              { return r.agentSignifier }
 func (r *Realm) Intrinsic(i Intrinsic) *Object       { return r.intrinsics[i] }
 func (r *Realm) SetIntrinsic(i Intrinsic, o *Object) { r.intrinsics[i] = o }
-func (r *Realm) Global() *Object                     { return r.global }
+func (r *Realm) GlobalObject() *Object               { return r.globalObject }

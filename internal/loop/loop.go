@@ -76,7 +76,7 @@ func (l *Loop) Terminate() { l.agent.Interrupt() }
 // Run runs the loop on the calling goroutine until no task, timer or host reference remains. It returns the first
 // unhandled rejection, and the cause of the end of ctx or of an interrupt when one comes first. A throw passes through.
 func (l *Loop) Run(ctx context.Context) error {
-	l.agent.RejectionTracker = l.track
+	l.agent.RejectionTracker = l.hostPromiseRejectionTracker
 	ctx, restore := l.agent.WithContext(ctx)
 	defer restore()
 	var rejected error
@@ -134,8 +134,8 @@ func (l *Loop) runTask(task es.Job) error {
 	return nil
 }
 
-// track is the rejection tracker of the agent.
-func (l *Loop) track(_ *es.Agent, promise *es.Object, operation es.RejectionOperation) {
+// hostPromiseRejectionTracker is the rejection tracker of the agent.
+func (l *Loop) hostPromiseRejectionTracker(_ *es.Agent, promise *es.Object, operation es.RejectionOperation) {
 	if operation == es.RejectionReject { // Avoids searching the list on a handle, which [[PromiseIsHandled]] marks.
 		l.rejected = append(l.rejected, promise)
 	}

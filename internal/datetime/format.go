@@ -16,8 +16,8 @@ var (
 	}
 )
 
-// shortName is the length of a short name.
-const shortName = 3
+// shortNameLength is the length of a short name.
+const shortNameLength = 3
 
 // appendPadded is ToZeroPaddedDecimalString, with the sign of a negative number before the digits.
 func appendPadded(text []byte, n, minLength int) []byte {
@@ -77,8 +77,8 @@ func DateString(fields Fields) string {
 }
 
 func appendDateString(text []byte, fields Fields) []byte {
-	text = append(append(text, dayNames[fields.WeekDay][:shortName]...), ' ')
-	text = append(append(text, monthNames[fields.Month][:shortName]...), ' ')
+	text = append(append(text, dayNames[fields.WeekDay][:shortNameLength]...), ' ')
+	text = append(append(text, monthNames[fields.Month][:shortNameLength]...), ' ')
 	text = append(appendPadded(text, fields.Date, twoDigits), ' ')
 	return appendPadded(text, fields.Year, yearDigits)
 }
@@ -113,9 +113,9 @@ func TimeAndZoneString(tv float64) string {
 
 // UTCString returns a time in UTC in the form of the dates of HTTP.
 func UTCString(fields Fields) string {
-	text := append(append(make([]byte, 0, textSize), dayNames[fields.WeekDay][:shortName]...), ", "...)
+	text := append(append(make([]byte, 0, textSize), dayNames[fields.WeekDay][:shortNameLength]...), ", "...)
 	text = append(appendPadded(text, fields.Date, twoDigits), ' ')
-	text = append(append(text, monthNames[fields.Month][:shortName]...), ' ')
+	text = append(append(text, monthNames[fields.Month][:shortNameLength]...), ' ')
 	text = append(appendPadded(text, fields.Year, yearDigits), ' ')
 	return string(append(appendTime(text, fields), " GMT"...))
 }

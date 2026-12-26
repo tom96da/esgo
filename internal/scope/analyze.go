@@ -70,8 +70,8 @@ func newBinding(s *Scope, name string, kind BindingKind, lexical bool, id *synta
 	switch kind {
 	case BindLet, BindConst, BindClass, BindClassInner, BindUsing, BindImport:
 		b.Uninit = true
-	case BindVar, BindFunction, BindParam, BindCatch, BindFunctionName, BindArguments, BindWith, BindEvalVars,
-		BindOuter, BindPrivate:
+	case BindVar, BindFunction, BindParam, BindCatch, BindFunctionName, BindArguments, BindWithObject, BindEvalVars,
+		BindOuter, BindPrivateName:
 	}
 	return b
 }
@@ -101,7 +101,7 @@ func (an *analyzer) declare(s *Scope, name string, kind BindingKind, lexical boo
 			old.Decl = id
 		}
 	case old.Lexical && lexical && old.Kind == BindFunction && kind == BindFunction && repeatableFunctionScope(s) &&
-		!old.Async:
+		!old.AsyncOrGenerator:
 		// Non-strict code may repeat a plain function declaration in a block (B.3.2).
 	default:
 		an.failRedeclaration(pos, name)
@@ -182,7 +182,7 @@ func (an *analyzer) evalOuterScopes(top *Function, outer []OuterEntry) {
 			Uninit: entry.Uninit, Lexical: entry.Lexical,
 		}
 		if entry.Kind == OuterPrivate {
-			b.Kind = BindPrivate
+			b.Kind = BindPrivateName
 		}
 		group.Names[key] = b
 		group.Decls = append(group.Decls, b)

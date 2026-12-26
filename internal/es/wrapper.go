@@ -19,15 +19,15 @@ type wrapper struct {
 //nolint:gochecknoglobals // a kind is a fixed table that every agent shares
 var (
 	booleanKind = &ObjectKind{Name: "Boolean"}
+	symbolKind  = &ObjectKind{Name: "Symbol"}
+	numberKind  = &ObjectKind{Name: "Number"}
+	bigintKind  = &ObjectKind{Name: "BigInt"}
 	stringKind  = &ObjectKind{
 		Name:              "String",
 		GetOwnProperty:    stringGetOwnProperty,
 		DefineOwnProperty: stringDefineOwnProperty,
 		OwnPropertyKeys:   stringOwnPropertyKeys,
 	}
-	symbolKind = &ObjectKind{Name: "Symbol"}
-	numberKind = &ObjectKind{Name: "Number"}
-	bigintKind = &ObjectKind{Name: "BigInt"}
 )
 
 func newWrapper(a *Agent, proto *Object, kind *ObjectKind, primitive value.Value) *Object {
@@ -46,7 +46,7 @@ func NewPrimitiveObject(a *Agent, proto *Object, primitive value.Value) *Object 
 	case value.KindNumber:
 		return newWrapper(a, proto, numberKind, primitive)
 	case value.KindString:
-		return newStringObject(a, proto, primitive.Str())
+		return stringCreate(a, proto, primitive.Str())
 	case value.KindSymbol:
 		return newWrapper(a, proto, symbolKind, primitive)
 	case value.KindBigInt:
@@ -58,18 +58,17 @@ func NewPrimitiveObject(a *Agent, proto *Object, primitive value.Value) *Object 
 	return nil
 }
 
-// PrimitiveOf returns the primitive in the internal slot of a Boolean, String, Symbol, Number or BigInt object, and
+// PrimitiveOf returns the primitive in the internal slot of a Boolean, Symbol, Number, BigInt or String object, and
 // false for any other object.
 func PrimitiveOf(o *Object) (value.Value, bool) {
 	switch o.shape.kind {
-	case booleanKind, stringKind, symbolKind, numberKind, bigintKind:
+	case booleanKind, symbolKind, numberKind, bigintKind, stringKind:
 		return (*wrapper)(unsafe.Pointer(o)).primitive, true
 	}
 	return value.Value{}, false
 }
 
-// newStringObject is StringCreate.
-func newStringObject(a *Agent, proto *Object, s value.String) *Object {
+func stringCreate(a *Agent, proto *Object, s value.String) *Object {
 	o := newWrapper(a, proto, stringKind, s.Value())
 	length := value.Number(float64(s.Len()))
 	o.OrdinaryDefineOwnProperty(a, keyLength, DataDescriptor(length, 0))

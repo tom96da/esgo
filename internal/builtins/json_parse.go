@@ -19,11 +19,11 @@ func (jsonFunctions) parse(a *es.Agent, args []value.Value) value.Value {
 	}
 	var record jsonParseRecord
 	unfiltered := parseJSON(a, text, &record)
-	root := es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype))
+	root := es.OrdinaryObjectCreate(a, a.Realm().Intrinsic(es.ObjectPrototype))
 	rootName := value.KeyFromGo("")
 	es.CreateDataPropertyOrThrow(a, root, rootName, unfiltered)
 	run := jsonReviver{agent: a, reviver: reviver, text: text}
-	return run.internalize(root, rootName, &record)
+	return run.internalizeJSONProperty(root, rootName, &record)
 }
 
 // jsonParseRecord is a JSON Parse Record without its key, which the one that holds it knows.
@@ -116,7 +116,7 @@ func (p *jsonParser[T]) startValue(record *jsonParseRecord) (value.Value, bool) 
 	start, end := p.position, 0
 	switch p.unit() {
 	case '{':
-		container.object = es.NewObject(p.agent, p.agent.Realm().Intrinsic(es.ObjectPrototype))
+		container.object = es.OrdinaryObjectCreate(p.agent, p.agent.Realm().Intrinsic(es.ObjectPrototype))
 		end = '}'
 	case '[':
 		end = ']'
@@ -481,8 +481,8 @@ type jsonInternalization struct {
 	current value.Key // Of the element or property that is waited for.
 }
 
-// internalize is InternalizeJSONProperty for the property name of holder.
-func (r *jsonReviver) internalize(holder *es.Object, name value.Key, record *jsonParseRecord) value.Value {
+// internalizeJSONProperty is InternalizeJSONProperty for the property name of holder.
+func (r *jsonReviver) internalizeJSONProperty(holder *es.Object, name value.Key, record *jsonParseRecord) value.Value {
 	for {
 		result, isOpen := r.start(holder, name, record)
 		for {
@@ -512,26 +512,26 @@ func (r *jsonReviver) start(holder *es.Object, name value.Key, record *jsonParse
 	if record != nil && !value.SameValue(record.value, current) {
 		record = nil
 	}
-	call := jsonInternalization{holder: holder, name: name, record: record}
-	call.context = es.NewObject(r.agent, r.agent.Realm().Intrinsic(es.ObjectPrototype))
+	internalization := jsonInternalization{holder: holder, name: name, record: record}
+	internalization.context = es.OrdinaryObjectCreate(r.agent, r.agent.Realm().Intrinsic(es.ObjectPrototype))
 	obj := es.ObjectOf(current)
 	if obj == nil {
 		if record != nil {
 			source := r.text.Sub(record.start, record.end)
-			es.CreateDataPropertyOrThrow(r.agent, call.context, keySource, source.Value())
+			es.CreateDataPropertyOrThrow(r.agent, internalization.context, keySource, source.Value())
 		}
-		return r.call(&call, current), false
+		return r.call(&internalization, current), false
 	}
-	call.walk = jsonWalk{object: obj, isArray: es.IsArray(r.agent, current)}
-	if call.walk.isArray {
-		call.walk.length = es.LengthOfArrayLike(r.agent, obj)
+	internalization.walk = jsonWalk{object: obj, isArray: es.IsArray(r.agent, current)}
+	if internalization.walk.isArray {
+		internalization.walk.length = es.LengthOfArrayLike(r.agent, obj)
 	} else {
-		call.walk.keys, _ = es.EnumerableOwnProperties(r.agent, obj, false)
+		internalization.walk.keys, _ = es.EnumerableOwnProperties(r.agent, obj, false)
 	}
 	if record == nil {
 		r.agent.Enter(r.agent.Realm(), 1) // Counts the level as a call, as a program can make them without end.
 	}
-	r.waiting = appendDoubling(r.waiting, call)
+	r.waiting = appendDoubling(r.waiting, internalization)
 	return value.Value{}, true
 }
 

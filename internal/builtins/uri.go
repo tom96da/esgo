@@ -16,8 +16,8 @@ import (
 
 // URI Handling Functions (19.2.6).
 
-// uriReserved are the characters with a meaning in a whole URI, and the number sign.
-const uriReserved = ";/?:@&=+$,#"
+// reservedAndNumberSign are the characters with a meaning in a whole URI, and the number sign.
+const reservedAndNumberSign = ";/?:@&=+$,#"
 
 const asciiWordCharacters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_"
 
@@ -25,9 +25,9 @@ const alwaysUnescaped = asciiWordCharacters + "-.!~*'()"
 
 var (
 	encodeURIComponentUnescapedSet      = asciiSet(alwaysUnescaped)
-	encodeURIUnescapedSet               = asciiSet(alwaysUnescaped + uriReserved)
+	encodeURIUnescapedSet               = asciiSet(alwaysUnescaped + reservedAndNumberSign)
 	decodeURIComponentPreserveEscapeSet = asciiSet("")
-	decodeURIPreserveEscapeSet          = asciiSet(uriReserved)
+	decodeURIPreserveEscapeSet          = asciiSet(reservedAndNumberSign)
 )
 
 // asciiSet returns the ASCII characters in set as a table. It avoids a search of set for each code unit.
@@ -108,7 +108,7 @@ func encodeUnits[T byte | uint16](
 		addSubstring(a, builder, s, start, k)
 		char := rune(unit)
 		if chars.IsLead(unit) && k+1 < len(units) && chars.IsTrail(uint16(units[k+1])) {
-			char = chars.Combine(unit, uint16(units[k+1]))
+			char = chars.UTF16SurrogatePairToCodePoint(unit, uint16(units[k+1]))
 			k++
 		} else if chars.IsSurrogate(unit) {
 			throwMalformedURI(a)
@@ -153,9 +153,9 @@ func decodeUnits[T byte | uint16](
 		}
 		k += i
 		escape := k
-		octets := append(buffer[:0], parseEscape(a, s, k))
+		octets := append(buffer[:0], parsePercentEscape(a, s, k))
 		for k += escapeLength; len(octets) < utf8Length(a, octets[0]); k += escapeLength {
-			octets = append(octets, parseEscape(a, s, k))
+			octets = append(octets, parsePercentEscape(a, s, k))
 		}
 		codePoint, size := utf8.DecodeRune(octets)
 		if size != len(octets) {
@@ -183,8 +183,8 @@ func utf8Length(a *es.Agent, first byte) int {
 	return 0
 }
 
-// parseEscape returns the octet of the escape at k, and throws URIError when there is none.
-func parseEscape(a *es.Agent, s value.String, k int) byte {
+// parsePercentEscape returns the octet of the escape at k, and throws URIError when there is none.
+func parsePercentEscape(a *es.Agent, s value.String, k int) byte {
 	if k+escapeLength > s.Len() || s.CharCodeAt(k) != '%' {
 		throwMalformedURI(a)
 	}

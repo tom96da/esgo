@@ -68,6 +68,12 @@ func ToPrimitive(a *Agent, val value.Value, hint Hint) value.Value {
 	return result
 }
 
+// GoString returns the string of a short Go text of the engine.
+func GoString(g string) value.String {
+	s, _ := value.FromGo(g)
+	return s
+}
+
 func OrdinaryToPrimitive(a *Agent, o *Object, hint Hint) value.Value {
 	order := [2]value.Key{keyValueOf, keyToString}
 	if hint == HintString {
@@ -149,7 +155,7 @@ func toNumberSlow(a *Agent, val value.Value) float64 {
 
 // ToIntegerOrInfinity returns val without its fraction, and 0 for NaN.
 func ToIntegerOrInfinity(a *Agent, val value.Value) float64 {
-	return value.IntegerOrInfinity(ToNumber(a, val))
+	return value.ToIntegerOrInfinity(ToNumber(a, val))
 }
 
 // ToBigInt returns val as a BigInt, and throws TypeError for a value that has no BigInt and SyntaxError for a string
@@ -203,12 +209,6 @@ func ToString(a *Agent, val value.Value) value.String {
 	return value.Empty()
 }
 
-// GoString returns the string of a short Go text of the engine.
-func GoString(g string) value.String {
-	s, _ := value.FromGo(g)
-	return s
-}
-
 // Concat joins strings and throws RangeError past the maximum length.
 func Concat(a *Agent, parts ...value.String) value.String {
 	s, ok := value.ConcatN(parts...)
@@ -234,7 +234,7 @@ func ToObject(a *Agent, val value.Value, role string) *Object {
 	case value.KindNumber:
 		return newWrapper(a, r.Intrinsic(NumberPrototype), numberKind, val)
 	case value.KindString:
-		return newStringObject(a, r.Intrinsic(StringPrototype), val.Str())
+		return stringCreate(a, r.Intrinsic(StringPrototype), val.Str())
 	case value.KindSymbol:
 		return newWrapper(a, r.Intrinsic(SymbolPrototype), symbolKind, val)
 	case value.KindBigInt:

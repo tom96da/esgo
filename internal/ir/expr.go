@@ -46,9 +46,9 @@ type Member struct {
 type SuperMember struct {
 	Meta
 
-	Home Ref // A home object binding, own or captured.
-	This Ref // A this binding, own or captured.
-	Key  Expr
+	HomeObject Ref // A home object binding, own or captured.
+	This       Ref // A this binding, own or captured.
+	Key        Expr
 }
 
 // PrivateMember is the reference Obj.#name.
@@ -110,15 +110,16 @@ type DirectEval struct {
 
 	// The name eval, or in the normal form a temporary holding the reference of a dynamic name, which gives the this
 	// value of an ordinary call.
-	Callee           Ref
-	CalleeValue      Expr   // The callee value read earlier, when the normal form keeps it across a suspension.
-	Args             []Expr // May contain *Spread.
-	Visible          []EvalBinding
-	VarEnv           *Ref // Receives the var declarations of non-strict eval code, and nil means the global object.
-	Strict           bool
-	FuncKind         FuncKind // Of the closest non-arrow function, which decides whether new.target and super work.
-	InClassFieldInit bool     // In a class field initializer, where eval code may not use arguments.
-	InParams         bool     // In the parameter list of the closest function, where eval may not declare arguments.
+	Callee                  Ref
+	CalleeValue             Expr   // The callee value read earlier, when the normal form keeps it across a suspension.
+	Args                    []Expr // May contain *Spread.
+	Visible                 []EvalBinding
+	VarEnv                  *Ref // Receives the var declarations of non-strict eval code, and nil means the global object.
+	Strict                  bool
+	FuncKind                FuncKind // Of the closest non-arrow function, which decides whether new.target and super work.
+	InClassFieldInitializer bool     // In a class field initializer, where eval code may not use arguments.
+	// In the parameter list of the closest function, where eval may not declare arguments.
+	InParams bool
 }
 
 type UnaryOp uint8
@@ -147,7 +148,7 @@ const (
 	BinaryExp BinaryOp = iota
 	BinaryMul
 	BinaryDiv
-	BinaryMod
+	BinaryRemainder
 	BinaryAdd
 	BinarySub
 	BinaryShl
@@ -182,7 +183,7 @@ type LogicalOp uint8
 const (
 	LogicalAnd LogicalOp = iota
 	LogicalOr
-	LogicalNullish
+	LogicalCoalesce
 )
 
 // Logical short-circuits and gives the value of one of its operands.
@@ -223,7 +224,7 @@ const (
 	AssignCompound                 // An operator with =, which Assign.Bin names.
 	AssignAnd                      // &&=
 	AssignOr                       // ||=
-	AssignNullish                  // ??=
+	AssignCoalesce                 // ??=
 )
 
 // Assign evaluates the reference Target once and gives the stored value, or the current value without storing when a

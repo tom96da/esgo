@@ -18,14 +18,13 @@ import (
 // RegExp (Regular Expression) Objects (22.2).
 
 // regExpObject is a RegExp with its [[RegExpMatcher]]. The matcher always gives the positions of the groups, so it
-// has the d flag whether flags, the [[OriginalFlags]], have it or not. A call of it for Latin-1 text and one for
-// UTF-16 text each have a listener of their own, which avoids an allocation for one that they share.
+// has the d flag whether the [[OriginalFlags]] have it or not.
 type regExpObject struct {
 	es.Object
 
-	matcher *re7es.Regexp
-	flags   re7es.Flag
-	text    string // The [[OriginalFlags]] as they were written.
+	matcher       *re7es.Regexp
+	flags         re7es.Flag
+	originalFlags string // As they were written.
 }
 
 var regExpKind = &es.ObjectKind{Name: "RegExp"}
@@ -82,17 +81,17 @@ func asRegExpPrototype(_ *es.Agent, v value.Value) (regExpPrototype, bool) {
 	return regExpPrototype{obj}, obj != nil
 }
 
-// regExpSource is the this value of the getters of the source and the flags, which is a RegExp, or nothing for
-// %RegExp.prototype%.
-type regExpSource struct{ *regExpObject }
+// regExpOrPrototype is the this value of the getters of the source and the flags, which is a RegExp, or nothing for
+// regExpOrPrototype is a RegExp, or nil for %RegExp.prototype%.
+type regExpOrPrototype struct{ *regExpObject }
 
-func asRegExpSource(a *es.Agent, v value.Value) (regExpSource, bool) {
+func asRegExpOrPrototype(a *es.Agent, v value.Value) (regExpOrPrototype, bool) {
 	obj := es.ObjectOf(v)
 	if obj != nil && obj == a.Realm().Intrinsic(es.RegExpPrototype) {
-		return regExpSource{}, true
+		return regExpOrPrototype{}, true
 	}
 	re, ok := asRegExp(a, v)
-	return regExpSource{re}, ok
+	return regExpOrPrototype{re}, ok
 }
 
 var regExpBuiltin = es.BuiltinClass{
@@ -130,19 +129,19 @@ var regExpBuiltin = es.BuiltinClass{
 				{Name: "exec", Value: es.RegExpPrototypeExec},
 				{Name: "compile", Length: 2, Method: (*regExpObject).compile},
 			},
-			Also: &es.Methods[regExpSource]{
-				This: asRegExpSource,
+			Also: &es.Methods[regExpOrPrototype]{
+				This: asRegExpOrPrototype,
 				What: "a RegExp",
-				Properties: []es.Property[regExpSource]{
-					{Name: "dotAll", Getter: regExpSource.dotAll},
-					{Name: "global", Getter: regExpSource.global},
-					{Name: "hasIndices", Getter: regExpSource.hasIndices},
-					{Name: "ignoreCase", Getter: regExpSource.ignoreCase},
-					{Name: "multiline", Getter: regExpSource.multiline},
-					{Name: "source", Getter: regExpSource.source},
-					{Name: "sticky", Getter: regExpSource.sticky},
-					{Name: "unicode", Getter: regExpSource.unicode},
-					{Name: "unicodeSets", Getter: regExpSource.unicodeSets},
+				Properties: []es.Property[regExpOrPrototype]{
+					{Name: "dotAll", Getter: regExpOrPrototype.dotAll},
+					{Name: "global", Getter: regExpOrPrototype.global},
+					{Name: "hasIndices", Getter: regExpOrPrototype.hasIndices},
+					{Name: "ignoreCase", Getter: regExpOrPrototype.ignoreCase},
+					{Name: "multiline", Getter: regExpOrPrototype.multiline},
+					{Name: "source", Getter: regExpOrPrototype.source},
+					{Name: "sticky", Getter: regExpOrPrototype.sticky},
+					{Name: "unicode", Getter: regExpOrPrototype.unicode},
+					{Name: "unicodeSets", Getter: regExpOrPrototype.unicodeSets},
 				},
 			},
 		},
@@ -200,7 +199,7 @@ func (obj *regExpObject) initialize(a *es.Agent, flags string, compile func(set 
 	if err != nil {
 		throwPatternError(a, err)
 	}
-	obj.matcher, obj.flags, obj.text = matcher, set, flags
+	obj.matcher, obj.flags, obj.originalFlags = matcher, set, flags
 	setLastIndex(a, &obj.Object, 0)
 }
 
@@ -222,14 +221,14 @@ func regExpLiteral(a *es.Agent, pattern, flags value.String, site *any) *es.Obje
 	first, ok := (*site).(*regExpObject)
 	if !ok {
 		regExpInitialize(a, obj, pattern.Value(), flags.Value())
-		*site = &regExpObject{matcher: obj.matcher, flags: obj.flags, text: obj.text}
+		*site = &regExpObject{matcher: obj.matcher, flags: obj.flags, originalFlags: obj.originalFlags}
 		return &obj.Object
 	}
 	matcher, err := first.matcher.Clone()
 	if err != nil {
 		throwPatternError(a, err)
 	}
-	obj.matcher, obj.flags, obj.text = matcher, first.flags, first.text
+	obj.matcher, obj.flags, obj.originalFlags = matcher, first.flags, first.originalFlags
 	return &obj.Object
 }
 
@@ -256,7 +255,7 @@ func (regExpConstructor) construct(a *es.Agent, args []value.Value, newTarget *e
 		}
 	}
 	if from, ok := asRegExp(a, pattern); ok {
-		matcher, flagsText := from.matcher, from.text
+		matcher, flagsText := from.matcher, from.originalFlags
 		obj := regExpAlloc(a, newTarget)
 		if !flags.IsUndefined() {
 			flagsText = es.ToString(a, flags).ToWTF8()
@@ -301,7 +300,7 @@ func (regExpConstructor) escape(a *es.Agent, args []value.Value) value.Value {
 func (ctor regExpConstructor) species(*es.Agent) value.Value { return ctor.this }
 
 func (obj *regExpObject) exec(a *es.Agent, args []value.Value) value.Value {
-	return orNull(obj.builtinExec(a, es.ToString(a, es.Argument(args, 0))))
+	return orNull(obj.regExpBuiltinExec(a, es.ToString(a, es.Argument(args, 0))))
 }
 
 func (obj regExpPrototype) flags(a *es.Agent) value.Value {
@@ -314,33 +313,43 @@ func (obj regExpPrototype) flags(a *es.Agent) value.Value {
 	return goValue(flags.String())
 }
 
-func (obj regExpSource) dotAll(*es.Agent) value.Value     { return obj.hasFlag(re7es.DotAll) }
-func (obj regExpSource) global(*es.Agent) value.Value     { return obj.hasFlag(re7es.Global) }
-func (obj regExpSource) hasIndices(*es.Agent) value.Value { return obj.hasFlag(re7es.HasIndices) }
-func (obj regExpSource) ignoreCase(*es.Agent) value.Value { return obj.hasFlag(re7es.IgnoreCase) }
-func (obj regExpSource) multiline(*es.Agent) value.Value  { return obj.hasFlag(re7es.Multiline) }
+func (re regExpOrPrototype) dotAll(*es.Agent) value.Value { return re.regExpHasFlag(re7es.DotAll) }
+func (re regExpOrPrototype) global(*es.Agent) value.Value { return re.regExpHasFlag(re7es.Global) }
+func (re regExpOrPrototype) hasIndices(*es.Agent) value.Value {
+	return re.regExpHasFlag(re7es.HasIndices)
+}
 
-func (obj regExpSource) source(a *es.Agent) value.Value {
-	if obj.regExpObject == nil {
+func (re regExpOrPrototype) ignoreCase(*es.Agent) value.Value {
+	return re.regExpHasFlag(re7es.IgnoreCase)
+}
+
+func (re regExpOrPrototype) multiline(*es.Agent) value.Value {
+	return re.regExpHasFlag(re7es.Multiline)
+}
+
+func (re regExpOrPrototype) source(a *es.Agent) value.Value {
+	if re.regExpObject == nil {
 		return goValue("(?:)")
 	}
-	s, ok := value.FromWTF8(obj.matcher.Source())
+	s, ok := value.FromWTF8(re.matcher.Source())
 	if !ok {
 		es.ThrowInvalidStringLength(a)
 	}
 	return s.Value()
 }
 
-func (obj regExpSource) sticky(*es.Agent) value.Value      { return obj.hasFlag(re7es.Sticky) }
-func (obj regExpSource) unicode(*es.Agent) value.Value     { return obj.hasFlag(re7es.Unicode) }
-func (obj regExpSource) unicodeSets(*es.Agent) value.Value { return obj.hasFlag(re7es.UnicodeSets) }
+func (re regExpOrPrototype) sticky(*es.Agent) value.Value  { return re.regExpHasFlag(re7es.Sticky) }
+func (re regExpOrPrototype) unicode(*es.Agent) value.Value { return re.regExpHasFlag(re7es.Unicode) }
 
-// hasFlag is RegExpHasFlag.
-func (obj regExpSource) hasFlag(flag re7es.Flag) value.Value {
-	if obj.regExpObject == nil {
+func (re regExpOrPrototype) unicodeSets(*es.Agent) value.Value {
+	return re.regExpHasFlag(re7es.UnicodeSets)
+}
+
+func (re regExpOrPrototype) regExpHasFlag(flag re7es.Flag) value.Value {
+	if re.regExpObject == nil {
 		return value.Undefined()
 	}
-	return value.Bool(obj.flags&flag != 0)
+	return value.Bool(re.flags&flag != 0)
 }
 
 func (obj regExpPrototype) test(a *es.Agent, args []value.Value) value.Value {
@@ -389,7 +398,7 @@ func regExpExec(a *es.Agent, obj *es.Object, s value.String) *es.Object {
 	if !ok {
 		a.ThrowTypeError(es.NotA("an object without a callable exec method", obj.Value(), "a RegExp"))
 	}
-	return re.builtinExec(a, s)
+	return re.regExpBuiltinExec(a, s)
 }
 
 // unmodifiedRegExp returns the RegExp of obj when RegExpExec of obj would find the built-in exec, through data
@@ -413,8 +422,8 @@ func unmodifiedExec(a *es.Agent) bool {
 	return ok && exec.IsData() && es.ObjectOf(exec.Value) == r.Intrinsic(es.RegExpPrototypeExec)
 }
 
-// builtinExec is RegExpBuiltinExec, which returns nil for no match.
-func (obj *regExpObject) builtinExec(a *es.Agent, s value.String) *es.Object {
+// regExpBuiltinExec returns nil where the specification returns null.
+func (obj *regExpObject) regExpBuiltinExec(a *es.Agent, s value.String) *es.Object {
 	var match *regExpMatch
 	if !obj.withLastIndex(a, s, func(lastIndex int) (int, bool) {
 		if match = obj.execFrom(a, s, lastIndex); match == nil {
@@ -516,13 +525,13 @@ func (obj *regExpObject) matchArray(a *es.Agent, s value.String, match *regExpMa
 
 // groupsObject makes the object of the named groups with the name and the value that of gives for each, or undefined
 // without any.
-func groupsObject[G any](a *es.Agent, groups []G, of func(group G) (string, value.Value)) value.Value {
+func groupsObject[G any](a *es.Agent, groups []G, nameAndValue func(group G) (string, value.Value)) value.Value {
 	if groups == nil {
 		return value.Undefined()
 	}
-	obj := es.NewObject(a, nil)
+	obj := es.OrdinaryObjectCreate(a, nil)
 	for _, group := range groups {
-		name, v := of(group)
+		name, v := nameAndValue(group)
 		es.CreateDataPropertyOrThrow(a, obj, value.KeyFromGo(name), v)
 	}
 	return obj.Value()
@@ -545,6 +554,6 @@ func (obj *regExpObject) compile(a *es.Agent, args []value.Value) value.Value {
 	if flags := es.Argument(args, 1); !flags.IsUndefined() {
 		a.ThrowTypeError(es.NotA("the flags of RegExp.prototype.compile with a RegExp", flags, "undefined"))
 	}
-	obj.initialize(a, from.text, func(re7es.Flag) (*re7es.Regexp, error) { return from.matcher.Clone() })
+	obj.initialize(a, from.originalFlags, func(re7es.Flag) (*re7es.Regexp, error) { return from.matcher.Clone() })
 	return obj.Value()
 }

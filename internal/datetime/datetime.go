@@ -104,7 +104,7 @@ const (
 
 // daysBeforeMonth has the days of a common year before each month.
 //
-//nolint:gochecknoglobals // a fixed table
+//nolint:gochecknoglobals // a table that nothing writes to
 var daysBeforeMonth = [monthsPerYear + 1]int{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365}
 
 func firstDayOfMonth(month int, leap bool) int {

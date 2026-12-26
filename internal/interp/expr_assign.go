@@ -16,7 +16,7 @@ func (cp *compiler) assign(node *ir.Assign) expr {
 		b := cp.binding(identRef(node.Target))
 		return func(frm *frame) value.Value {
 			v := val(frm)
-			b.initialize(frm, v)
+			b.initializeBinding(frm, v)
 			return v
 		}
 	case ir.AssignSet:
@@ -30,7 +30,7 @@ func (cp *compiler) assign(node *ir.Assign) expr {
 			r.putValue(frm, v)
 			return v
 		}
-	case ir.AssignAnd, ir.AssignOr, ir.AssignNullish:
+	case ir.AssignAnd, ir.AssignOr, ir.AssignCoalesce:
 	}
 	ref, op := cp.reference(node.Target), node.Op
 	return func(frm *frame) value.Value {
@@ -45,7 +45,7 @@ func (cp *compiler) assign(node *ir.Assign) expr {
 			if es.ToBoolean(old) {
 				return old
 			}
-		case ir.AssignNullish:
+		case ir.AssignCoalesce:
 			if !old.IsNullish() {
 				return old
 			}
@@ -86,7 +86,7 @@ func (cp *compiler) assignSet(target ir.Expr, val expr) expr {
 		}
 	}
 	return func(frm *frame) value.Value {
-		p := b.resolve(frm)
+		p := b.resolveBinding(frm)
 		v := val(frm)
 		b.putAt(frm, p, v)
 		return v

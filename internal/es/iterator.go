@@ -238,7 +238,7 @@ func EachIteratorValue(a *Agent, rec *IteratorRecord, visit func(v value.Value, 
 
 // CreateIteratorResultObject returns a new object whose value and done properties hold v and done.
 func CreateIteratorResultObject(a *Agent, v value.Value, done bool) *Object {
-	o := NewObject(a, a.realm.Intrinsic(ObjectPrototype))
+	o := OrdinaryObjectCreate(a, a.realm.Intrinsic(ObjectPrototype))
 	o.store(keyValue, DataDescriptor(v, AttrDefault), false)
 	o.store(keyDone, DataDescriptor(value.Bool(done), AttrDefault), false)
 	return o

@@ -26,9 +26,9 @@ var generatorFunctionBuiltin = es.BuiltinClass{
 		Intrinsic: es.GeneratorFunctionPrototype,
 		Proto:     es.FunctionPrototype,
 		Properties: []es.Property[struct{}]{
-			{Name: "constructor", Value: es.GeneratorFunctionConstructor, Attrs: es.ConfigurableOnly},
-			{Name: "prototype", Value: es.GeneratorPrototype, Attrs: es.ConfigurableOnly},
-			{Symbol: value.SymbolToStringTag, Value: "GeneratorFunction", Attrs: es.ConfigurableOnly},
+			{Name: "constructor", Value: es.GeneratorFunctionConstructor, Attrs: es.ConfigurableAttrs},
+			{Name: "prototype", Value: es.GeneratorPrototype, Attrs: es.ConfigurableAttrs},
+			{Symbol: value.SymbolToStringTag, Value: "GeneratorFunction", Attrs: es.ConfigurableAttrs},
 		},
 	},
 }
@@ -49,9 +49,9 @@ var asyncGeneratorFunctionBuiltin = es.BuiltinClass{
 		Intrinsic: es.AsyncGeneratorFunctionPrototype,
 		Proto:     es.FunctionPrototype,
 		Properties: []es.Property[struct{}]{
-			{Name: "constructor", Value: es.AsyncGeneratorFunctionConstructor, Attrs: es.ConfigurableOnly},
-			{Name: "prototype", Value: es.AsyncGeneratorPrototype, Attrs: es.ConfigurableOnly},
-			{Symbol: value.SymbolToStringTag, Value: "AsyncGeneratorFunction", Attrs: es.ConfigurableOnly},
+			{Name: "constructor", Value: es.AsyncGeneratorFunctionConstructor, Attrs: es.ConfigurableAttrs},
+			{Name: "prototype", Value: es.AsyncGeneratorPrototype, Attrs: es.ConfigurableAttrs},
+			{Symbol: value.SymbolToStringTag, Value: "AsyncGeneratorFunction", Attrs: es.ConfigurableAttrs},
 		},
 	},
 }
@@ -72,8 +72,8 @@ var asyncFunctionBuiltin = es.BuiltinClass{
 		Intrinsic: es.AsyncFunctionPrototype,
 		Proto:     es.FunctionPrototype,
 		Properties: []es.Property[struct{}]{
-			{Name: "constructor", Value: es.AsyncFunctionConstructor, Attrs: es.ConfigurableOnly},
-			{Symbol: value.SymbolToStringTag, Value: "AsyncFunction", Attrs: es.ConfigurableOnly},
+			{Name: "constructor", Value: es.AsyncFunctionConstructor, Attrs: es.ConfigurableAttrs},
+			{Symbol: value.SymbolToStringTag, Value: "AsyncFunction", Attrs: es.ConfigurableAttrs},
 		},
 	},
 }

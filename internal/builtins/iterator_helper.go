@@ -48,33 +48,33 @@ func (helper *iteratorHelper) Resume(a *es.Agent, t es.CompletionType, _ value.V
 	return result, done
 }
 
-type iteratorHelperObject struct{ *es.Generator }
+type iteratorHelperPrototype struct{ *es.Generator }
 
-// asIteratorHelperObject returns the Iterator Helper in v, and false when v is none.
-func asIteratorHelperObject(_ *es.Agent, v value.Value) (iteratorHelperObject, bool) {
+// asIteratorHelperPrototype returns the Iterator Helper in v, and false when v is none.
+func asIteratorHelperPrototype(_ *es.Agent, v value.Value) (iteratorHelperPrototype, bool) {
 	gen := es.GeneratorOf(v)
-	return iteratorHelperObject{gen}, gen != nil && gen.Brand == iteratorHelperBrand
+	return iteratorHelperPrototype{gen}, gen != nil && gen.Brand == iteratorHelperBrand
 }
 
-var iteratorHelperPrototypeBuiltin = es.BuiltinObject[iteratorHelperObject]{
+var iteratorHelperPrototypeBuiltin = es.BuiltinObject[iteratorHelperPrototype]{
 	Name:      "%IteratorHelperPrototype%",
 	Intrinsic: es.IteratorHelperPrototype,
 	Proto:     es.IteratorPrototype,
-	This:      asIteratorHelperObject,
+	This:      asIteratorHelperPrototype,
 	What:      "an Iterator Helper",
-	Properties: []es.Property[iteratorHelperObject]{
-		{Name: "next", Method: iteratorHelperObject.next},
-		{Name: "return", Method: iteratorHelperObject.returnValue},
-		{Symbol: value.SymbolToStringTag, Value: iteratorHelperBrand, Attrs: es.ConfigurableOnly},
+	Properties: []es.Property[iteratorHelperPrototype]{
+		{Name: "next", Method: iteratorHelperPrototype.next},
+		{Name: "return", Method: iteratorHelperPrototype.returnValue},
+		{Symbol: value.SymbolToStringTag, Value: iteratorHelperBrand, Attrs: es.ConfigurableAttrs},
 	},
 }
 
-func (recv iteratorHelperObject) next(a *es.Agent, _ []value.Value) value.Value {
+func (recv iteratorHelperPrototype) next(a *es.Agent, _ []value.Value) value.Value {
 	return es.GeneratorResume(a, recv.Value(), value.Undefined(), iteratorHelperBrand)
 }
 
 // returnValue is the return method.
-func (recv iteratorHelperObject) returnValue(a *es.Agent, _ []value.Value) value.Value {
+func (recv iteratorHelperPrototype) returnValue(a *es.Agent, _ []value.Value) value.Value {
 	gen := recv.Generator
 	if helper, ok := gen.Body.(*iteratorHelper); ok && gen.State == es.GeneratorSuspendedStart {
 		gen.State, gen.Body = es.GeneratorCompleted, nil

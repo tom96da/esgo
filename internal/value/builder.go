@@ -253,7 +253,7 @@ func anyWide(units []uint16) bool {
 
 // copyFlat returns the units of s in a payload of their own.
 func copyFlat(s String) String {
-	if s.rope() {
+	if s.isRope() {
 		return flatten(s)
 	}
 	return s.copyUnits(0, s.Len())

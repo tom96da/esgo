@@ -10,9 +10,9 @@ import "github.com/tom96da/esgo/internal/value"
 // start had.
 type ForInIterator struct {
 	obj     *Object
+	visited map[value.Key]bool
 	keys    []value.Key
 	index   int
-	visited map[value.Key]bool
 }
 
 // EnumerateObjectProperties returns the iterator over the enumerable string keys of o and its prototypes, which

@@ -20,7 +20,7 @@ type unaryFunc func(a *es.Agent, v value.Value) value.Value
 
 // opTable holds the compilers of the operations, built on first use, as they refer back to the compiler.
 //
-//nolint:gochecknoglobals // a fixed table, in the order of the IR's operations
+//nolint:gochecknoglobals // a table that nothing writes to
 var opTable struct {
 	once      sync.Once
 	compilers map[ir.Op]opCompiler
@@ -98,13 +98,13 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 			return x.Dispose(frm.agent)
 		}),
 		ir.OpDisposeHasMethod: internalOf(func(_ *frame, x *es.DisposableResource, _ []value.Value) value.Value {
-			return value.Bool(x.HasMethod())
+			return value.Bool(x.HasDisposeMethod())
 		}),
 		ir.OpDisposeIsAsync: internalOf(func(_ *frame, x *es.DisposableResource, _ []value.Value) value.Value {
-			return value.Bool(x.Async)
+			return value.Bool(x.Kind == es.AsyncDispose)
 		}),
 		ir.OpDisposeNext: internalOf(disposeNext),
-		ir.OpDisposeResources: internalOf(func(frm *frame, x *es.DisposeCapability, args []value.Value) value.Value {
+		ir.OpDisposeResources: internalOf(func(frm *frame, x *es.DisposableResourceStack, args []value.Value) value.Value {
 			x.DisposeResources(frm.agent, es.ToBoolean(args[0]), args[1])
 			return value.Undefined()
 		}),
@@ -119,7 +119,7 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 			return es.CreateArrayFromList(frm.agent, list).Value()
 		}),
 		ir.OpNewDisposableResourceStack: func(*compiler, *ir.OpCall) expr {
-			return func(*frame) value.Value { return internal(&es.DisposeCapability{}) }
+			return func(*frame) value.Value { return internal(&es.DisposableResourceStack{}) }
 		},
 		ir.OpSetFunctionName:      compileSetFunctionName,
 		ir.OpGetTemplateObject:    compileGetTemplateObject,
@@ -249,16 +249,19 @@ func iteratorCallNext(frm *frame, rec *es.IteratorRecord, args []value.Value) va
 
 func compileAddDisposableResource(cp *compiler, call *ir.OpCall) expr {
 	stack, v, name := cp.expr(call.Args[0]), cp.expr(call.Args[1]), call.SourceName
-	async := litString(call.Args[2]) == "async-dispose"
+	kind := es.SyncDispose
+	if litString(call.Args[2]) == "async-dispose" {
+		kind = es.AsyncDispose
+	}
 	return func(frm *frame) value.Value {
-		dc, _ := es.InternalOf(stack(frm)).V.(*es.DisposeCapability)
-		dc.AddDisposableResource(frm.agent, v(frm), async, name)
+		dc, _ := es.InternalOf(stack(frm)).V.(*es.DisposableResourceStack)
+		dc.AddDisposableResource(frm.agent, v(frm), kind, name)
 		return value.Undefined()
 	}
 }
 
 // disposeNext gives the last resource, removed from the scope, and undefined when none is left.
-func disposeNext(_ *frame, dc *es.DisposeCapability, _ []value.Value) value.Value {
+func disposeNext(_ *frame, dc *es.DisposableResourceStack, _ []value.Value) value.Value {
 	if r := dc.Pop(); r != nil {
 		return internal(r)
 	}
@@ -317,42 +320,19 @@ func compileImportCall(cp *compiler, call *ir.OpCall) expr {
 		options = cp.expr(call.Args[1])
 	}
 	return func(frm *frame) value.Value {
-		a := frm.agent
-		referrer := frm.fn.unit.referrer
-		if referrer.Module == nil && referrer.Script == nil {
-			referrer.Realm = a.Realm()
-		}
 		spec := specifier(frm)
 		opts := value.Undefined()
 		if options != nil {
 			opts = options(frm)
 		}
-		capability := es.NewPromiseCapabilityIntrinsic(a)
-		var request ir.ModuleRequest
-		thrown := a.Catch(func() {
-			request.Specifier = es.ToString(a, spec).ToWTF8()
-			request.Attributes = exec.ImportAttributes(a, opts, frm.fn.in.state.Hooks.ImportAttributes)
-		})
-		if thrown != nil {
-			es.Call(a, capability.Reject, value.Undefined(), thrown.Value)
-			return capability.Promise.Value()
-		}
 		in := frm.fn.in
-		exec.HostLoadImportedModule(a, in.state, referrer, request, exec.ImportPayload(capability, in.state, in))
-		return capability.Promise.Value()
+		return exec.EvaluateImportCall(frm.agent, in.state, in, frm.fn.unit.referrer, spec, opts)
 	}
 }
 
 func compileImportMeta(cp *compiler, _ *ir.OpCall) expr {
 	return func(frm *frame) value.Value {
-		m := cp.unit.module
-		if m.ImportMeta == nil {
-			m.ImportMeta = es.NewObject(frm.agent, nil)
-			if hook := frm.fn.in.state.Hooks.ImportMeta; hook != nil {
-				hook(frm.agent, m.ImportMeta, m)
-			}
-		}
-		return m.ImportMeta.Value()
+		return exec.ImportMeta(frm.agent, frm.fn.in.state, cp.unit.module).Value()
 	}
 }
 

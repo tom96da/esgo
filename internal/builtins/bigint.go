@@ -16,13 +16,13 @@ import (
 // bigIntConstructor is the BigInt constructor. Its methods are the functions of BigInt.
 type bigIntConstructor struct{}
 
-// bigIntValue is the BigInt that the this value of a method of BigInt.prototype is or wraps.
-type bigIntValue struct{ value.Value }
+// bigIntPrototype is the BigInt that the this value of a method of BigInt.prototype is or wraps.
+type bigIntPrototype struct{ value.Value }
 
 // thisBigIntValue is ThisBigIntValue, and returns false where that throws.
-func thisBigIntValue(_ *es.Agent, v value.Value) (bigIntValue, bool) {
+func thisBigIntValue(_ *es.Agent, v value.Value) (bigIntPrototype, bool) {
 	p, ok := primitiveOf(v, value.KindBigInt)
-	return bigIntValue{p}, ok
+	return bigIntPrototype{p}, ok
 }
 
 var bigIntBuiltin = es.BuiltinClass{
@@ -37,16 +37,16 @@ var bigIntBuiltin = es.BuiltinClass{
 			{Name: "prototype", Value: es.BigIntPrototype, Attrs: es.ConstantAttrs},
 		},
 	},
-	Prototype: &es.BuiltinObject[bigIntValue]{
+	Prototype: &es.BuiltinObject[bigIntPrototype]{
 		Intrinsic: es.BigIntPrototype,
 		This:      thisBigIntValue,
 		What:      "a BigInt",
-		Properties: []es.Property[bigIntValue]{
+		Properties: []es.Property[bigIntPrototype]{
 			{Name: "constructor", Value: es.BigIntConstructor},
-			{Name: "toLocaleString", Method: bigIntValue.toLocaleString},
-			{Name: "toString", Method: bigIntValue.toString},
-			{Name: "valueOf", Method: bigIntValue.valueOf},
-			{Symbol: value.SymbolToStringTag, Value: "BigInt", Attrs: es.ConfigurableOnly},
+			{Name: "toLocaleString", Method: bigIntPrototype.toLocaleString},
+			{Name: "toString", Method: bigIntPrototype.toString},
+			{Name: "valueOf", Method: bigIntPrototype.valueOf},
+			{Symbol: value.SymbolToStringTag, Value: "BigInt", Attrs: es.ConfigurableAttrs},
 		},
 	},
 }
@@ -103,15 +103,15 @@ func (bigIntConstructor) asUintN(a *es.Agent, args []value.Value) value.Value {
 	return value.FromBigInt(moduloPower(a, es.ToBigInt(a, es.Argument(args, 1)), bits))
 }
 
-func (b bigIntValue) toLocaleString(a *es.Agent, _ []value.Value) value.Value {
+func (b bigIntPrototype) toLocaleString(a *es.Agent, _ []value.Value) value.Value {
 	return es.ToString(a, b.Value).Value()
 }
 
-func (b bigIntValue) toString(a *es.Agent, args []value.Value) value.Value {
+func (b bigIntPrototype) toString(a *es.Agent, args []value.Value) value.Value {
 	radix := toRadix(a, es.Argument(args, 0), "the radix of BigInt.prototype.toString")
 	return es.BigIntToString(a, b.BigInt(), radix).Value()
 }
 
-func (b bigIntValue) valueOf(_ *es.Agent, _ []value.Value) value.Value {
+func (b bigIntPrototype) valueOf(_ *es.Agent, _ []value.Value) value.Value {
 	return b.Value
 }

@@ -47,7 +47,7 @@ func (l *lowerer) element(node syntax.Node, value func() ir.Expr, name string, m
 	target := node
 	var initializer syntax.Expr
 	if ap, ok := node.(*syntax.AssignPattern); ok {
-		target, initializer = ap.Target, ap.Default
+		target, initializer = ap.Target, ap.Initializer
 	}
 	put := l.prepare(target, name, mode, out)
 	v := value()
@@ -191,13 +191,13 @@ func (l *lowerer) arrayPattern(t *syntax.ArrayPattern, value ir.Expr, name strin
 		return
 	}
 	cs := &ir.Scope{}
-	e := l.fn.f.NewLocal(cs, "%e", ir.LocalTemp, p)
+	e := l.funcCtx.f.NewLocal(cs, "%e", ir.LocalTemp, p)
 	catch := block(p, cs,
 		ifStmt(not(op(ir.OpIteratorDone, p, l.use(iter, p)), p),
 			exprStmt(op(ir.OpIteratorCloseOnThrow, p, l.use(iter, p))), p),
 		throw(l.use(e, p), p))
 	try := &ir.Try{Meta: ir.Meta{P: p}, Body: block(p, nil, inner...), CatchParam: e, Catch: catch}
-	if !l.fn.f.Generator || l.fn.inParams {
+	if !l.funcCtx.f.Generator || l.funcCtx.inParams {
 		*out = append(*out, try, closing())
 		return
 	}

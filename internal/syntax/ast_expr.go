@@ -85,7 +85,7 @@ const (
 	BinaryExp BinaryOp = iota
 	BinaryMul
 	BinaryDiv
-	BinaryMod
+	BinaryRemainder
 	BinaryAdd
 	BinarySub
 	BinaryShl
@@ -128,7 +128,7 @@ type LogicalOp uint8
 const (
 	LogicalAnd LogicalOp = iota
 	LogicalOr
-	LogicalNullish
+	LogicalCoalesce
 )
 
 // LogicalExpr is X && Y, X || Y or X ?? Y.
@@ -154,7 +154,7 @@ const (
 	AssignCompound                 // An operator with =, which AssignExpr.Binary names.
 	AssignAnd                      // The operator &&=.
 	AssignOr                       // The operator ||=.
-	AssignNullish                  // The operator ??=.
+	AssignCoalesce                 // The operator ??=.
 )
 
 // AssignExpr is an assignment. The Target of = is a pattern or a simple assignment target, and that of the other

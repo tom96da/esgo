@@ -15,12 +15,12 @@ func (an *analyzer) function(node *syntax.Function) {
 	outerScope, outerFn := an.cur, an.fn
 	function := &Function{
 		Node: node, Parent: outerFn, Strict: node.Strict, Arrow: node.Kind == syntax.FuncArrow,
-		ParamExprs: !node.SimpleParams, DirectEval: node.HasDirectEval,
+		ParamExprs: !node.SimpleParams, HasDirectEval: node.HasDirectEval,
 	}
 	an.info.Functions[node] = function
 	an.fn = function
 	if node.Name != nil && !node.Declaration && node.Kind == syntax.FuncNormal {
-		an.ownName(function, node.Name)
+		an.declareFunctionName(function, node.Name)
 	}
 	paramScope := an.push(KindParams, nil) // Info.Scopes keeps a function as a key for the block of an if branch.
 	paramScope.Node = node
@@ -38,8 +38,8 @@ func (an *analyzer) function(node *syntax.Function) {
 		an.bindingPattern(node.Rest, BindParam)
 	}
 	an.functionBody(function, node, params)
-	if function.DirectEval && function.Arguments != nil {
-		function.ArgsUsed = true
+	if function.HasDirectEval && function.Arguments != nil {
+		function.ArgumentsUsed = true
 	}
 	an.cur, an.fn = outerScope, outerFn
 }
@@ -54,11 +54,11 @@ func evalVars(function *Function, s *Scope, prefix string) *Binding {
 	return b
 }
 
-// ownName declares the name of a named function expression in a scope of its own.
-func (an *analyzer) ownName(function *Function, id *syntax.Identifier) {
+// declareFunctionName declares the name of a named function expression in a scope of its own.
+func (an *analyzer) declareFunctionName(function *Function, id *syntax.Identifier) {
 	ns := an.push(KindFunctionName, nil)
 	b := an.declare(ns, id.Name, BindFunctionName, false, id, id.Start)
-	function.SelfName = b
+	function.FunctionName = b
 	an.info.References[id] = &Reference{Binding: b, Function: function, Decl: true}
 }
 
@@ -179,7 +179,7 @@ func (an *analyzer) class(c *syntax.Class) {
 func (an *analyzer) declarePrivate(cs *Scope, decl *syntax.PrivateDecl) {
 	b := cs.Names[decl.Name]
 	if b == nil {
-		b = &Binding{Name: decl.Name, Kind: BindPrivate, Scope: cs, Function: an.fn, Pos: decl.Pos, Private: decl}
+		b = &Binding{Name: decl.Name, Kind: BindPrivateName, Scope: cs, Function: an.fn, Pos: decl.Pos, Private: decl}
 		cs.add(b)
 	}
 	b.Getter = b.Getter || decl.Kind == syntax.ElementGetter

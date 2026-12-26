@@ -157,7 +157,7 @@ func utf16ToGo(units []uint16, wtf8 bool) string {
 	for i := 0; i < len(units); i++ {
 		r := rune(units[i])
 		if chars.IsLead(units[i]) && i+1 < len(units) && chars.IsTrail(units[i+1]) {
-			r = chars.Combine(units[i], units[i+1])
+			r = chars.UTF16SurrogatePairToCodePoint(units[i], units[i+1])
 			i++
 		} else if chars.IsSurrogate(units[i]) {
 			if wtf8 {

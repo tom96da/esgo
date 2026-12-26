@@ -41,7 +41,7 @@ type indexedProperty struct {
 
 // accessorPair is what the slot of an accessor property holds, as an internal marker.
 type accessorPair struct {
-	get, set value.Value
+	getter, setter value.Value
 }
 
 type ordinary struct {
@@ -50,8 +50,8 @@ type ordinary struct {
 	inline [inlineSlots]value.Value
 }
 
-// NewObject accepts a nil prototype.
-func NewObject(a *Agent, proto *Object) *Object {
+// OrdinaryObjectCreate accepts a nil prototype.
+func OrdinaryObjectCreate(a *Agent, proto *Object) *Object {
 	o := &ordinary{}
 	o.shape = rootShape(a, proto, ordinaryKind)
 	o.slots = o.inline[:0:inlineSlots]
@@ -60,7 +60,7 @@ func NewObject(a *Agent, proto *Object) *Object {
 
 // OrdinaryCreateFromConstructor returns an ordinary object.
 func OrdinaryCreateFromConstructor(a *Agent, ctor *Object, fallback Intrinsic) *Object {
-	return NewObject(a, GetPrototypeFromConstructor(a, ctor, fallback))
+	return OrdinaryObjectCreate(a, GetPrototypeFromConstructor(a, ctor, fallback))
 }
 
 // GetPrototypeFromConstructor returns the prototype property of ctor, or the intrinsic fallback of ctor's realm when
@@ -143,5 +143,5 @@ func (o *Object) extension() *objectExt {
 func pairOf(v value.Value) *accessorPair { return (*accessorPair)(v.Pointer()) }
 
 func pairValue(get, set value.Value) value.Value {
-	return value.FromInternal(unsafe.Pointer(&accessorPair{get: get, set: set}))
+	return value.FromInternal(unsafe.Pointer(&accessorPair{getter: get, setter: set}))
 }

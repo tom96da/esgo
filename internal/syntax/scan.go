@@ -101,7 +101,7 @@ var punctuators = [utf8.RuneSelf][]punctuator{
 	'|': {{"||=", tokenBarBarAssign}, {"||", tokenBarBar}, {"|=", tokenBarAssign}, {"|", tokenBar}},
 	'^': {{"^=", tokenCaretAssign}, {"^", tokenCaret}},
 	'~': {{"~", tokenTilde}},
-	'?': {{"??=", tokenQuestionQuestionAssign}, {"??", tokenQuestionQuestion}, {"?.", tokenOptionalChain}, {
+	'?': {{"??=", tokenQuestionQuestionAssign}, {"??", tokenQuestionQuestion}, {"?.", tokenOptionalChainingPunctuator}, {
 		"?", tokenQuestion,
 	}},
 	':': {{":", tokenColon}},
@@ -116,7 +116,7 @@ func (s *scanner) scanPunctuator(c byte) {
 				continue
 			}
 			// An OptionalChainingPunctuator is not followed by a DecimalDigit, so that a?.5:b stays a conditional.
-			if p.kind == tokenOptionalChain && len(rest) > 2 && isDecimalDigit(rest[2]) {
+			if p.kind == tokenOptionalChainingPunctuator && len(rest) > 2 && isDecimalDigit(rest[2]) {
 				continue
 			}
 			s.tok.kind = p.kind
@@ -152,10 +152,10 @@ func (s *scanner) skipOne(newline bool) (bool, bool) {
 		s.pos++
 		return true, true
 	case c == '/' && s.startsWith(s.pos+1, "/"):
-		s.skipLineComment(s.pos + len("//"))
+		s.skipSingleLineComment(s.pos + len("//"))
 		return true, false
 	case c == '/' && s.startsWith(s.pos+1, "*"):
-		return true, s.skipBlockComment()
+		return true, s.skipMultiLineComment()
 	case c == '<' || c == '-':
 		return s.htmlComment(c, newline), false
 	case c < utf8.RuneSelf:
@@ -184,9 +184,9 @@ func (s *scanner) htmlComment(c byte, newline bool) bool {
 	case s.module:
 		return false
 	case c == '<' && s.startsWith(s.pos, "<!--"):
-		s.skipLineComment(s.pos + len("<!--"))
+		s.skipSingleLineComment(s.pos + len("<!--"))
 	case c == '-' && (newline || !s.scanned) && s.startsWith(s.pos, "-->"):
-		s.skipLineComment(s.pos + len("-->"))
+		s.skipSingleLineComment(s.pos + len("-->"))
 	default:
 		return false
 	}
@@ -197,16 +197,16 @@ func (s *scanner) startsWith(off int, prefix string) bool {
 	return off <= len(s.text) && strings.HasPrefix(s.text[off:], prefix)
 }
 
-// skipLineComment skips to the line terminator that ends a comment starting before off.
-func (s *scanner) skipLineComment(off int) {
+// skipSingleLineComment skips to the line terminator that ends a comment starting before off.
+func (s *scanner) skipSingleLineComment(off int) {
 	for off < len(s.text) && !isLineTerminatorAt(s.text, off) {
 		off++
 	}
 	s.pos = off
 }
 
-// skipBlockComment skips a MultiLineComment and reports whether it holds a line terminator.
-func (s *scanner) skipBlockComment() bool {
+// skipMultiLineComment reports whether the comment holds a line terminator.
+func (s *scanner) skipMultiLineComment() bool {
 	start := s.pos
 	end := strings.Index(s.text[start+len("/*"):], "*/")
 	if end < 0 {
@@ -278,7 +278,7 @@ func (s *scanner) scanIdentifierNameSlow(start, i int) (string, bool) {
 			escaped = true
 			r, size = s.identifierEscape(i)
 		}
-		ok := first && isIDStart(r) || !first && isIDPart(r)
+		ok := first && isIdentifierStartChar(r) || !first && isIdentifierPartChar(r)
 		switch {
 		case ok:
 		case s.text[i] == '\\':

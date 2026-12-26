@@ -32,16 +32,16 @@ func (p *parser) parseExportAll(start Pos) Stmt {
 		p.next()
 		decl.Exported = p.parseModuleExportName()
 	}
-	decl.Specifier, decl.Attributes = p.parseFromClause()
+	decl.ModuleSpecifier, decl.Attributes = p.parseFromClause()
 	p.semicolon()
 	decl.Span = p.span(start)
-	request := p.addRequest(decl.Specifier, decl.Attributes)
+	request := p.addRequest(decl.ModuleSpecifier, decl.Attributes)
 	if decl.Exported != nil {
 		p.addExport(ExportEntry{
-			ExportName: decl.Exported.Name, Request: request, Namespace: true, Pos: decl.Exported.Start,
+			ExportName: decl.Exported.Name, ModuleRequest: request, Namespace: true, Pos: decl.Exported.Start,
 		})
 	} else {
-		p.addExport(ExportEntry{Request: request, Star: true, Pos: start})
+		p.addExport(ExportEntry{ModuleRequest: request, Star: true, Pos: start})
 	}
 	return decl
 }
@@ -68,15 +68,15 @@ func (p *parser) parseExportNamed(start Pos) Stmt {
 	p.next()
 	request := -1
 	if p.isWord("from") {
-		decl.Specifier, decl.Attributes = p.parseFromClause()
-		request = p.addRequest(decl.Specifier, decl.Attributes)
+		decl.ModuleSpecifier, decl.Attributes = p.parseFromClause()
+		request = p.addRequest(decl.ModuleSpecifier, decl.Attributes)
 	} else {
 		p.checkReferencedBindings(locals)
 	}
 	p.semicolon()
 	decl.Span = p.span(start)
 	for _, s := range decl.Specifiers {
-		entry := ExportEntry{ExportName: s.Exported.Name, Request: request, Pos: s.Exported.Start}
+		entry := ExportEntry{ExportName: s.Exported.Name, ModuleRequest: request, Pos: s.Exported.Start}
 		if request < 0 {
 			entry.LocalName = s.Local.Name
 		} else {
@@ -133,7 +133,7 @@ func (p *parser) parseExportDefault(start Pos) Stmt {
 		p.semicolon()
 	}
 	decl.Span = p.span(start)
-	p.addExport(ExportEntry{ExportName: wordDefault, Request: -1, LocalName: local, Pos: start})
+	p.addExport(ExportEntry{ExportName: wordDefault, ModuleRequest: -1, LocalName: local, Pos: start})
 	return decl
 }
 
@@ -186,5 +186,5 @@ func (p *parser) addExportedBindings(decl Stmt) {
 
 // addLocalExport adds the export entry of a declaration that exports its own binding id.
 func (p *parser) addLocalExport(id *Identifier) {
-	p.addExport(ExportEntry{ExportName: id.Name, Request: -1, LocalName: id.Name, Pos: id.Start})
+	p.addExport(ExportEntry{ExportName: id.Name, ModuleRequest: -1, LocalName: id.Name, Pos: id.Start})
 }

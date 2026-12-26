@@ -289,7 +289,7 @@ func (s *scanner) atIdentifierPart() bool {
 		return c == '\\' || isASCIIIDPart(c)
 	}
 	r, _ := utf8.DecodeRuneInString(s.text[s.pos:])
-	return isIDPart(r)
+	return isIdentifierPartChar(r)
 }
 
 // templateRaw returns the TRV of template characters as they appear in the source, where CR and CRLF become LF.

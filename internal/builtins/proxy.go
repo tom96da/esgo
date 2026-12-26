@@ -39,15 +39,15 @@ func (proxyConstructor) construct(a *es.Agent, args []value.Value, newTarget *es
 
 func (proxyConstructor) revocable(a *es.Agent, args []value.Value) value.Value {
 	proxy := es.ProxyCreate(a, es.Argument(args, 0), es.Argument(args, 1), "Proxy.revocable")
-	revocable := proxy
+	revocableProxy := proxy
 	revoker := newAnonymousFunction(a, 0, func(*es.Agent, value.Value, []value.Value) value.Value {
-		if revocable != nil {
-			es.RevokeProxy(revocable)
-			revocable = nil // Keeps the revoker from holding the proxy.
+		if revocableProxy != nil {
+			es.RevokeProxy(revocableProxy)
+			revocableProxy = nil // Keeps the revoker from holding the proxy.
 		}
 		return value.Undefined()
 	})
-	result := es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype))
+	result := es.OrdinaryObjectCreate(a, a.Realm().Intrinsic(es.ObjectPrototype))
 	es.CreateDataPropertyOrThrow(a, result, keyProxy, proxy.Value())
 	es.CreateDataPropertyOrThrow(a, result, keyRevoke, revoker)
 	return result.Value()

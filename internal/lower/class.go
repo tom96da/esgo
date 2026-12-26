@@ -109,8 +109,8 @@ func (l *lowerer) classField(elem *syntax.ClassElement, classScope *scope.Scope,
 	ep := pos(elem)
 	switch {
 	case keyComputed(elem.Key, elem.Computed):
-		info.keyTemp = l.fn.f.NewLocal(class.Scope, "%key", ir.LocalTemp, ep)
-		r := ir.RefTo(l.fn.f, info.keyTemp)
+		info.keyTemp = l.funcCtx.f.NewLocal(class.Scope, "%key", ir.LocalTemp, ep)
+		r := ir.RefTo(l.funcCtx.f, info.keyTemp)
 		class.Elems = append(class.Elems, ir.ClassElem{
 			Kind: ir.ClassFieldKey, Static: elem.Static, Key: l.expr(asExpr(elem.Key)), KeyTemp: &r, P: ep,
 		})
@@ -129,9 +129,9 @@ func (l *lowerer) classField(elem *syntax.ClassElement, classScope *scope.Scope,
 func (l *lowerer) classInit(c *syntax.Class, fields []*field) *ir.Function {
 	function := l.newFunc(ir.FuncClassInit, "", c.Span)
 	function.Strict = true
-	ctx := l.enter(function)
+	funcCtx := l.enter(function)
 	defer l.leave()
-	ctx.temps = function.Body.Scope
+	funcCtx.temps = function.Body.Scope
 	this := specialLocal(function, ir.LocalThis)
 	for _, fieldDef := range fields {
 		elemPos := pos(fieldDef.el)
@@ -139,9 +139,9 @@ func (l *lowerer) classInit(c *syntax.Class, fields []*field) *ir.Function {
 			function.Body.List = append(function.Body.List, l.staticBlock(fieldDef.el.Value))
 			continue
 		}
-		ctx.inFieldInit = true
+		funcCtx.inClassFieldInitializer = true
 		value := l.fieldValue(fieldDef)
-		ctx.inFieldInit = false
+		funcCtx.inClassFieldInitializer = false
 		var define *ir.OpCall
 		switch {
 		case fieldDef.private != nil:
@@ -194,7 +194,7 @@ func (l *lowerer) staticBlock(node *syntax.Function) ir.Stmt {
 		switch {
 		case b.Kind != scope.BindArguments:
 			l.declare(s, b)
-		case blockFn.ArgsUsed:
+		case blockFn.ArgumentsUsed:
 			args := l.declare(s, b)
 			args.Boxed = true
 			list = append(list, exprStmt(set(l.use(args, p), op(ir.OpCreateUnmappedArgumentsObject, p), p)))
@@ -202,7 +202,7 @@ func (l *lowerer) staticBlock(node *syntax.Function) ir.Stmt {
 	}
 	for _, decl := range blockFn.VarScope.Funcs {
 		local := l.locals[blockFn.VarScope.Names[decl.Name.Name]]
-		s.Funcs = append(s.Funcs, ir.FuncInit{Target: ir.RefTo(l.fn.f, local), Fn: l.function(decl, "")})
+		s.Funcs = append(s.Funcs, ir.FuncInit{Target: ir.RefTo(l.funcCtx.f, local), Fn: l.function(decl, "")})
 	}
 	return block(p, s, append(list, l.stmtList(node.Body)...)...)
 }

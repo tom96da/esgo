@@ -24,8 +24,8 @@ type LexName struct {
 type Script struct {
 	File        string
 	Strict      bool
-	VarNames    []string   // The var-declared names that are not functions.
 	LexNames    []LexName  // The let, const and class names.
+	VarNames    []string   // The var-declared names that are not functions.
 	Funcs       []FuncInit // The functions to initialize, in order, whose targets are RefGlobal.
 	AnnexBNames []string   // Functions in blocks made global variables where the environment allows (B.3.2).
 	Templates   []*Template
@@ -49,31 +49,31 @@ type ModuleBinding struct {
 
 // ImportEntry is an ImportEntry Record, whose local name is the key of the binding that holds it.
 type ImportEntry struct {
-	Request    int    // An index into Module.Requests.
-	ImportName string // Empty for a namespace import.
-	Namespace  bool   // An import of the whole namespace, as import * as ns makes.
+	ModuleRequest int    // An index into Module.Requests.
+	ImportName    string // Empty for a namespace import.
+	Namespace     bool   // An import of the whole namespace, as import * as ns makes.
 }
 
 // ExportEntry is a local or indirect export.
 type ExportEntry struct {
-	ExportName string
-	Key        string // The cell key of a local export.
-	Request    int    // The request index of an indirect export, and -1 for a local one.
-	ImportName string // The imported name of an indirect export.
-	Namespace  bool   // An indirect export of the whole namespace, as export * as ns from makes.
+	ExportName    string
+	ModuleRequest int    // The request index of an indirect export, and -1 for a local one.
+	ImportName    string // The imported name of an indirect export.
+	LocalName     string // The cell key of a local export.
+	Namespace     bool   // An indirect export of the whole namespace, as export * as ns from makes.
 }
 
 // Module is the code of a Source Text Module Record.
 type Module struct {
-	File            string
-	Requests        []ModuleRequest
-	Bindings        []*ModuleBinding
-	LocalExports    []ExportEntry // They never name an import cell, whose export is an indirect export instead.
-	IndirectExports []ExportEntry
-	StarExports     []int      // The request indexes of export * from.
-	Funcs           []FuncInit // The hoisted function declarations, whose targets are RefCell.
-	Templates       []*Template
-	Body            *Function // A FuncModule, which is async when it has top-level await.
+	File             string
+	RequestedModules []ModuleRequest
+	Bindings         []*ModuleBinding
+	LocalExports     []ExportEntry // They never name an import cell, whose export is an indirect export instead.
+	IndirectExports  []ExportEntry
+	StarExports      []int      // The request indexes of export * from.
+	Funcs            []FuncInit // The hoisted function declarations, whose targets are RefCell.
+	Templates        []*Template
+	Body             *Function // A FuncModule, which is async when it has top-level await.
 
 	byKey map[string]*ModuleBinding // Avoids a search of the bindings for each reference.
 }

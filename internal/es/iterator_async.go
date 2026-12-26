@@ -11,16 +11,16 @@ import (
 type asyncFromSyncIterator struct {
 	ordinary
 
-	sync *IteratorRecord
+	syncIteratorRecord *IteratorRecord
 }
 
 //nolint:gochecknoglobals // a kind is a fixed table that every agent shares
-var asyncFromSyncKind = &ObjectKind{Name: "Async-from-Sync Iterator"}
+var asyncFromSyncIteratorKind = &ObjectKind{Name: "Async-from-Sync Iterator"}
 
 // CreateAsyncFromSyncIterator returns an async iterator over a sync one.
 func CreateAsyncFromSyncIterator(a *Agent, rec *IteratorRecord) *IteratorRecord {
-	it := &asyncFromSyncIterator{sync: rec}
-	InitHeader(a, &it.Object, a.realm.Intrinsic(AsyncFromSyncIteratorPrototype), asyncFromSyncKind)
+	it := &asyncFromSyncIterator{syncIteratorRecord: rec}
+	InitHeader(a, &it.Object, a.realm.Intrinsic(AsyncFromSyncIteratorPrototype), asyncFromSyncIteratorKind)
 	it.slots = it.inline[:0:inlineSlots]
 	return &IteratorRecord{Iterator: &it.Object, NextMethod: it.Get(a, keyNext, it.Value())}
 }
@@ -43,30 +43,31 @@ var AsyncFromSyncIteratorPrototypeBuiltin = BuiltinObject[*asyncFromSyncIterator
 
 // asAsyncFromSyncIterator returns the Async-from-Sync Iterator in v, and false when v is none.
 func asAsyncFromSyncIterator(_ *Agent, v value.Value) (*asyncFromSyncIterator, bool) {
-	return OfKind[asyncFromSyncIterator](v, asyncFromSyncKind)
+	return OfKind[asyncFromSyncIterator](v, asyncFromSyncIteratorKind)
 }
 
-// settle returns the promise of a method whose steps are step, and rejects it with what they throw.
-func settle(a *Agent, step func(capability *PromiseCapability)) value.Value {
+// promiseOfSteps returns the promise of a method whose steps are step, and rejects it with what they throw.
+func promiseOfSteps(a *Agent, step func(capability *PromiseCapability)) value.Value {
 	capability := NewPromiseCapabilityIntrinsic(a)
 	IfAbruptRejectPromise(a, capability, func() { step(capability) })
 	return capability.Promise.Value()
 }
 
 func (iter *asyncFromSyncIterator) next(a *Agent, args []value.Value) value.Value {
-	return settle(a, func(capability *PromiseCapability) {
+	return promiseOfSteps(a, func(capability *PromiseCapability) {
 		var sent *value.Value
 		if len(args) > 0 {
 			sent = &args[0]
 		}
-		asyncFromSyncContinuation(a, IteratorNext(a, iter.sync, sent), capability, iter.sync, true)
+		result := IteratorNext(a, iter.syncIteratorRecord, sent)
+		asyncFromSyncIteratorContinuation(a, result, capability, iter.syncIteratorRecord, true)
 	})
 }
 
 // returnValue is the return method.
 func (iter *asyncFromSyncIterator) returnValue(a *Agent, args []value.Value) value.Value {
-	return settle(a, func(capability *PromiseCapability) {
-		iterator := iter.sync.Iterator.Value()
+	return promiseOfSteps(a, func(capability *PromiseCapability) {
+		iterator := iter.syncIteratorRecord.Iterator.Value()
 		ret := GetMethod(a, iterator, keyReturn, "", "", nil)
 		if ret.IsUndefined() {
 			result := CreateIteratorResultObject(a, Argument(args, 0), true)
@@ -75,23 +76,23 @@ func (iter *asyncFromSyncIterator) returnValue(a *Agent, args []value.Value) val
 		}
 		result := callWithOptional(a, ret, iterator, args)
 		CheckReturnResult(a, result)
-		asyncFromSyncContinuation(a, ObjectOf(result), capability, iter.sync, false)
+		asyncFromSyncIteratorContinuation(a, ObjectOf(result), capability, iter.syncIteratorRecord, false)
 	})
 }
 
 func (iter *asyncFromSyncIterator) throw(a *Agent, args []value.Value) value.Value {
-	return settle(a, func(capability *PromiseCapability) {
-		iterator := iter.sync.Iterator.Value()
+	return promiseOfSteps(a, func(capability *PromiseCapability) {
+		iterator := iter.syncIteratorRecord.Iterator.Value()
 		throw := GetMethod(a, iterator, keyThrow, "", "", nil)
 		if throw.IsUndefined() {
-			IteratorClose(a, iter.sync)
+			IteratorClose(a, iter.syncIteratorRecord)
 			ThrowNoThrowMethod(a)
 		}
 		result := callWithOptional(a, throw, iterator, args)
 		if !result.IsObject() {
 			a.ThrowTypeError(NotA("the result of the throw method of an iterator", result, "an object"))
 		}
-		asyncFromSyncContinuation(a, ObjectOf(result), capability, iter.sync, true)
+		asyncFromSyncIteratorContinuation(a, ObjectOf(result), capability, iter.syncIteratorRecord, true)
 	})
 }
 
@@ -103,9 +104,8 @@ func callWithOptional(a *Agent, f, this value.Value, args []value.Value) value.V
 	return Call(a, f, this)
 }
 
-// asyncFromSyncContinuation is AsyncFromSyncIteratorContinuation. Its reactions are Go functions, as no program
-// reaches them.
-func asyncFromSyncContinuation(a *Agent, result *Object, capability *PromiseCapability, rec *IteratorRecord,
+// asyncFromSyncIteratorContinuation takes Go functions as its reactions, as no program reaches them.
+func asyncFromSyncIteratorContinuation(a *Agent, result *Object, capability *PromiseCapability, rec *IteratorRecord,
 	closeOnRejection bool,
 ) {
 	done := IteratorComplete(a, result)

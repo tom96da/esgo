@@ -135,7 +135,7 @@ func (s String) CodePointAt(i int) int {
 	}
 	c := str.unit(i)
 	if chars.IsLead(c) && i+1 < n && chars.IsTrail(str.unit(i+1)) {
-		return int(chars.Combine(c, str.unit(i+1)))
+		return int(chars.UTF16SurrogatePairToCodePoint(c, str.unit(i+1)))
 	}
 	return int(c)
 }

@@ -187,7 +187,7 @@ func FromUnit(c uint16) String {
 }
 
 func (s String) isLatin1() bool { return s.w&flagLatin1 != 0 }
-func (s String) rope() bool     { return s.w&flagRope != 0 }
+func (s String) isRope() bool   { return s.w&flagRope != 0 }
 
 // bytes requires a flat Latin-1 string.
 func (s String) bytes() []byte { return unsafe.Slice((*byte)(s.p), s.Len()) }
@@ -205,7 +205,7 @@ func (s String) unit(i int) uint16 {
 
 // flat returns a rope's flat form, and any other string as it is.
 func (s String) flat() String {
-	if s.rope() {
+	if s.isRope() {
 		return flatten(s)
 	}
 	return s

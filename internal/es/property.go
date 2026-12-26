@@ -13,23 +13,23 @@ import (
 const (
 	HasValue uint8 = 1 << iota
 	HasWritable
-	HasGet
-	HasSet
+	HasGetter
+	HasSetter
 	HasEnumerable
 	HasConfigurable
 
-	hasAccessorFields = HasGet | HasSet
+	hasAccessorFields = HasGetter | HasSetter
 	hasDataFields     = HasValue | HasWritable
 )
 
 // PropertyDescriptor is the specification's Property Descriptor. Has records which fields are present, and Attrs
 // holds the writable, enumerable and configurable fields that are.
 type PropertyDescriptor struct {
-	Value value.Value
-	Get   value.Value
-	Set   value.Value
-	Attrs uint8
-	Has   uint8
+	Value  value.Value
+	Getter value.Value
+	Setter value.Value
+	Attrs  uint8
+	Has    uint8
 }
 
 // DataDescriptor returns a complete data descriptor.
@@ -43,8 +43,8 @@ func DataDescriptor(v value.Value, attrs uint8) PropertyDescriptor {
 // AccessorDescriptor returns a complete accessor descriptor. An absent function is undefined.
 func AccessorDescriptor(get, set value.Value, attrs uint8) PropertyDescriptor {
 	return PropertyDescriptor{
-		Get: get, Set: set, Attrs: attrs&(AttrEnumerable|AttrConfigurable) | AttrAccessor,
-		Has: HasGet | HasSet | HasEnumerable | HasConfigurable,
+		Getter: get, Setter: set, Attrs: attrs&(AttrEnumerable|AttrConfigurable) | AttrAccessor,
+		Has: HasGetter | HasSetter | HasEnumerable | HasConfigurable,
 	}
 }
 
@@ -64,18 +64,18 @@ var (
 
 // FromPropertyDescriptor returns an object with a property for each field of desc.
 func FromPropertyDescriptor(a *Agent, desc PropertyDescriptor) *Object {
-	obj := NewObject(a, a.realm.Intrinsic(ObjectPrototype))
+	obj := OrdinaryObjectCreate(a, a.realm.Intrinsic(ObjectPrototype))
 	if desc.has(HasValue) {
 		CreateDataPropertyOrThrow(a, obj, keyValue, desc.Value)
 	}
 	if desc.has(HasWritable) {
 		CreateDataPropertyOrThrow(a, obj, keyWritable, value.Bool(desc.Attrs&AttrWritable != 0))
 	}
-	if desc.has(HasGet) {
-		CreateDataPropertyOrThrow(a, obj, keyGet, desc.Get)
+	if desc.has(HasGetter) {
+		CreateDataPropertyOrThrow(a, obj, keyGet, desc.Getter)
 	}
-	if desc.has(HasSet) {
-		CreateDataPropertyOrThrow(a, obj, keySet, desc.Set)
+	if desc.has(HasSetter) {
+		CreateDataPropertyOrThrow(a, obj, keySet, desc.Setter)
 	}
 	if desc.has(HasEnumerable) {
 		CreateDataPropertyOrThrow(a, obj, keyEnumerable, value.Bool(desc.Attrs&AttrEnumerable != 0))
@@ -86,6 +86,8 @@ func FromPropertyDescriptor(a *Agent, desc PropertyDescriptor) *Object {
 	return obj
 }
 
+// ToPropertyDescriptor reads a property descriptor from the fields of val, and throws TypeError if val is not an
+// object or has the fields of both a data and an accessor descriptor.
 // ToPropertyDescriptor names val in a message by role, or as the property key of what role names when key is not nil.
 func ToPropertyDescriptor(a *Agent, val value.Value, role string, key *value.Key) PropertyDescriptor {
 	obj := ObjectOf(val)
@@ -119,19 +121,39 @@ func ToPropertyDescriptor(a *Agent, val value.Value, role string, key *value.Key
 		desc.Value = obj.Get(a, keyValue, val)
 	}
 	readFlag(keyWritable, HasWritable, AttrWritable)
-	desc.Get = readFunction(keyGet, HasGet)
-	desc.Set = readFunction(keySet, HasSet)
+	desc.Getter = readFunction(keyGet, HasGetter)
+	desc.Setter = readFunction(keySet, HasSetter)
 	if desc.IsAccessor() && desc.IsData() {
 		a.ThrowTypeError(propertyOr(key, role) + " cannot have both a value or writable and a getter or setter")
 	}
 	return desc
 }
 
+// completePropertyDescriptor fills the absent fields of a descriptor for a new property with their defaults.
+func completePropertyDescriptor(desc PropertyDescriptor) PropertyDescriptor {
+	attrs := desc.Attrs & (AttrEnumerable | AttrConfigurable)
+	if desc.IsAccessor() {
+		get, set := value.Undefined(), value.Undefined()
+		if desc.has(HasGetter) {
+			get = desc.Getter
+		}
+		if desc.has(HasSetter) {
+			set = desc.Setter
+		}
+		return AccessorDescriptor(get, set, attrs)
+	}
+	v := value.Undefined()
+	if desc.has(HasValue) {
+		v = desc.Value
+	}
+	return DataDescriptor(v, attrs|desc.Attrs&AttrWritable)
+}
+
 // describe returns the complete descriptor of a property stored as v with attrs.
 func describe(v value.Value, attrs uint8) PropertyDescriptor {
 	if attrs&AttrAccessor != 0 {
 		p := pairOf(v)
-		return AccessorDescriptor(p.get, p.set, attrs)
+		return AccessorDescriptor(p.getter, p.setter, attrs)
 	}
 	return DataDescriptor(v, attrs)
 }
@@ -182,7 +204,7 @@ func (o *Object) OrdinaryGetOwnProperty(a *Agent, k value.Key) (PropertyDescript
 func (o *Object) OrdinaryDefineOwnProperty(a *Agent, k value.Key, desc PropertyDescriptor) bool {
 	current, found := o.GetOwnProperty(a, k)
 	extensible := o.IsExtensible(a)
-	return o.validateAndApply(k, extensible, desc, current, found)
+	return o.validateAndApplyPropertyDescriptor(k, extensible, desc, current, found)
 }
 
 // isCompatiblePropertyDescriptor is IsCompatiblePropertyDescriptor, where found tells whether there is a current
@@ -194,13 +216,14 @@ func isCompatiblePropertyDescriptor(extensible bool, desc, current PropertyDescr
 	return compatible(desc, current)
 }
 
-// validateAndApply is ValidateAndApplyPropertyDescriptor on o.
-func (o *Object) validateAndApply(k value.Key, extensible bool, desc, current PropertyDescriptor, found bool) bool {
+func (o *Object) validateAndApplyPropertyDescriptor(
+	k value.Key, extensible bool, desc, current PropertyDescriptor, found bool,
+) bool {
 	if !found { // Avoids passing both descriptors on for a new property.
 		if !extensible {
 			return false
 		}
-		o.store(k, completed(desc), false)
+		o.store(k, completePropertyDescriptor(desc), false)
 		return true
 	}
 	if !compatible(desc, current) {
@@ -220,26 +243,6 @@ func (o *Object) hasOrdinaryProperties() bool {
 func (o *Object) addsFreely(k value.Key) bool {
 	return !k.IsIndex() && o.flags&objectLazy == 0 && o.hasOrdinaryProperties() && o.shape.kind.IsExtensible == nil &&
 		o.shape.extensible() && o.shape.find(k.Atom()) < 0
-}
-
-// completed fills the absent fields of a descriptor for a new property with their defaults.
-func completed(desc PropertyDescriptor) PropertyDescriptor {
-	attrs := desc.Attrs & (AttrEnumerable | AttrConfigurable)
-	if desc.IsAccessor() {
-		get, set := value.Undefined(), value.Undefined()
-		if desc.has(HasGet) {
-			get = desc.Get
-		}
-		if desc.has(HasSet) {
-			set = desc.Set
-		}
-		return AccessorDescriptor(get, set, attrs)
-	}
-	v := value.Undefined()
-	if desc.has(HasValue) {
-		v = desc.Value
-	}
-	return DataDescriptor(v, attrs|desc.Attrs&AttrWritable)
 }
 
 // compatible reports whether desc may change the existing property current, with the checks of
@@ -267,8 +270,8 @@ func compatible(desc, current PropertyDescriptor) bool {
 // writable data property may still change its value and become read-only.
 func sameFields(desc, current PropertyDescriptor) bool {
 	if current.IsAccessor() {
-		return (!desc.has(HasGet) || value.SameValue(desc.Get, current.Get)) &&
-			(!desc.has(HasSet) || value.SameValue(desc.Set, current.Set))
+		return (!desc.has(HasGetter) || value.SameValue(desc.Getter, current.Getter)) &&
+			(!desc.has(HasSetter) || value.SameValue(desc.Setter, current.Setter))
 	}
 	if current.Attrs&AttrWritable != 0 {
 		return true
@@ -288,17 +291,20 @@ func merged(desc, current PropertyDescriptor) PropertyDescriptor {
 	}
 	switch {
 	case desc.IsAccessor() && current.IsData():
-		return completed(PropertyDescriptor{Get: desc.Get, Set: desc.Set, Attrs: attrs, Has: desc.Has & hasAccessorFields})
+		accessor := PropertyDescriptor{
+			Getter: desc.Getter, Setter: desc.Setter, Attrs: attrs, Has: desc.Has & hasAccessorFields,
+		}
+		return completePropertyDescriptor(accessor)
 	case desc.IsData() && current.IsAccessor():
 		data := PropertyDescriptor{Value: desc.Value, Attrs: attrs | desc.Attrs&AttrWritable, Has: desc.Has & hasDataFields}
-		return completed(data)
+		return completePropertyDescriptor(data)
 	case current.IsAccessor():
-		get, set := current.Get, current.Set
-		if desc.has(HasGet) {
-			get = desc.Get
+		get, set := current.Getter, current.Setter
+		if desc.has(HasGetter) {
+			get = desc.Getter
 		}
-		if desc.has(HasSet) {
-			set = desc.Set
+		if desc.has(HasSetter) {
+			set = desc.Setter
 		}
 		return AccessorDescriptor(get, set, attrs)
 	}
@@ -315,14 +321,14 @@ func merged(desc, current PropertyDescriptor) PropertyDescriptor {
 // DefineAtCreation adds the property k to an object that its kind is still creating, without asking the kind's
 // internal methods, which may refuse additions.
 func (o *Object) DefineAtCreation(k value.Key, desc PropertyDescriptor) {
-	o.store(k, completed(desc), false)
+	o.store(k, completePropertyDescriptor(desc), false)
 }
 
 // store writes the complete descriptor desc as the own property k, which already exists when exists is set.
 func (o *Object) store(k value.Key, desc PropertyDescriptor, exists bool) {
 	val, attrs := desc.Value, desc.Attrs
 	if desc.IsAccessor() {
-		val = pairValue(desc.Get, desc.Set)
+		val = pairValue(desc.Getter, desc.Setter)
 	}
 	if k.IsIndex() {
 		o.putIndexed(k.Index(), indexedProperty{v: val, attrs: attrs})
@@ -404,10 +410,10 @@ func getFrom(a *Agent, desc PropertyDescriptor, receiver value.Value) value.Valu
 	if desc.IsData() {
 		return desc.Value
 	}
-	if desc.Get.IsUndefined() {
+	if desc.Getter.IsUndefined() {
 		return value.Undefined()
 	}
-	result := Call(a, desc.Get, receiver)
+	result := Call(a, desc.Getter, receiver)
 	a.CodeRan = true
 	return result
 }
@@ -416,11 +422,11 @@ func getFrom(a *Agent, desc PropertyDescriptor, receiver value.Value) value.Valu
 func (o *Object) OrdinarySet(a *Agent, k value.Key, val, receiver value.Value) bool {
 	for obj := o; ; {
 		if own, ok := obj.GetOwnProperty(a, k); ok {
-			return setWithOwnDescriptor(a, k, val, receiver, own)
+			return ordinarySetWithOwnDescriptor(a, k, val, receiver, own)
 		}
 		parent := obj.GetPrototypeOf(a)
 		if parent == nil {
-			return setWithOwnDescriptor(a, k, val, receiver, DataDescriptor(value.Undefined(), AttrDefault))
+			return ordinarySetWithOwnDescriptor(a, k, val, receiver, DataDescriptor(value.Undefined(), AttrDefault))
 		}
 		if parent.shape.kind.Set != nil && !parent.shape.kind.ordinaryAsPrototype(k) {
 			return parent.Set(a, k, val, receiver)
@@ -429,13 +435,12 @@ func (o *Object) OrdinarySet(a *Agent, k value.Key, val, receiver value.Value) b
 	}
 }
 
-// setWithOwnDescriptor is OrdinarySetWithOwnDescriptor.
-func setWithOwnDescriptor(a *Agent, k value.Key, val, receiver value.Value, own PropertyDescriptor) bool {
+func ordinarySetWithOwnDescriptor(a *Agent, k value.Key, val, receiver value.Value, own PropertyDescriptor) bool {
 	if own.IsAccessor() {
-		if own.Set.IsUndefined() {
+		if own.Setter.IsUndefined() {
 			return false
 		}
-		Call(a, own.Set, receiver, val)
+		Call(a, own.Setter, receiver, val)
 		return true
 	}
 	if own.Attrs&AttrWritable == 0 {

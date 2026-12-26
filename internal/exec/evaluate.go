@@ -26,7 +26,7 @@ func Evaluate(a *es.Agent, state *State, mod *Module, tier Tier) *es.Object {
 	var stack []*Module
 	capability := es.NewPromiseCapabilityIntrinsic(a)
 	mod.TopLevelCapability = capability
-	thrown := a.Catch(func() { innerEvaluate(a, state, mod, &stack, 0, tier) })
+	thrown := a.Catch(func() { innerModuleEvaluation(a, state, mod, &stack, 0, tier) })
 	if thrown != nil {
 		for _, required := range stack {
 			required.Status = StatusEvaluated
@@ -41,8 +41,8 @@ func Evaluate(a *es.Agent, state *State, mod *Module, tier Tier) *es.Object {
 	return capability.Promise
 }
 
-// innerEvaluate is InnerModuleEvaluation.
-func innerEvaluate(a *es.Agent, state *State, mod *Module, stack *[]*Module, index int, tier Tier) int {
+// innerModuleEvaluation is InnerModuleEvaluation.
+func innerModuleEvaluation(a *es.Agent, state *State, mod *Module, stack *[]*Module, index int, tier Tier) int {
 	if !mod.isCyclic() {
 		mod.EvaluationSteps(mod) // Avoids a promise that nothing reads, as the steps do not throw.
 		return index
@@ -64,7 +64,7 @@ func innerEvaluate(a *es.Agent, state *State, mod *Module, stack *[]*Module, ind
 	index++
 	*stack = append(*stack, mod)
 	for _, required := range mod.LoadedModules {
-		index = innerEvaluate(a, state, required, stack, index, tier)
+		index = innerModuleEvaluation(a, state, required, stack, index, tier)
 		depend(a, mod, required)
 	}
 	if mod.HasTLA() || mod.PendingAsyncDependencies > 0 {

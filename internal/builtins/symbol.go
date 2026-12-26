@@ -13,13 +13,13 @@ import (
 // symbolConstructor is the Symbol constructor. Its methods are the functions of Symbol.
 type symbolConstructor struct{}
 
-// symbolValue is the Symbol that the this value of a method of Symbol.prototype is or wraps.
-type symbolValue struct{ value.Value }
+// symbolPrototype is the Symbol that the this value of a method of Symbol.prototype is or wraps.
+type symbolPrototype struct{ value.Value }
 
 // thisSymbolValue is ThisSymbolValue, and returns false where that throws.
-func thisSymbolValue(_ *es.Agent, v value.Value) (symbolValue, bool) {
+func thisSymbolValue(_ *es.Agent, v value.Value) (symbolPrototype, bool) {
 	p, ok := primitiveOf(v, value.KindSymbol)
-	return symbolValue{p}, ok
+	return symbolPrototype{p}, ok
 }
 
 var symbolBuiltin = es.BuiltinClass{
@@ -48,17 +48,17 @@ var symbolBuiltin = es.BuiltinClass{
 			{Name: "unscopables", Value: value.SymbolUnscopables, Attrs: es.ConstantAttrs},
 		},
 	},
-	Prototype: &es.BuiltinObject[symbolValue]{
+	Prototype: &es.BuiltinObject[symbolPrototype]{
 		Intrinsic: es.SymbolPrototype,
 		This:      thisSymbolValue,
 		What:      "a Symbol",
-		Properties: []es.Property[symbolValue]{
+		Properties: []es.Property[symbolPrototype]{
 			{Name: "constructor", Value: es.SymbolConstructor},
-			{Name: "description", Getter: symbolValue.description},
-			{Name: "toString", Method: symbolValue.toString},
-			{Name: "valueOf", Method: symbolValue.valueOf},
-			{Symbol: value.SymbolToPrimitive, Length: 1, Method: symbolValue.valueOf, Attrs: es.ConfigurableOnly},
-			{Symbol: value.SymbolToStringTag, Value: "Symbol", Attrs: es.ConfigurableOnly},
+			{Name: "description", Getter: symbolPrototype.description},
+			{Name: "toString", Method: symbolPrototype.toString},
+			{Name: "valueOf", Method: symbolPrototype.valueOf},
+			{Symbol: value.SymbolToPrimitive, Length: 1, Method: symbolPrototype.valueOf, Attrs: es.ConfigurableAttrs},
+			{Symbol: value.SymbolToStringTag, Value: "Symbol", Attrs: es.ConfigurableAttrs},
 		},
 	},
 }
@@ -87,11 +87,11 @@ func (symbolConstructor) keyFor(a *es.Agent, args []value.Value) value.Value {
 	return es.KeyForSymbol(a, sym.Symbol())
 }
 
-func (s symbolValue) description(_ *es.Agent) value.Value {
+func (s symbolPrototype) description(_ *es.Agent) value.Value {
 	return s.Symbol().Description()
 }
 
-func (s symbolValue) toString(a *es.Agent, _ []value.Value) value.Value {
+func (s symbolPrototype) toString(a *es.Agent, _ []value.Value) value.Value {
 	return symbolDescriptiveString(a, s.Symbol())
 }
 
@@ -104,6 +104,6 @@ func symbolDescriptiveString(a *es.Agent, sym *value.Atom) value.Value {
 	return es.Concat(a, es.GoString("Symbol("), desc, es.GoString(")")).Value()
 }
 
-func (s symbolValue) valueOf(_ *es.Agent, _ []value.Value) value.Value {
+func (s symbolPrototype) valueOf(_ *es.Agent, _ []value.Value) value.Value {
 	return s.Value
 }

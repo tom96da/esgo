@@ -10,75 +10,76 @@ import (
 
 // TypedArray Objects (23.2).
 
-// typedArrayIntrinsic is the this value of the functions of %TypedArray%, which construct what it is.
-type typedArrayIntrinsic struct{ this value.Value }
+// intrinsicTypedArrayConstructor is the this value of the functions of %TypedArray%, which construct what it is.
+type intrinsicTypedArrayConstructor struct{ this value.Value }
 
-func asTypedArrayIntrinsic(_ *es.Agent, v value.Value) (typedArrayIntrinsic, bool) {
-	return typedArrayIntrinsic{v}, true
+func asIntrinsicTypedArrayConstructor(_ *es.Agent, v value.Value) (intrinsicTypedArrayConstructor, bool) {
+	return intrinsicTypedArrayConstructor{v}, true
 }
 
-// typedArray is the TypedArray that a method of %TypedArray.prototype% is called on.
-type typedArray struct{ *es.TypedArray }
+// typedArrayPrototype is the TypedArray that a method of %TypedArray.prototype% is called on.
+type typedArrayPrototype struct{ *es.TypedArray }
 
-func asTypedArray(a *es.Agent, v value.Value) (typedArray, bool) {
+func asTypedArrayPrototype(a *es.Agent, v value.Value) (typedArrayPrototype, bool) {
 	ta, ok := es.AsTypedArray(a, v)
-	return typedArray{ta}, ok
+	return typedArrayPrototype{ta}, ok
 }
 
 var typedArrayBuiltin = es.BuiltinClass{
 	Name: "TypedArray",
-	Constructor: &es.BuiltinConstructor[typedArrayIntrinsic]{
+	Constructor: &es.BuiltinConstructor[intrinsicTypedArrayConstructor]{
 		Intrinsic: es.TypedArrayConstructor,
-		This:      asTypedArrayIntrinsic,
-		Construct: typedArrayIntrinsic.construct,
-		Properties: []es.Property[typedArrayIntrinsic]{
-			{Name: "from", Length: 1, Method: typedArrayIntrinsic.from},
-			{Name: "of", Method: typedArrayIntrinsic.of},
+		This:      asIntrinsicTypedArrayConstructor,
+		Construct: intrinsicTypedArrayConstructor.construct,
+		Properties: []es.Property[intrinsicTypedArrayConstructor]{
+			{Name: "from", Length: 1, Method: intrinsicTypedArrayConstructor.from},
+			{Name: "of", Method: intrinsicTypedArrayConstructor.of},
 			{Name: "prototype", Value: es.TypedArrayPrototype, Attrs: es.ConstantAttrs},
-			{Symbol: value.SymbolSpecies, Getter: typedArrayIntrinsic.species},
+			{Symbol: value.SymbolSpecies, Getter: intrinsicTypedArrayConstructor.species},
 		},
 	},
-	Prototype: &es.BuiltinObject[typedArray]{
+	Prototype: &es.BuiltinObject[typedArrayPrototype]{
+		Name:      "%TypedArray%.prototype",
 		Intrinsic: es.TypedArrayPrototype,
-		This:      asTypedArray,
+		This:      asTypedArrayPrototype,
 		What:      "a TypedArray",
-		Properties: []es.Property[typedArray]{
-			{Name: "at", Length: 1, Method: typedArray.at},
-			{Name: "buffer", Getter: typedArray.buffer},
-			{Name: "byteLength", Getter: typedArray.byteLength},
-			{Name: "byteOffset", Getter: typedArray.byteOffset},
+		Properties: []es.Property[typedArrayPrototype]{
+			{Name: "at", Length: 1, Method: typedArrayPrototype.at},
+			{Name: "buffer", Getter: typedArrayPrototype.buffer},
+			{Name: "byteLength", Getter: typedArrayPrototype.byteLength},
+			{Name: "byteOffset", Getter: typedArrayPrototype.byteOffset},
 			{Name: "constructor", Value: es.TypedArrayConstructor},
-			{Name: "copyWithin", Length: 2, Method: typedArray.copyWithin},
-			{Name: "entries", Method: typedArray.entries},
-			{Name: "every", Length: 1, Method: typedArray.every},
-			{Name: "fill", Length: 1, Method: typedArray.fill},
-			{Name: "filter", Length: 1, Method: typedArray.filter},
-			{Name: "find", Length: 1, Method: typedArray.find},
-			{Name: "findIndex", Length: 1, Method: typedArray.findIndex},
-			{Name: "findLast", Length: 1, Method: typedArray.findLast},
-			{Name: "findLastIndex", Length: 1, Method: typedArray.findLastIndex},
-			{Name: "forEach", Length: 1, Method: typedArray.forEach},
-			{Name: "includes", Length: 1, Method: typedArray.includes},
-			{Name: "indexOf", Length: 1, Method: typedArray.indexOf},
-			{Name: "join", Length: 1, Method: typedArray.join},
-			{Name: "keys", Method: typedArray.keys},
-			{Name: "lastIndexOf", Length: 1, Method: typedArray.lastIndexOf},
-			{Name: "length", Getter: typedArray.length},
-			{Name: "map", Length: 1, Method: typedArray.mapElements},
-			{Name: "reduce", Length: 1, Method: typedArray.reduce},
-			{Name: "reduceRight", Length: 1, Method: typedArray.reduceRight},
-			{Name: "reverse", Method: typedArray.reverse},
-			{Name: "set", Length: 1, Method: typedArray.set},
-			{Name: "slice", Length: 2, Method: typedArray.slice},
-			{Name: "some", Length: 1, Method: typedArray.some},
-			{Name: "sort", Length: 1, Method: typedArray.sort},
-			{Name: "subarray", Length: 2, Method: typedArray.subarray},
-			{Name: "toLocaleString", Method: typedArray.toLocaleString},
-			{Name: "toReversed", Method: typedArray.toReversed},
-			{Name: "toSorted", Length: 1, Method: typedArray.toSorted},
+			{Name: "copyWithin", Length: 2, Method: typedArrayPrototype.copyWithin},
+			{Name: "entries", Method: typedArrayPrototype.entries},
+			{Name: "every", Length: 1, Method: typedArrayPrototype.every},
+			{Name: "fill", Length: 1, Method: typedArrayPrototype.fill},
+			{Name: "filter", Length: 1, Method: typedArrayPrototype.filter},
+			{Name: "find", Length: 1, Method: typedArrayPrototype.find},
+			{Name: "findIndex", Length: 1, Method: typedArrayPrototype.findIndex},
+			{Name: "findLast", Length: 1, Method: typedArrayPrototype.findLast},
+			{Name: "findLastIndex", Length: 1, Method: typedArrayPrototype.findLastIndex},
+			{Name: "forEach", Length: 1, Method: typedArrayPrototype.forEach},
+			{Name: "includes", Length: 1, Method: typedArrayPrototype.includes},
+			{Name: "indexOf", Length: 1, Method: typedArrayPrototype.indexOf},
+			{Name: "join", Length: 1, Method: typedArrayPrototype.join},
+			{Name: "keys", Method: typedArrayPrototype.keys},
+			{Name: "lastIndexOf", Length: 1, Method: typedArrayPrototype.lastIndexOf},
+			{Name: "length", Getter: typedArrayPrototype.length},
+			{Name: "map", Length: 1, Method: typedArrayPrototype.mapElements},
+			{Name: "reduce", Length: 1, Method: typedArrayPrototype.reduce},
+			{Name: "reduceRight", Length: 1, Method: typedArrayPrototype.reduceRight},
+			{Name: "reverse", Method: typedArrayPrototype.reverse},
+			{Name: "set", Length: 1, Method: typedArrayPrototype.set},
+			{Name: "slice", Length: 2, Method: typedArrayPrototype.slice},
+			{Name: "some", Length: 1, Method: typedArrayPrototype.some},
+			{Name: "sort", Length: 1, Method: typedArrayPrototype.sort},
+			{Name: "subarray", Length: 2, Method: typedArrayPrototype.subarray},
+			{Name: "toLocaleString", Method: typedArrayPrototype.toLocaleString},
+			{Name: "toReversed", Method: typedArrayPrototype.toReversed},
+			{Name: "toSorted", Length: 1, Method: typedArrayPrototype.toSorted},
 			{Name: "toString", Value: es.ArrayPrototypeToString},
-			{Name: "values", Method: typedArray.values},
-			{Name: "with", Length: 2, Method: typedArray.with},
+			{Name: "values", Method: typedArrayPrototype.values},
+			{Name: "with", Length: 2, Method: typedArrayPrototype.with},
 			{Symbol: value.SymbolIterator, Value: es.SameAs("values")},
 		},
 		Also: &es.Methods[anyValue]{
@@ -88,12 +89,12 @@ var typedArrayBuiltin = es.BuiltinClass{
 	},
 }
 
-func (typedArrayIntrinsic) construct(a *es.Agent, _ []value.Value, _ *es.Object) value.Value {
+func (intrinsicTypedArrayConstructor) construct(a *es.Agent, _ []value.Value, _ *es.Object) value.Value {
 	a.ThrowTypeError("%TypedArray% can be neither called nor constructed")
 	return value.Undefined()
 }
 
-func (ctor typedArrayIntrinsic) from(a *es.Agent, args []value.Value) value.Value {
+func (ctor intrinsicTypedArrayConstructor) from(a *es.Agent, args []value.Value) value.Value {
 	source, mapper, thisArg := es.Argument(args, 0), es.Argument(args, 1), es.Argument(args, 2)
 	newTarget := ctor.constructor(a, "%TypedArray%.from")
 	if !mapper.IsUndefined() {
@@ -113,7 +114,7 @@ func (ctor typedArrayIntrinsic) from(a *es.Agent, args []value.Value) value.Valu
 }
 
 // constructor throws TypeError when the this value of the function called name is no constructor.
-func (ctor typedArrayIntrinsic) constructor(a *es.Agent, name string) *es.Object {
+func (ctor intrinsicTypedArrayConstructor) constructor(a *es.Agent, name string) *es.Object {
 	obj := es.ObjectOf(ctor.this)
 	if obj == nil || !obj.IsConstructor() {
 		es.ThrowNotConstructor(a, "", "the this value of "+name, ctor.this)
@@ -146,7 +147,7 @@ func (e *sourceElements) get(a *es.Agent, k int) value.Value {
 	return e.arrayLike.Get(a, value.KeyFromNumber(float64(k)), e.arrayLike.Value())
 }
 
-func (ctor typedArrayIntrinsic) of(a *es.Agent, args []value.Value) value.Value {
+func (ctor intrinsicTypedArrayConstructor) of(a *es.Agent, args []value.Value) value.Value {
 	target := typedArrayCreateFromConstructor(a, ctor.constructor(a, "%TypedArray%.of"), value.Number(float64(len(args))))
 	for k, v := range args {
 		a.Safepoint()
@@ -155,33 +156,31 @@ func (ctor typedArrayIntrinsic) of(a *es.Agent, args []value.Value) value.Value 
 	return target.Value()
 }
 
-func (ctor typedArrayIntrinsic) species(*es.Agent) value.Value { return ctor.this }
+func (ctor intrinsicTypedArrayConstructor) species(*es.Agent) value.Value { return ctor.this }
 
 // Abstract Operations for TypedArray Objects (23.2.4).
 
 // typedArrayCreateFromConstructor is TypedArrayCreateFromConstructor.
-func typedArrayCreateFromConstructor(a *es.Agent, ctor *es.Object, args ...value.Value) typedArray {
+func typedArrayCreateFromConstructor(a *es.Agent, ctor *es.Object, args ...value.Value) typedArrayPrototype {
 	result := es.Construct(a, ctor, args, nil)
 	ta, ok := es.AsTypedArray(a, result)
 	if !ok {
 		a.ThrowTypeError(es.NotA("the result of the constructor", result, "a TypedArray"))
 	}
-	length := typedArray{ta}.validate(a)
+	length := typedArrayPrototype{ta}.validateTypedArrayBounds(a)
 	if len(args) == 1 && args[0].IsNumber() && float64(length) < args[0].Float() {
 		a.ThrowTypeError("the TypedArray from the constructor is too short")
 	}
-	return typedArray{ta}
+	return typedArrayPrototype{ta}
 }
 
-// createSameType is TypedArrayCreateSameType.
-func (ta typedArray) createSameType(a *es.Agent, length int) typedArray {
+func (ta typedArrayPrototype) typedArrayCreateSameType(a *es.Agent, length int) typedArrayPrototype {
 	t := ta.ElementType()
 	proto := a.Realm().Intrinsic(typedArrayConstructors[t].proto)
-	return typedArray{allocateTypedArray(a, proto, t, float64(length))}
+	return typedArrayPrototype{allocateTypedArray(a, proto, t, float64(length))}
 }
 
-// speciesCreate is TypedArraySpeciesCreate.
-func (ta typedArray) speciesCreate(a *es.Agent, args ...value.Value) typedArray {
+func (ta typedArrayPrototype) typedArraySpeciesCreate(a *es.Agent, args ...value.Value) typedArrayPrototype {
 	defaultCtor := a.Realm().Intrinsic(typedArrayConstructors[ta.ElementType()].ctor)
 	result := typedArrayCreateFromConstructor(a, es.SpeciesConstructor(a, &ta.Object, defaultCtor), args...)
 	requireSameContent(a, result.ElementType(), ta.ElementType())
@@ -195,8 +194,8 @@ func requireSameContent(a *es.Agent, t, other es.ElementType) {
 	}
 }
 
-// validate is ValidateTypedArrayBounds, and returns the length.
-func (ta typedArray) validate(a *es.Agent) int {
+// validateTypedArrayBounds is ValidateTypedArrayBounds, and returns the length.
+func (ta typedArrayPrototype) validateTypedArrayBounds(a *es.Agent) int {
 	length, ok := ta.Length()
 	if !ok {
 		a.ThrowTypeError("the ArrayBuffer of the TypedArray is detached or too small for it")

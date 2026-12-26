@@ -20,16 +20,16 @@ func (jsonFunctions) stringify(a *es.Agent, args []value.Value) value.Value {
 	replacer, space := es.Argument(args, 1), es.Argument(args, 2)
 	state := jsonSerializationRecord{agent: a}
 	if es.IsCallable(replacer) {
-		state.replacer = es.ObjectOf(replacer)
+		state.replacerFunction = es.ObjectOf(replacer)
 	} else if es.IsArray(a, replacer) {
 		state.hasPropertyList = true
 		state.propertyList = jsonPropertyList(a, es.ObjectOf(replacer))
 	}
 	state.gap = jsonGap(a, space)
-	wrapper := es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype))
+	wrapper := es.OrdinaryObjectCreate(a, a.Realm().Intrinsic(es.ObjectPrototype))
 	key := value.KeyFromGo("")
 	es.CreateDataPropertyOrThrow(a, wrapper, key, es.Argument(args, 0))
-	return state.serialize(wrapper, key)
+	return state.serializeJSONProperty(wrapper, key)
 }
 
 // jsonPropertyList returns the keys that the array replacer names, each once.
@@ -69,11 +69,11 @@ func jsonGap(a *es.Agent, space value.Value) value.String {
 // jsonSerializationRecord is a JSON Serialization Record with the text that it makes. Keeps the Go stack from growing
 // with the depth of the value, as the objects that are open are kept in a list.
 type jsonSerializationRecord struct {
-	agent           *es.Agent
-	replacer        *es.Object // Nil for none.
-	hasPropertyList bool
-	propertyList    []value.Key
-	gap             value.String
+	agent            *es.Agent
+	replacerFunction *es.Object // Nil for none.
+	hasPropertyList  bool
+	propertyList     []value.Key
+	gap              value.String
 
 	hasRun  bool // Whether code of the program ran since the innermost object began to open.
 	stack   []jsonSerializedObject
@@ -89,8 +89,8 @@ type jsonSerializedObject struct {
 	isCounted bool // Whether the level counts as a call.
 }
 
-// serialize is SerializeJSONProperty for the property key of holder.
-func (state *jsonSerializationRecord) serialize(holder *es.Object, key value.Key) value.Value {
+// serializeJSONProperty is SerializeJSONProperty for the property key of holder.
+func (state *jsonSerializationRecord) serializeJSONProperty(holder *es.Object, key value.Key) value.Value {
 	whole := state.prepare(holder, key)
 	if !hasJSONText(whole) {
 		return value.Undefined()
@@ -131,7 +131,7 @@ func (state *jsonSerializationRecord) serializePart(key value.Key) {
 	top.partial = true
 	state.breakLine()
 	if !top.walk.isArray {
-		state.quote(key.Value().Str())
+		state.quoteJSONString(key.Value().Str())
 		state.text.AddUnit(':')
 		if state.gap.Len() > 0 {
 			state.text.AddUnit(' ')
@@ -152,9 +152,9 @@ func (state *jsonSerializationRecord) prepare(holder *es.Object, key value.Key) 
 			state.hasRun = true
 		}
 	}
-	state.hasRun = state.hasRun || a.CodeRan || state.replacer != nil
-	if state.replacer != nil {
-		part = es.Call(a, state.replacer.Value(), holder.Value(), key.Value(), part)
+	state.hasRun = state.hasRun || a.CodeRan || state.replacerFunction != nil
+	if state.replacerFunction != nil {
+		part = es.Call(a, state.replacerFunction.Value(), holder.Value(), key.Value(), part)
 	}
 	obj := es.ObjectOf(part)
 	if obj == nil {
@@ -182,7 +182,7 @@ func (state *jsonSerializationRecord) write(part value.Value) {
 	a := state.agent
 	switch {
 	case part.IsString():
-		state.quote(part.Str())
+		state.quoteJSONString(part.Str())
 	case part.IsNumber() && isFinite(part.Float()):
 		state.text.AddNumber(part.Float())
 	case part.IsNumber():
@@ -212,8 +212,8 @@ func (state *jsonSerializationRecord) breakLine() {
 	}
 }
 
-// quote adds QuoteJSONString(s).
-func (state *jsonSerializationRecord) quote(s value.String) {
+// quoteJSONString adds QuoteJSONString(s).
+func (state *jsonSerializationRecord) quoteJSONString(s value.String) {
 	state.text.AddUnit('"')
 	if units, ok := s.Latin1(); ok {
 		quoteJSONUnits(state, s, units)
@@ -277,8 +277,8 @@ func (state *jsonSerializationRecord) escape(unit uint16) {
 	}
 }
 
-// maxScannedJSONStack is the longest stack in which an object is sought one by one.
-const maxScannedJSONStack = 32
+// jsonStackSetLength is the longest stack in which an object is sought one by one.
+const jsonStackSetLength = 32
 
 func (state *jsonSerializationRecord) openObject(obj *es.Object) {
 	a := state.agent
@@ -321,7 +321,7 @@ func (state *jsonSerializationRecord) isOnStack(obj *es.Object) bool {
 	if state.onStack != nil {
 		return state.onStack[obj]
 	}
-	if len(state.stack) < maxScannedJSONStack {
+	if len(state.stack) < jsonStackSetLength {
 		return slices.ContainsFunc(state.stack, func(open jsonSerializedObject) bool { return open.walk.object == obj })
 	}
 	state.onStack = map[*es.Object]bool{}

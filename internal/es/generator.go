@@ -50,8 +50,8 @@ type Generator struct {
 
 	State GeneratorState
 	Body  Continuation
-	Brand string
 	Queue []AsyncGeneratorRequest // The [[AsyncGeneratorQueue]] of an async generator.
+	Brand string
 }
 
 //nolint:gochecknoglobals // a kind is a fixed table that every agent shares

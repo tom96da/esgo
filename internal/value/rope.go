@@ -76,7 +76,7 @@ func writeRope(dst unsafe.Pointer, latin1 bool, s String) {
 	stack := stackBuf[:0]
 	off := 0
 	for {
-		if !s.rope() {
+		if !s.isRope() {
 			putFlat(dst, latin1, off, s)
 			if len(stack) == 0 {
 				return
@@ -96,10 +96,10 @@ func writeRope(dst unsafe.Pointer, latin1 bool, s String) {
 			continue // Flattened meanwhile by another agent, so the next round takes the flat payload.
 		}
 		switch {
-		case !right.rope():
+		case !right.isRope():
 			putFlat(dst, latin1, off+left.Len(), right)
 			s = left
-		case !left.rope():
+		case !left.isRope():
 			putFlat(dst, latin1, off, left)
 			off += left.Len()
 			s = right
@@ -132,7 +132,7 @@ func putFlat(dst unsafe.Pointer, latin1 bool, off int, s String) {
 
 // put copies s of any form into dst at unit offset off.
 func put(dst unsafe.Pointer, latin1 bool, off int, s String) {
-	if !s.rope() {
+	if !s.isRope() {
 		putFlat(dst, latin1, off, s)
 		return
 	}

@@ -16,7 +16,7 @@ func (p *parser) toBindingPattern(n Node) Node {
 		if node.Op != AssignSet {
 			p.fail(node.Start, "invalid destructuring target")
 		}
-		return &AssignPattern{Span: node.Span, Target: p.toBindingPattern(node.Target), Default: node.Value}
+		return &AssignPattern{Span: node.Span, Target: p.toBindingPattern(node.Target), Initializer: node.Value}
 	case *AssignPattern:
 		node.Target = p.toBindingPattern(node.Target)
 		return node
@@ -79,7 +79,7 @@ func (p *parser) toAssignmentPattern(n Node) Node {
 		if node.Op != AssignSet {
 			p.fail(node.Start, "invalid destructuring target")
 		}
-		return &AssignPattern{Span: node.Span, Target: p.toAssignmentPattern(node.Target), Default: node.Value}
+		return &AssignPattern{Span: node.Span, Target: p.toAssignmentPattern(node.Target), Initializer: node.Value}
 	case *ArrayLit:
 		return p.arrayLitToPattern(node, p.toAssignmentPattern)
 	case *ObjectLit:
@@ -168,7 +168,7 @@ func (p *parser) shorthandToPattern(value Expr, binding bool) Node {
 		p.fail(id.Start, chars.Quote(id.Name)+" cannot be assigned in strict mode")
 	}
 	if initialized {
-		return &AssignPattern{Span: assign.Span, Target: id, Default: assign.Value}
+		return &AssignPattern{Span: assign.Span, Target: id, Initializer: assign.Value}
 	}
 	return id
 }

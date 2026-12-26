@@ -31,7 +31,7 @@ func (esgo) Run(t *test262.Test) test262.Result {
 		paths: map[*exec.Module]string{}, globals: &hostGlobals,
 	}
 	state.Hooks.LoadImportedModule = host.hostLoadImportedModule
-	state.Hooks.ImportAttributes = []string{typeAttribute}
+	state.Hooks.SupportedImportAttributes = []string{typeAttribute}
 	a.SetRealm(host.initializeHostDefinedRealm())
 	for _, inc := range t.Harness {
 		if err := host.script(inc.Name, inc.Source); err != nil {

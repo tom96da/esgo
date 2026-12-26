@@ -76,7 +76,7 @@ var globalBuiltin = es.BuiltinObject[struct{}]{
 }
 
 // SetDefaultGlobalBindings gives the global object of the realm r the properties that the specification defines.
-func SetDefaultGlobalBindings(r *es.Realm) { globalBuiltin.Extend(r, r.Global()) }
+func SetDefaultGlobalBindings(r *es.Realm) { globalBuiltin.Extend(r, r.GlobalObject()) }
 
 // globalFunctions has the functions of the global object as its methods.
 type globalFunctions struct{}

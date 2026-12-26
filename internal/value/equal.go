@@ -12,24 +12,25 @@ func SameValue(a, b Value) bool {
 		}
 		return math.IsNaN(a.n) && math.IsNaN(b.n)
 	}
-	return sameNonNumber(a, b)
+	return sameValueNonNumber(a, b)
 }
 
 func SameValueZero(a, b Value) bool {
 	if BothNumbers(a, b) {
 		return a.n == b.n || math.IsNaN(a.n) && math.IsNaN(b.n)
 	}
-	return sameNonNumber(a, b)
+	return sameValueNonNumber(a, b)
 }
 
 func IsStrictlyEqual(a, b Value) bool {
 	if BothNumbers(a, b) {
 		return a.n == b.n
 	}
-	return sameNonNumber(a, b)
+	return sameValueNonNumber(a, b)
 }
 
-func sameNonNumber(a, b Value) bool {
+// sameValueNonNumber also returns false for values of different types, which the specification checks before it.
+func sameValueNonNumber(a, b Value) bool {
 	switch {
 	case a.IsBigInt():
 		return b.IsBigInt() && a.BigInt().Cmp(b.BigInt()) == 0

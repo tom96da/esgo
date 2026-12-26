@@ -17,7 +17,7 @@ func (cp *compiler) unary(node *ir.Unary) expr {
 		if id, ok := node.X.(*ir.Ident); ok {
 			b := cp.binding(id.Ref)
 			return func(frm *frame) value.Value {
-				p := b.resolve(frm)
+				p := b.resolveBinding(frm)
 				if p.kind == placeUnresolvable {
 					return es.Typeof(value.Undefined())
 				}
@@ -57,7 +57,7 @@ func (cp *compiler) deleteExpr(target ir.Expr) expr {
 				return value.True()
 			}
 		}
-		return func(frm *frame) value.Value { return value.Bool(b.deleteAt(frm, b.resolve(frm))) }
+		return func(frm *frame) value.Value { return value.Bool(b.deleteAt(frm, b.resolveBinding(frm))) }
 	case *ir.Member:
 		ref, strict := cp.reference(node), cp.src.Strict
 		return func(frm *frame) value.Value {
@@ -87,10 +87,10 @@ func (cp *compiler) deleteExpr(target ir.Expr) expr {
 
 // numericOps maps the arithmetic operators of the IR to those of es.
 //
-//nolint:gochecknoglobals // a fixed table
+//nolint:gochecknoglobals // a table that nothing writes to
 var numericOps = map[ir.BinaryOp]es.NumericOp{
 	ir.BinaryExp: es.OpExponentiate, ir.BinaryMul: es.OpMultiply, ir.BinaryDiv: es.OpDivide,
-	ir.BinaryMod: es.OpRemainder, ir.BinaryAdd: es.OpAdd, ir.BinarySub: es.OpSubtract, ir.BinaryShl: es.OpLeftShift,
+	ir.BinaryRemainder: es.OpRemainder, ir.BinaryAdd: es.OpAdd, ir.BinarySub: es.OpSubtract, ir.BinaryShl: es.OpLeftShift,
 	ir.BinaryShr: es.OpSignedRightShift, ir.BinaryUShr: es.OpUnsignedRightShift, ir.BinaryBitAnd: es.OpBitwiseAnd,
 	ir.BinaryBitXor: es.OpBitwiseXor, ir.BinaryBitOr: es.OpBitwiseOr,
 }
@@ -143,7 +143,7 @@ func relation(op ir.BinaryOp, name string) func(a *es.Agent, l, r value.Value) b
 		return func(_ *es.Agent, l, r value.Value) bool { return value.IsStrictlyEqual(l, r) }
 	case ir.BinaryStrictNe:
 		return func(_ *es.Agent, l, r value.Value) bool { return !value.IsStrictlyEqual(l, r) }
-	case ir.BinaryExp, ir.BinaryMul, ir.BinaryDiv, ir.BinaryMod, ir.BinaryAdd, ir.BinarySub, ir.BinaryShl,
+	case ir.BinaryExp, ir.BinaryMul, ir.BinaryDiv, ir.BinaryRemainder, ir.BinaryAdd, ir.BinarySub, ir.BinaryShl,
 		ir.BinaryShr, ir.BinaryUShr, ir.BinaryBitAnd, ir.BinaryBitXor, ir.BinaryBitOr:
 	}
 	return nil

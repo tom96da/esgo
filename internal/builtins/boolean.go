@@ -13,13 +13,13 @@ import (
 // booleanConstructor is the Boolean constructor. Its methods are the functions of Boolean.
 type booleanConstructor struct{}
 
-// booleanValue is the Boolean that the this value of a method of Boolean.prototype is or wraps.
-type booleanValue struct{ value.Value }
+// booleanPrototype is the Boolean that the this value of a method of Boolean.prototype is or wraps.
+type booleanPrototype struct{ value.Value }
 
 // thisBooleanValue is ThisBooleanValue, and returns false where that throws.
-func thisBooleanValue(_ *es.Agent, v value.Value) (booleanValue, bool) {
+func thisBooleanValue(_ *es.Agent, v value.Value) (booleanPrototype, bool) {
 	p, ok := primitiveOf(v, value.KindBoolean)
-	return booleanValue{p}, ok
+	return booleanPrototype{p}, ok
 }
 
 var booleanBuiltin = es.BuiltinClass{
@@ -32,15 +32,15 @@ var booleanBuiltin = es.BuiltinClass{
 			{Name: "prototype", Value: es.BooleanPrototype, Attrs: es.ConstantAttrs},
 		},
 	},
-	Prototype: &es.BuiltinObject[booleanValue]{
+	Prototype: &es.BuiltinObject[booleanPrototype]{
 		Intrinsic: es.BooleanPrototype,
 		New:       newBooleanPrototype,
 		This:      thisBooleanValue,
 		What:      "a Boolean",
-		Properties: []es.Property[booleanValue]{
+		Properties: []es.Property[booleanPrototype]{
 			{Name: "constructor", Value: es.BooleanConstructor},
-			{Name: "toString", Method: booleanValue.toString},
-			{Name: "valueOf", Method: booleanValue.valueOf},
+			{Name: "toString", Method: booleanPrototype.toString},
+			{Name: "valueOf", Method: booleanPrototype.valueOf},
 		},
 	},
 }
@@ -58,13 +58,13 @@ func (booleanConstructor) construct(a *es.Agent, args []value.Value, newTarget *
 	return es.NewPrimitiveObject(a, proto, b).Value()
 }
 
-func (b booleanValue) toString(_ *es.Agent, _ []value.Value) value.Value {
+func (b booleanPrototype) toString(_ *es.Agent, _ []value.Value) value.Value {
 	if b.IsTrue() {
 		return goValue("true")
 	}
 	return goValue("false")
 }
 
-func (b booleanValue) valueOf(_ *es.Agent, _ []value.Value) value.Value {
+func (b booleanPrototype) valueOf(_ *es.Agent, _ []value.Value) value.Value {
 	return b.Value
 }

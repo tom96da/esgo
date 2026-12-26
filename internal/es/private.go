@@ -29,14 +29,14 @@ const (
 	PrivateAccessor
 )
 
-// PrivateElement is a PrivateElement record. Value is for a field or a method, and Get and Set, undefined when
+// PrivateElement is a PrivateElement record. Value is for a field or a method, and Getter and Setter, undefined when
 // absent, for an accessor.
 type PrivateElement struct {
-	Key   *PrivateName
-	Kind  PrivateElementKind
-	Value value.Value
-	Get   value.Value
-	Set   value.Value
+	Key    *PrivateName
+	Kind   PrivateElementKind
+	Value  value.Value
+	Getter value.Value
+	Setter value.Value
 }
 
 // PrivateElementFind returns the element of o named name, and nil when o has none.
@@ -82,10 +82,10 @@ func PrivateGet(a *Agent, obj *Object, name *PrivateName) value.Value {
 		return entry.Value
 	case PrivateAccessor:
 	}
-	if entry.Get.IsUndefined() {
+	if entry.Getter.IsUndefined() {
 		a.ThrowTypeError("the private accessor " + Quote(name.Description) + " has no getter")
 	}
-	return Call(a, entry.Get, obj.Value())
+	return Call(a, entry.Getter, obj.Value())
 }
 
 // PrivateSet writes the private member name of obj through the setter of an accessor, and throws TypeError when
@@ -103,10 +103,10 @@ func PrivateSet(a *Agent, obj *Object, name *PrivateName, val value.Value) {
 		a.ThrowTypeError("cannot assign to the private method " + Quote(name.Description))
 	case PrivateAccessor:
 	}
-	if entry.Set.IsUndefined() {
+	if entry.Setter.IsUndefined() {
 		a.ThrowTypeError("the private accessor " + Quote(name.Description) + " has no setter")
 	}
-	Call(a, entry.Set, obj.Value(), val)
+	Call(a, entry.Setter, obj.Value(), val)
 }
 
 // InitializeInstanceElements adds the private methods and the fields of the class constructor f to o.

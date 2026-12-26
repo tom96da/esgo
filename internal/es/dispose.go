@@ -17,27 +17,35 @@ var (
 	keySuppressed   = value.KeyFromGo("suppressed")
 )
 
-// DisposeCapability is a DisposeCapability Record, the resources of one scope in the order they were added.
-type DisposeCapability struct {
+// DisposableResourceStack is a [[DisposableResourceStack]], the resources of one scope in the order they were added.
+type DisposableResourceStack struct {
 	resources []*DisposableResource
 }
 
+// DisposeKind is the [[Kind]] of a DisposableResource Record.
+type DisposeKind bool
+
+const (
+	SyncDispose  DisposeKind = false
+	AsyncDispose DisposeKind = true
+)
+
 // DisposableResource is a DisposableResource Record.
 type DisposableResource struct {
-	value    value.Value
-	Async    bool // Set for a resource of await using.
-	method   value.Value
-	wrapSync bool // The method is a sync dispose method that an await using calls.
+	resourceValue value.Value
+	Kind          DisposeKind
+	disposeMethod value.Value
+	wrapSync      bool // The method is a sync dispose method that an await using calls.
 }
 
-// AddDisposableResource adds val with its dispose method, the async one first when async is set, and throws
+// AddDisposableResource adds val with its dispose method, the async one first for an async hint, and throws
 // TypeError when val is not an object or has no such method. Undefined and null add nothing to a sync scope, and a
 // resource without a method to an async one. The source names val name unless it is empty.
-func (dc *DisposeCapability) AddDisposableResource(a *Agent, val value.Value, async bool, name string) {
+func (dc *DisposableResourceStack) AddDisposableResource(a *Agent, val value.Value, kind DisposeKind, name string) {
 	if val.IsNullish() {
-		if async {
+		if kind == AsyncDispose {
 			dc.resources = append(dc.resources, &DisposableResource{
-				value: value.Undefined(), method: value.Undefined(), Async: true,
+				resourceValue: value.Undefined(), disposeMethod: value.Undefined(), Kind: AsyncDispose,
 			})
 		}
 		return
@@ -45,33 +53,33 @@ func (dc *DisposeCapability) AddDisposableResource(a *Agent, val value.Value, as
 	if !val.IsObject() {
 		a.ThrowTypeError(NotA(NameOr(name, "the value of using"), val, "an object"))
 	}
-	r := &DisposableResource{value: val, Async: async}
-	if async {
-		r.method = GetMethod(a, val, keyAsyncDispose, name, "the value of using", nil)
-		if r.method.IsUndefined() {
-			r.method = GetMethod(a, val, keyDispose, name, "the value of using", nil)
+	r := &DisposableResource{resourceValue: val, Kind: kind}
+	if kind == AsyncDispose {
+		r.disposeMethod = GetMethod(a, val, keyAsyncDispose, name, "the value of using", nil)
+		if r.disposeMethod.IsUndefined() {
+			r.disposeMethod = GetMethod(a, val, keyDispose, name, "the value of using", nil)
 			r.wrapSync = true
 		}
 	} else {
-		r.method = GetMethod(a, val, keyDispose, name, "the value of using", nil)
+		r.disposeMethod = GetMethod(a, val, keyDispose, name, "the value of using", nil)
 	}
-	if r.method.IsUndefined() {
+	if r.disposeMethod.IsUndefined() {
 		a.ThrowTypeError(NameOr(name, "the value of using") + " has no dispose method")
 	}
 	dc.resources = append(dc.resources, r)
 }
 
-// HasMethod reports whether the resource has a dispose method.
-func (r *DisposableResource) HasMethod() bool { return !r.method.IsUndefined() }
+// HasDisposeMethod reports whether the resource has a dispose method.
+func (r *DisposableResource) HasDisposeMethod() bool { return !r.disposeMethod.IsUndefined() }
 
 // Dispose calls the dispose method. For a sync method that an await using calls, it returns a promise, rejected
 // when the method throws, as the closure of GetDisposeMethod does.
 func (r *DisposableResource) Dispose(a *Agent) value.Value {
 	if !r.wrapSync {
-		return Call(a, r.method, r.value)
+		return Call(a, r.disposeMethod, r.resourceValue)
 	}
 	capability := NewPromiseCapabilityIntrinsic(a)
-	if thrown := a.Catch(func() { Call(a, r.method, r.value) }); thrown != nil {
+	if thrown := a.Catch(func() { Call(a, r.disposeMethod, r.resourceValue) }); thrown != nil {
 		Call(a, capability.Reject, value.Undefined(), thrown.Value)
 	} else {
 		Call(a, capability.Resolve, value.Undefined(), value.Undefined())
@@ -80,7 +88,7 @@ func (r *DisposableResource) Dispose(a *Agent) value.Value {
 }
 
 // Pop removes the last resource and returns it, and nil when none is left.
-func (dc *DisposeCapability) Pop() *DisposableResource {
+func (dc *DisposableResourceStack) Pop() *DisposableResource {
 	if len(dc.resources) == 0 {
 		return nil
 	}
@@ -91,9 +99,9 @@ func (dc *DisposeCapability) Pop() *DisposableResource {
 
 // DisposeResources disposes the sync resources in reverse order, and throws the error that remains, err when
 // hasError is set and nothing else throws.
-func (dc *DisposeCapability) DisposeResources(a *Agent, hasError bool, err value.Value) {
+func (dc *DisposableResourceStack) DisposeResources(a *Agent, hasError bool, err value.Value) {
 	for _, r := range slices.Backward(dc.resources) {
-		if thrown := a.Catch(func() { Call(a, r.method, r.value) }); thrown != nil {
+		if thrown := a.Catch(func() { Call(a, r.disposeMethod, r.resourceValue) }); thrown != nil {
 			err = SuppressError(a, hasError, err, thrown.Value)
 			hasError = true
 		}

@@ -88,7 +88,7 @@ var promiseBuiltin = es.BuiltinClass{
 				What: "a promise",
 				Properties: []es.Property[promiseInstance]{
 					{Name: "then", Length: 2, Method: promiseInstance.then},
-					{Symbol: value.SymbolToStringTag, Value: "Promise", Attrs: es.ConfigurableOnly},
+					{Symbol: value.SymbolToStringTag, Value: "Promise", Attrs: es.ConfigurableAttrs},
 				},
 			},
 		},
@@ -128,7 +128,7 @@ func (ctor promiseConstructor) allSettled(a *es.Agent, args []value.Value) value
 	return ctor.combine(a, es.Argument(args, 0), func(capability *es.PromiseCapability) promiseCombination {
 		elements := newPromiseElements(resolveWith(capability))
 		outcome := func(a *es.Agent, status string, k value.Key, v value.Value) value.Value {
-			obj := es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype))
+			obj := es.OrdinaryObjectCreate(a, a.Realm().Intrinsic(es.ObjectPrototype))
 			es.CreateDataPropertyOrThrow(a, obj, keyStatus, goValue(status))
 			es.CreateDataPropertyOrThrow(a, obj, k, v)
 			return obj.Value()
@@ -289,7 +289,7 @@ func (ctor promiseConstructor) try(a *es.Agent, args []value.Value) value.Value 
 
 func (ctor promiseConstructor) withResolvers(a *es.Agent, _ []value.Value) value.Value {
 	capability := es.NewPromiseCapability(a, ctor.this)
-	obj := es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype))
+	obj := es.OrdinaryObjectCreate(a, a.Realm().Intrinsic(es.ObjectPrototype))
 	es.CreateDataPropertyOrThrow(a, obj, keyPromise, capability.Promise.Value())
 	es.CreateDataPropertyOrThrow(a, obj, keyResolve, capability.Resolve)
 	es.CreateDataPropertyOrThrow(a, obj, keyReject, capability.Reject)

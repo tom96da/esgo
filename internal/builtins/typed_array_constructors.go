@@ -338,10 +338,10 @@ func (ctor typedArrayConstructor) construct(a *es.Agent, args []value.Value, new
 	}
 	proto := ctor.prototype(a, newTarget)
 	if source, ok := es.AsTypedArray(a, first); ok {
-		return typedArrayFromTypedArray(a, proto, t, typedArray{source}).Value()
+		return initializeTypedArrayFromTypedArray(a, proto, t, typedArrayPrototype{source}).Value()
 	}
 	if buffer, ok := es.AsArrayBuffer(a, first); ok {
-		return typedArrayFromArrayBuffer(a, proto, t, buffer, es.Argument(args, 1), es.Argument(args, 2)).Value()
+		return initializeTypedArrayFromArrayBuffer(a, proto, t, buffer, es.Argument(args, 1), es.Argument(args, 2)).Value()
 	}
 	elements := elementsOf(a, first, typedArrayRoles[t].firstArgument)
 	ta := allocateTypedArray(a, proto, t, elements.length)
@@ -362,19 +362,20 @@ func allocateTypedArray(a *es.Agent, proto *es.Object, t es.ElementType, length 
 	return es.NewTypedArray(a, proto, t, es.NewArrayBuffer(a, block), 0, int(length))
 }
 
-// typedArrayFromTypedArray is InitializeTypedArrayFromTypedArray.
-func typedArrayFromTypedArray(a *es.Agent, proto *es.Object, t es.ElementType, source typedArray) *es.TypedArray {
-	ta := allocateTypedArray(a, proto, t, float64(source.validate(a)))
+func initializeTypedArrayFromTypedArray(
+	a *es.Agent, proto *es.Object, t es.ElementType, source typedArrayPrototype,
+) *es.TypedArray {
+	ta := allocateTypedArray(a, proto, t, float64(source.validateTypedArrayBounds(a)))
 	requireSameContent(a, t, source.ElementType())
 	from, _ := source.Elements()
 	to, _ := ta.Elements()
-	copyElements(a, t, to, source.ElementType(), from)
+	convertElements(a, t, to, source.ElementType(), from)
 	return ta
 }
 
-// copyElements stores the elements of type sourceType in source as elements of type t in target. The two may overlap
+// convertElements stores the elements of type sourceType in source as elements of type t in target. The two may overlap
 // only when their types are the same. The types are both of BigInts or both of Numbers.
-func copyElements(a *es.Agent, t es.ElementType, target []byte, sourceType es.ElementType, source []byte) {
+func convertElements(a *es.Agent, t es.ElementType, target []byte, sourceType es.ElementType, source []byte) {
 	if t == sourceType || t.IsBigInt() {
 		copy(target, source) // Avoids a BigInt for each element, as both types of BigInts keep the same bits.
 		return
@@ -387,8 +388,7 @@ func copyElements(a *es.Agent, t es.ElementType, target []byte, sourceType es.El
 	}
 }
 
-// typedArrayFromArrayBuffer is InitializeTypedArrayFromArrayBuffer.
-func typedArrayFromArrayBuffer(a *es.Agent, proto *es.Object, t es.ElementType, buffer *es.ArrayBuffer,
+func initializeTypedArrayFromArrayBuffer(a *es.Agent, proto *es.Object, t es.ElementType, buffer *es.ArrayBuffer,
 	byteOffset, length value.Value,
 ) *es.TypedArray {
 	size := float64(t.Size())
@@ -400,7 +400,7 @@ func typedArrayFromArrayBuffer(a *es.Agent, proto *es.Object, t es.ElementType, 
 	}
 	requireAttached(a, buffer)
 	bufferByteLength := float64(len(buffer.Bytes()))
-	if length.IsUndefined() && buffer.IsFixedLength() {
+	if length.IsUndefined() && buffer.IsFixedLengthArrayBuffer() {
 		requireAligned(a, t, bufferByteLength, "the length of the ArrayBuffer")
 		newLength = max((bufferByteLength-offset)/size, 0)
 	}

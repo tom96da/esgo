@@ -154,7 +154,7 @@ func (an *analyzer) varDecl(d *syntax.VarDecl) {
 		} else {
 			an.bindingPattern(declarator.Target, BindLet)
 		}
-		an.expr(declarator.Init)
+		an.expr(declarator.Initializer)
 	}
 }
 
@@ -162,7 +162,7 @@ func (an *analyzer) withStmt(s *syntax.WithStmt) {
 	an.expr(s.Object)
 	ws := an.push(KindWith, s)
 	b := &Binding{
-		Name: "%with@" + strconv.Itoa(int(s.Start)), Kind: BindWith, Scope: ws, Function: an.fn, Pos: s.Start,
+		Name: "%with@" + strconv.Itoa(int(s.Start)), Kind: BindWithObject, Scope: ws, Function: an.fn, Pos: s.Start,
 	}
 	ws.Decls = append(ws.Decls, b)
 	ws.Dynamic = b

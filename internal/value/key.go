@@ -114,8 +114,8 @@ func arrayIndex(s String) (uint32, bool) {
 	return indexOfGo(string(buf[:n]))
 }
 
-// canonicalNumeric returns CanonicalNumericIndexString of the flat s, with false for undefined.
-func canonicalNumeric(s String) (float64, bool) {
+// canonicalNumericIndexString takes a flat string, and returns false where the operation returns undefined.
+func canonicalNumericIndexString(s String) (float64, bool) {
 	n := s.Len()
 	if n == 0 {
 		return 0, false

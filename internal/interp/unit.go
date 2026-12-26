@@ -47,7 +47,7 @@ func (in *Interp) runTop(r *es.Realm, code *function, this value.Value, caps []*
 // ScriptEvaluation runs the script record s, whose code is in the normal form, and gives its completion value or
 // throws.
 func (in *Interp) ScriptEvaluation(s *exec.Script) value.Value {
-	r, script := s.Realm, s.Code
+	r, script := s.Realm, s.ECMAScriptCode
 	rec, _ := s.Prepared.(*unit) // The record keeps its unit, so that running it again shares the slots and the templates.
 	if rec == nil {
 		rec = in.prepare(script.File, script.Templates)
@@ -59,7 +59,7 @@ func (in *Interp) ScriptEvaluation(s *exec.Script) value.Value {
 	saved := a.Enter(r, 1)
 	defs := exec.GlobalDeclarationInstantiation(a, r, script)
 	a.Leave(saved, 1)
-	return in.runTop(r, fn, r.Global().Value(), nil, func(frm *frame) {
+	return in.runTop(r, fn, r.GlobalObject().Value(), nil, func(frm *frame) {
 		frm.defs = defs
 		for _, init := range script.Funcs {
 			name := value.Intern(init.Target.Name)
@@ -99,7 +99,7 @@ func (in *Interp) createDynamicFunction(
 	r := a.Realm()
 	rec := in.prepare(code.File, code.Templates)
 	rec.referrer = exec.Referrer{Realm: r}
-	f := es.ObjectOf(in.runTop(r, rec.compiled(code.Body), r.Global().Value(), nil, nil))
+	f := es.ObjectOf(in.runTop(r, rec.compiled(code.Body), r.GlobalObject().Value(), nil, nil))
 	f.SetPrototypeOf(a, proto)
 	f.DefineOwnProperty(a, value.KeyFromGo("name"), es.DataDescriptor(nameValue("anonymous"), es.AttrConfigurable))
 	return f
@@ -110,7 +110,7 @@ func (in *Interp) prepareModule(m *exec.Module) *unit {
 	if rec, _ := m.Prepared.(*unit); rec != nil {
 		return rec
 	}
-	rec := in.prepare(m.Code.File, m.Code.Templates)
+	rec := in.prepare(m.ECMAScriptCode.File, m.ECMAScriptCode.Templates)
 	rec.module = m
 	rec.referrer = exec.Referrer{Module: m}
 	m.Prepared = rec
@@ -130,7 +130,7 @@ func (in *Interp) Instantiate(a *es.Agent, m *exec.Module, src *ir.Function) *es
 
 // ExecuteModule runs the body of m. It throws when capability is nil and settles capability otherwise.
 func (in *Interp) ExecuteModule(a *es.Agent, m *exec.Module, capability *es.PromiseCapability) {
-	code := in.prepareModule(m).compiled(m.Code.Body)
+	code := in.prepareModule(m).compiled(m.ECMAScriptCode.Body)
 	if capability == nil {
 		in.runTop(m.Realm, code, value.Undefined(), nil, nil)
 		return

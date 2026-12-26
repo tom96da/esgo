@@ -136,11 +136,11 @@ func (p *parser) parseDeclarators(start Pos, kind DeclKind, inFor bool) *VarDecl
 		target := p.parseDeclaratorTarget(kind)
 		declarator := &Declarator{Target: target}
 		if p.eat(tokenAssign) {
-			declarator.Init = p.parseAssignment(false)
+			declarator.Initializer = p.parseAssignment(false)
 		}
 		declarator.Span = p.span(declStart)
 		if !inFor {
-			p.checkInitializer(kind, declarator)
+			p.checkMissingInitializer(kind, declarator)
 		}
 		decl.List = append(decl.List, declarator)
 		if !p.eat(tokenComma) {
@@ -177,9 +177,9 @@ func (p *parser) checkLetName(target Node) {
 	}
 }
 
-// checkInitializer applies the early errors of a declarator without an initializer.
-func (p *parser) checkInitializer(kind DeclKind, d *Declarator) {
-	if d.Init != nil {
+// checkMissingInitializer applies the early errors of a declarator without an initializer.
+func (p *parser) checkMissingInitializer(kind DeclKind, d *Declarator) {
+	if d.Initializer != nil {
 		return
 	}
 	if kind == DeclConst || kind == DeclUsing || kind == DeclAwaitUsing {

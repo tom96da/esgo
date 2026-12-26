@@ -33,8 +33,8 @@ type ArrayPattern struct {
 type AssignPattern struct {
 	Span
 
-	Target  Node
-	Default Expr
+	Target      Node
+	Initializer Expr
 }
 
 // FuncKind is the kind of a function-like construct.

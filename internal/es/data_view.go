@@ -10,9 +10,9 @@ import "github.com/tom96da/esgo/internal/value"
 type DataView struct {
 	Object
 
-	buffer     *ArrayBuffer
-	byteOffset int
-	byteLength int // AutoLength for the length that its buffer gives it.
+	viewedArrayBuffer *ArrayBuffer
+	byteLength        int // AutoLength for the length that its buffer gives it.
+	byteOffset        int
 }
 
 //nolint:gochecknoglobals // a kind is a fixed table that every agent shares
@@ -25,17 +25,18 @@ func AsDataView(_ *Agent, v value.Value) (*DataView, bool) {
 
 // NewDataView returns a DataView of byteLength bytes, which start at byteOffset of buffer.
 func NewDataView(a *Agent, proto *Object, buffer *ArrayBuffer, byteOffset, byteLength int) *DataView {
-	return Create(a, proto, dataViewKind, &DataView{buffer: buffer, byteOffset: byteOffset, byteLength: byteLength})
+	view := &DataView{viewedArrayBuffer: buffer, byteLength: byteLength, byteOffset: byteOffset}
+	return Create(a, proto, dataViewKind, view)
 }
 
 // Bytes returns the bytes of the view, until the buffer is resized or detached. It reports false when
 // IsViewOutOfBounds.
 func (view *DataView) Bytes() ([]byte, bool) {
-	return view.buffer.viewed(view.byteOffset, view.byteLength, byteShift)
+	return view.viewedArrayBuffer.viewed(view.byteOffset, view.byteLength, byteShift)
 }
 
-// Buffer returns [[ViewedArrayBuffer]].
-func (view *DataView) Buffer() *ArrayBuffer { return view.buffer }
+// ViewedArrayBuffer returns [[ViewedArrayBuffer]].
+func (view *DataView) ViewedArrayBuffer() *ArrayBuffer { return view.viewedArrayBuffer }
 
 // ByteOffset returns [[ByteOffset]].
 func (view *DataView) ByteOffset() int { return view.byteOffset }

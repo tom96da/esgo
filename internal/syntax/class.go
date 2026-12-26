@@ -68,7 +68,7 @@ func (p *parser) parseClassElement(class *Class, scope *privateScope) *ClassElem
 	element := &ClassElement{Span: Span{Start: start}, Static: static, Key: key, Computed: computed}
 	name, named := "", false
 	if !computed {
-		name, named = StaticPropertyName(key)
+		name, named = PropName(key)
 	}
 	if p.at(tokenLeftParen) {
 		p.parseClassMethod(class, scope, element, prefix, methodStart, keyStart, name, named)

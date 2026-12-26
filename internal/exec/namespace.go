@@ -22,8 +22,8 @@ type namespace struct {
 // namespaceBinding is the cell of an export, or the module of a namespace export, whose namespace is made on first
 // read.
 type namespaceBinding struct {
-	cell   *es.Cell
-	module *Module
+	cell *es.Cell
+	mod  *Module
 }
 
 // export is an export name with its resolved binding.
@@ -55,35 +55,6 @@ func setNamespaceMethods() {
 		Delete:            namespaceDelete,
 		OwnPropertyKeys:   namespaceOwnPropertyKeys,
 	}
-}
-
-// newNamespace is ModuleNamespaceCreate. A cell of an export is the exporter's own cell, which exists from the
-// creation of its module, so the namespace keeps it.
-func newNamespace(a *es.Agent, exports []export) *es.Object {
-	namespaceKindOnce.Do(setNamespaceMethods)
-	object := &namespace{bindings: make(map[value.Key]namespaceBinding, len(exports))}
-	es.InitHeader(a, &object.Object, nil, namespaceKind)
-	type sortKey struct {
-		key  value.Key
-		name value.String
-	}
-	keys := make([]sortKey, 0, len(exports))
-	for _, e := range exports {
-		key, s := keyOf(e.name)
-		keys = append(keys, sortKey{key: key, name: s})
-		if e.binding.Namespace {
-			object.bindings[key] = namespaceBinding{module: e.binding.Module}
-		} else {
-			object.bindings[key] = namespaceBinding{cell: e.binding.Module.Environment[e.binding.Key]}
-		}
-	}
-	slices.SortFunc(keys, func(x, y sortKey) int { return value.Compare(x.name, y.name) })
-	for _, k := range keys {
-		object.exports = append(object.exports, k.key)
-	}
-	tag, _ := value.FromGo("Module")
-	object.DefineAtCreation(value.AtomKey(value.SymbolToStringTag.Symbol()), es.DataDescriptor(tag.Value(), 0))
-	return &object.Object
 }
 
 func namespaceOf(o *es.Object) *namespace { return es.As[namespace](o) }
@@ -133,8 +104,8 @@ func namespaceGet(a *es.Agent, o *es.Object, k value.Key, receiver value.Value) 
 	switch {
 	case !ok:
 		return value.Undefined()
-	case binding.module != nil:
-		return GetModuleNamespace(a, binding.module).Value()
+	case binding.mod != nil:
+		return GetModuleNamespace(a, binding.mod).Value()
 	}
 	v := binding.cell.V
 	if v.IsUninitialized() {
@@ -153,4 +124,39 @@ func namespaceDelete(a *es.Agent, o *es.Object, k value.Key) bool {
 
 func namespaceOwnPropertyKeys(a *es.Agent, o *es.Object) []value.Key {
 	return append(slices.Clone(namespaceOf(o).exports), o.OrdinaryOwnPropertyKeys(a)...)
+}
+
+// moduleNamespaceCreate is ModuleNamespaceCreate. A cell of an export is the exporter's own cell, which exists from the
+// creation of its module, so the namespace keeps it.
+func moduleNamespaceCreate(a *es.Agent, exports []export) *es.Object {
+	namespaceKindOnce.Do(setNamespaceMethods)
+	object := &namespace{bindings: make(map[value.Key]namespaceBinding, len(exports))}
+	es.InitHeader(a, &object.Object, nil, namespaceKind)
+	type sortKey struct {
+		key  value.Key
+		name value.String
+	}
+	keys := make([]sortKey, 0, len(exports))
+	for _, e := range exports {
+		key, s := keyOf(e.name)
+		keys = append(keys, sortKey{key: key, name: s})
+		if e.binding.Namespace {
+			object.bindings[key] = namespaceBinding{mod: e.binding.Module}
+		} else {
+			object.bindings[key] = namespaceBinding{cell: e.binding.Module.Environment[e.binding.BindingName]}
+		}
+	}
+	slices.SortFunc(keys, func(x, y sortKey) int { return value.Compare(x.name, y.name) })
+	for _, k := range keys {
+		object.exports = append(object.exports, k.key)
+	}
+	tag, _ := value.FromGo("Module")
+	object.DefineAtCreation(value.AtomKey(value.SymbolToStringTag.Symbol()), es.DataDescriptor(tag.Value(), 0))
+	return &object.Object
+}
+
+// keyOf returns the property key of the export name, which the IR holds in WTF-8.
+func keyOf(name string) (value.Key, value.String) {
+	s, _ := value.FromWTF8(name)
+	return value.KeyFromString(s), s
 }

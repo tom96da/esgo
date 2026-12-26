@@ -24,16 +24,16 @@ func localKind(k scope.BindingKind) ir.LocalKind {
 	case scope.BindCatch:
 		return ir.LocalCatch
 	case scope.BindFunctionName:
-		return ir.LocalFuncName
+		return ir.LocalFunctionName
 	case scope.BindUsing:
 		return ir.LocalUsing
 	case scope.BindArguments:
 		return ir.LocalArguments
-	case scope.BindWith:
+	case scope.BindWithObject:
 		return ir.LocalWithObject
 	case scope.BindEvalVars:
 		return ir.LocalEvalVars
-	case scope.BindPrivate:
+	case scope.BindPrivateName:
 		return ir.LocalPrivateName
 	case scope.BindVar, scope.BindFunction, scope.BindImport, scope.BindOuter:
 	}
@@ -42,11 +42,11 @@ func localKind(k scope.BindingKind) ir.LocalKind {
 
 // declare creates the local of b in s.
 func (l *lowerer) declare(s *ir.Scope, b *scope.Binding) *ir.Local {
-	local := l.fn.f.NewLocal(s, b.Name, localKind(b.Kind), at(b.Pos))
+	local := l.funcCtx.f.NewLocal(s, b.Name, localKind(b.Kind), at(b.Pos))
 	if b.Uninit {
 		local.Uninit = true
 	}
-	if b.Kind == scope.BindPrivate {
+	if b.Kind == scope.BindPrivateName {
 		local.Private = privateInfo(b)
 	}
 	l.locals[b] = local
@@ -97,7 +97,7 @@ func (l *lowerer) bindingRef(b *scope.Binding, name string, check bool) ir.Ref {
 		//nolint:forbidigo // an unreachable state, as every binding gets its local when its scope is entered
 		panic("lower: the binding " + b.Name + " has no local")
 	}
-	r := ir.RefTo(l.fn.f, local)
+	r := ir.RefTo(l.funcCtx.f, local)
 	r.Check = check && local.Uninit
 	return r
 }
@@ -116,7 +116,7 @@ func (l *lowerer) identRef(id *syntax.Identifier) ir.Ref {
 	if len(resolved.Dynamic) == 0 {
 		return base
 	}
-	return ir.Ref{Kind: ir.RefDynamic, Name: id.Name, Scopes: l.dynamicScopes(resolved.Dynamic), Fallback: &base}
+	return ir.Ref{Kind: ir.RefDynamic, Name: id.Name, Dynamic: l.dynamicScopes(resolved.Dynamic), Fallback: &base}
 }
 
 func (l *lowerer) dynamicScopes(bindings []*scope.Binding) []ir.Ref {
@@ -134,12 +134,12 @@ func (l *lowerer) ident(id *syntax.Identifier) *ir.Ident {
 }
 
 // closest returns the context of the closest function that is not an arrow.
-func (l *lowerer) closest() *funcCtx {
-	fc := l.fn
-	for fc.f.Kind == ir.FuncArrow {
-		fc = fc.parent
+func (l *lowerer) closest() *functionContext {
+	funcCtx := l.funcCtx
+	for funcCtx.f.Kind == ir.FuncArrow {
+		funcCtx = funcCtx.parent
 	}
-	return fc
+	return funcCtx
 }
 
 // specialName is the name under which direct eval sees a special binding.
@@ -149,11 +149,11 @@ func specialName(kind ir.LocalKind) string {
 		return "this"
 	case ir.LocalNewTarget:
 		return "new.target"
-	case ir.LocalHome:
+	case ir.LocalHomeObject:
 		return "%home"
 	case ir.LocalSelf:
 		return "%self"
-	case ir.LocalVar, ir.LocalLet, ir.LocalConst, ir.LocalClass, ir.LocalClassInner, ir.LocalFuncName, ir.LocalParam,
+	case ir.LocalVar, ir.LocalLet, ir.LocalConst, ir.LocalClass, ir.LocalClassInner, ir.LocalFunctionName, ir.LocalParam,
 		ir.LocalCatch, ir.LocalUsing, ir.LocalTemp, ir.LocalArguments, ir.LocalPrivateName, ir.LocalWithObject,
 		ir.LocalEvalVars:
 	}
@@ -168,9 +168,9 @@ func specialLocal(function *ir.Function, kind ir.LocalKind) *ir.Local {
 		slot = &function.This
 	case ir.LocalNewTarget:
 		slot = &function.NewTarget
-	case ir.LocalHome:
-		slot = &function.Home
-	case ir.LocalSelf, ir.LocalVar, ir.LocalLet, ir.LocalConst, ir.LocalClass, ir.LocalClassInner, ir.LocalFuncName,
+	case ir.LocalHomeObject:
+		slot = &function.HomeObject
+	case ir.LocalSelf, ir.LocalVar, ir.LocalLet, ir.LocalConst, ir.LocalClass, ir.LocalClassInner, ir.LocalFunctionName,
 		ir.LocalParam, ir.LocalCatch, ir.LocalUsing, ir.LocalTemp, ir.LocalArguments, ir.LocalPrivateName, ir.LocalWithObject,
 		ir.LocalEvalVars:
 	}
@@ -186,8 +186,8 @@ func specialLocal(function *ir.Function, kind ir.LocalKind) *ir.Local {
 // specialRef returns the reference to the special binding of kind that the current code sees, and false where there
 // is none, as for this in a module.
 func (l *lowerer) specialRef(kind ir.LocalKind) (ir.Ref, bool) {
-	ctx := l.closest()
-	switch ctx.f.Kind {
+	funcCtx := l.closest()
+	switch funcCtx.f.Kind {
 	case ir.FuncModule:
 		return ir.Ref{}, false
 	case ir.FuncEval:
@@ -204,8 +204,8 @@ func (l *lowerer) specialRef(kind ir.LocalKind) (ir.Ref, bool) {
 	case ir.FuncNormal, ir.FuncArrow, ir.FuncMethod, ir.FuncGetter, ir.FuncSetter, ir.FuncClassCtor,
 		ir.FuncDerivedCtor, ir.FuncClassInit:
 	}
-	local := specialLocal(ctx.f, kind)
-	return ir.RefTo(l.fn.f, local), true
+	local := specialLocal(funcCtx.f, kind)
+	return ir.RefTo(l.funcCtx.f, local), true
 }
 
 func (l *lowerer) special(kind ir.LocalKind, p ir.Pos) ir.Expr {

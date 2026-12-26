@@ -30,7 +30,7 @@ var reflectBuiltin = es.BuiltinObject[reflectFunctions]{
 		{Name: "preventExtensions", Length: 1, Method: reflectFunctions.preventExtensions},
 		{Name: "set", Length: 3, Method: reflectFunctions.set},
 		{Name: "setPrototypeOf", Length: 2, Method: reflectFunctions.setPrototypeOf},
-		{Symbol: value.SymbolToStringTag, Value: "Reflect", Attrs: es.ConfigurableOnly},
+		{Symbol: value.SymbolToStringTag, Value: "Reflect", Attrs: es.ConfigurableAttrs},
 	},
 }
 

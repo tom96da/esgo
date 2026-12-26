@@ -109,7 +109,7 @@ func (cp *compiler) scope(s *ir.Scope) scopeEntry {
 		entry.inits = append(entry.inits, init)
 	}
 	for _, f := range s.Funcs {
-		init := funcInit{fn: f.Fn, name: nameValue(f.Fn.Name), write: cp.binding(f.Target).initialize}
+		init := funcInit{fn: f.Fn, name: nameValue(f.Fn.Name), write: cp.binding(f.Target).initializeBinding}
 		entry.funcs = append(entry.funcs, init)
 	}
 	return entry
@@ -134,7 +134,7 @@ func (e *scopeEntry) enterLocals(frm *frame) {
 		case initPrivateName:
 			val = (&es.PrivateName{Description: init.desc}).Value()
 		case initEvalVars:
-			val = es.NewObject(frm.agent, nil).Value()
+			val = es.OrdinaryObjectCreate(frm.agent, nil).Value()
 		}
 		if init.boxed {
 			val = (&es.Cell{V: val}).Value()
@@ -162,7 +162,7 @@ func (frm *frame) closure(src *ir.Function, home *es.Object) *es.Function {
 			fobj.Captures[i] = frm.capture(capture.From)
 		}
 	}
-	fobj.Home = home
+	fobj.HomeObject = home
 	es.SetFunctionLength(a, &fobj.Object, float64(src.Length))
 	return fobj
 }

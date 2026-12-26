@@ -48,15 +48,15 @@ var functionBuiltin = es.BuiltinClass{
 		This:      asFunctionPrototype,
 		What:      "a function",
 		Properties: []es.Property[functionPrototype]{
-			{Name: "length", Value: 0.0, Attrs: es.ConfigurableOnly},
-			{Name: "name", Value: "", Attrs: es.ConfigurableOnly},
+			{Name: "length", Value: 0.0, Attrs: es.ConfigurableAttrs},
+			{Name: "name", Value: "", Attrs: es.ConfigurableAttrs},
 			{Name: "apply", Length: 2, Method: functionPrototype.apply},
 			{Name: "bind", Length: 1, Method: functionPrototype.bind},
 			{Name: "call", Length: 1, Method: functionPrototype.call},
 			{Name: "constructor", Value: es.FunctionConstructor},
 			{Symbol: value.SymbolHasInstance, Value: es.FunctionPrototypeHasInstance, Attrs: es.ConstantAttrs},
-			{Name: "caller", Value: es.Accessor{Get: es.ThrowTypeError, Set: es.ThrowTypeError}},
-			{Name: "arguments", Value: es.Accessor{Get: es.ThrowTypeError, Set: es.ThrowTypeError}},
+			{Name: "caller", Value: es.Accessor{Getter: es.ThrowTypeError, Setter: es.ThrowTypeError}},
+			{Name: "arguments", Value: es.Accessor{Getter: es.ThrowTypeError, Setter: es.ThrowTypeError}},
 		},
 	},
 }
@@ -121,7 +121,7 @@ func (obj functionPrototype) bind(a *es.Agent, args []value.Value) value.Value {
 			case math.IsInf(n, 1):
 				length = n
 			case !math.IsInf(n, -1):
-				length = max(value.IntegerOrInfinity(n)-float64(len(boundArgs)), 0)
+				length = max(value.ToIntegerOrInfinity(n)-float64(len(boundArgs)), 0)
 			}
 		}
 	}

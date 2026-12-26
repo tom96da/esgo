@@ -129,7 +129,7 @@ var setBuiltin = es.BuiltinClass{
 			{Name: "values", Method: (*setObject).values},
 			{Name: "keys", Value: es.SameAs("values")},
 			{Symbol: value.SymbolIterator, Value: es.SameAs("values")},
-			{Symbol: value.SymbolToStringTag, Value: "Set", Attrs: es.ConfigurableOnly},
+			{Symbol: value.SymbolToStringTag, Value: "Set", Attrs: es.ConfigurableAttrs},
 		},
 	},
 }
@@ -344,7 +344,7 @@ var setIteratorPrototypeBuiltin = es.BuiltinObject[*setIteratorObject]{
 	What:      "a Set Iterator",
 	Properties: []es.Property[*setIteratorObject]{
 		{Name: "next", Method: (*setIteratorObject).next},
-		{Symbol: value.SymbolToStringTag, Value: "Set Iterator", Attrs: es.ConfigurableOnly},
+		{Symbol: value.SymbolToStringTag, Value: "Set Iterator", Attrs: es.ConfigurableAttrs},
 	},
 }
 

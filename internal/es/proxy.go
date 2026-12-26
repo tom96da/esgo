@@ -21,8 +21,8 @@ type proxy struct {
 //nolint:gochecknoglobals // a kind is a fixed table that every agent shares
 var (
 	proxyKind            = newProxyKind(nil, nil)
-	callableProxyKind    = newProxyKind(callProxy, nil)
-	constructorProxyKind = newProxyKind(callProxy, constructProxy)
+	callableProxyKind    = newProxyKind(proxyCall, nil)
+	constructorProxyKind = newProxyKind(proxyCall, proxyConstruct)
 )
 
 func newProxyKind(
@@ -70,18 +70,18 @@ type proxyOperation struct {
 	trap            value.Value
 }
 
-// enterProxy starts the internal method of obj whose trap is called name, and leave ends it.
-func enterProxy(a *Agent, obj *Object, name value.Key) proxyOperation {
+// enterProxy starts the internal method of o whose trap is called name, and leave ends it.
+func enterProxy(a *Agent, o *Object, name value.Key) proxyOperation {
 	a.Enter(a.realm, 1) // Bounds the nesting of proxies, which takes Go stack without a call of the program.
 	for {               // Keeps a chain of proxies that lack the trap from taking Go stack.
 		a.Safepoint()
-		p := validateNonRevokedProxy(a, obj)
+		p := validateNonRevokedProxy(a, o)
 		call := proxyOperation{target: p.target, handler: p.handler}
 		call.trap = GetMethod(a, call.handler.Value(), name, "", "the handler of the proxy", nil)
 		if !call.trap.IsUndefined() || !call.target.shape.kind.proxy {
 			return call
 		}
-		obj = call.target
+		o = call.target
 	}
 }
 
@@ -185,7 +185,8 @@ func proxyGetOwnProperty(a *Agent, o *Object, k value.Key) (PropertyDescriptor, 
 	}
 	current, found := call.target.GetOwnProperty(a, k)
 	extensible := call.target.IsExtensible(a)
-	desc := completed(ToPropertyDescriptor(a, result, "the result of the getOwnPropertyDescriptor trap", nil))
+	desc := completePropertyDescriptor(
+		ToPropertyDescriptor(a, result, "the result of the getOwnPropertyDescriptor trap", nil))
 	if !isCompatiblePropertyDescriptor(extensible, desc, current, found) {
 		throwIncompatible(a, "getOwnPropertyDescriptor", k)
 	}
@@ -276,7 +277,7 @@ func proxyGet(a *Agent, o *Object, k value.Key, receiver value.Value) value.Valu
 	if current, found := call.target.nonConfigurableProperty(a, k); found {
 		isConstant := current.IsData() && current.Attrs&AttrWritable == 0
 		if isConstant && !value.SameValue(result, current.Value) ||
-			current.IsAccessor() && current.Get.IsUndefined() && !result.IsUndefined() {
+			current.IsAccessor() && current.Getter.IsUndefined() && !result.IsUndefined() {
 			a.ThrowTypeError("the get trap must return the value that the property " + QuoteKey(k) +
 				" of the target has and cannot change")
 		}
@@ -319,7 +320,7 @@ func proxySet(a *Agent, o *Object, k value.Key, val, receiver value.Value) bool 
 	if ok {
 		if current, found := call.target.nonConfigurableProperty(a, k); found {
 			isConstant := current.IsData() && current.Attrs&AttrWritable == 0
-			if isConstant && !value.SameValue(val, current.Value) || current.IsAccessor() && current.Set.IsUndefined() {
+			if isConstant && !value.SameValue(val, current.Value) || current.IsAccessor() && current.Setter.IsUndefined() {
 				a.ThrowTypeError("the set trap cannot report a new value of the property " + QuoteKey(k) +
 					" that the target cannot change")
 			}
@@ -411,7 +412,7 @@ func checkOwnKeys(a *Agent, target *Object, keys []value.Key) {
 	}
 }
 
-func callProxy(a *Agent, o *Object, this value.Value, args []value.Value) value.Value {
+func proxyCall(a *Agent, o *Object, this value.Value, args []value.Value) value.Value {
 	call := enterProxy(a, o, keyApply)
 	if call.trap.IsUndefined() {
 		result := Call(a, call.target.Value(), this, args...)
@@ -424,7 +425,7 @@ func callProxy(a *Agent, o *Object, this value.Value, args []value.Value) value.
 	return result
 }
 
-func constructProxy(a *Agent, o *Object, args []value.Value, newTarget *Object) value.Value {
+func proxyConstruct(a *Agent, o *Object, args []value.Value, newTarget *Object) value.Value {
 	call := enterProxy(a, o, keyConstruct)
 	if call.trap.IsUndefined() {
 		result := Construct(a, call.target, args, newTarget)

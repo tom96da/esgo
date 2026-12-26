@@ -49,20 +49,20 @@ type Module struct {
 	AsyncParentModules       []*Module
 	PendingAsyncDependencies int
 
-	Code       *ir.Module // Nil for a synthetic module.
-	Prepared   any        // What the tier makes of the code on its first use. It lives as long as the record.
-	ImportMeta *es.Object
+	ECMAScriptCode *ir.Module // Nil for a synthetic module.
+	Prepared       any        // What the tier makes of the code on its first use. It lives as long as the record.
+	ImportMeta     *es.Object
 
 	ExportNames     []string // Of a synthetic module.
-	EvaluationSteps func(m *Module)
+	EvaluationSteps func(mod *Module)
 }
 
 // NewModule returns the record of code in the realm r, with the cells of its own bindings. Its imports are bound by
 // Link.
 func NewModule(code *ir.Module, r *es.Realm) *Module {
 	mod := &Module{
-		Realm: r, Environment: map[string]*es.Cell{}, Status: StatusNew, Code: code,
-		LoadedModules: make([]*Module, len(code.Requests)),
+		Realm: r, Environment: map[string]*es.Cell{}, Status: StatusNew, ECMAScriptCode: code,
+		LoadedModules: make([]*Module, len(code.RequestedModules)),
 	}
 	for _, binding := range code.Bindings {
 		if binding.Import != nil {
@@ -78,15 +78,15 @@ func NewModule(code *ir.Module, r *es.Realm) *Module {
 }
 
 // HasTLA is the [[HasTLA]] field.
-func (m *Module) HasTLA() bool { return m.Code.HasTopLevelAwait() }
+func (mod *Module) HasTLA() bool { return mod.ECMAScriptCode.HasTopLevelAwait() }
 
-// isCyclic reports whether m is a cyclic module record, which every source text module is and no synthetic one.
-func (m *Module) isCyclic() bool { return m.Code != nil }
+// isCyclic reports whether mod is a cyclic module record, which every source text module is and no synthetic one.
+func (mod *Module) isCyclic() bool { return mod.ECMAScriptCode != nil }
 
 // Tier makes the function objects that module code needs.
 type Tier interface {
 	// Instantiate creates the function object of the declaration fn of the module m.
-	Instantiate(a *es.Agent, m *Module, fn *ir.Function) *es.Function
+	Instantiate(a *es.Agent, mod *Module, function *ir.Function) *es.Function
 	// ExecuteModule runs the body of m, which throws when capability is nil, and settles capability otherwise.
-	ExecuteModule(a *es.Agent, m *Module, capability *es.PromiseCapability)
+	ExecuteModule(a *es.Agent, mod *Module, capability *es.PromiseCapability)
 }

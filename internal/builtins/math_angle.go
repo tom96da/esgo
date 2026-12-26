@@ -19,6 +19,22 @@ const (
 	smallTangent     = 0x1p-20 // Below this, the first two terms of the series give all digits of a tangent.
 )
 
+func cosine(angle float64) float64 {
+	if !isReduced(angle) {
+		return math.Cos(angle)
+	}
+	quadrant, high, low := reduceAngle(angle)
+	switch quadrant {
+	case 0:
+		return cosineOfRest(high, low)
+	case 1:
+		return -sineOfRest(high, low)
+	case 2:
+		return -cosineOfRest(high, low)
+	}
+	return sineOfRest(high, low)
+}
+
 // isReduced reports whether reduceAngle takes angle.
 func isReduced(angle float64) bool {
 	return math.Abs(angle) > math.Pi/4 && !math.IsInf(angle, 0)
@@ -95,6 +111,10 @@ var twoOverPi = [...]uint64{
 	0x7527bac7ebe5f17b, 0x3d0739f78a5292ea, 0x6bfb5fb11f8d5d08, 0x56033046fc7b6bab,
 }
 
+func cosineOfRest(high, low float64) float64 { return math.Cos(high) - low*high }
+
+func sineOfRest(high, low float64) float64 { return math.Sin(high) + low*(1-high*high/2) }
+
 func sine(angle float64) float64 {
 	if !isReduced(angle) {
 		return math.Sin(angle)
@@ -111,22 +131,6 @@ func sine(angle float64) float64 {
 	return -cosineOfRest(high, low)
 }
 
-func cosine(angle float64) float64 {
-	if !isReduced(angle) {
-		return math.Cos(angle)
-	}
-	quadrant, high, low := reduceAngle(angle)
-	switch quadrant {
-	case 0:
-		return cosineOfRest(high, low)
-	case 1:
-		return -sineOfRest(high, low)
-	case 2:
-		return -cosineOfRest(high, low)
-	}
-	return sineOfRest(high, low)
-}
-
 func tangent(angle float64) float64 {
 	if !isReduced(angle) {
 		return tangentOfRest(angle)
@@ -139,10 +143,6 @@ func tangent(angle float64) float64 {
 	}
 	return slope
 }
-
-func sineOfRest(high, low float64) float64 { return math.Sin(high) + low*(1-high*high/2) }
-
-func cosineOfRest(high, low float64) float64 { return math.Cos(high) - low*high }
 
 // tangentOfRest is math.Tan with the digits that it leaves out for a small angle.
 func tangentOfRest(angle float64) float64 {

@@ -75,8 +75,8 @@ func (cp *compiler) evalCells(visible []ir.EvalBinding) []func(frm *frame) *es.C
 // calleeAndThis gives the callee and the this value of an ordinary call.
 func (site *directEvalSite) calleeAndThis(frm *frame) (value.Value, value.Value) {
 	if site.calleeValue == nil {
-		p := site.callee.resolve(frm)
-		return site.callee.getAt(frm, p), thisAt(p)
+		p := site.callee.resolveBinding(frm)
+		return site.callee.getAt(frm, p), withBaseObject(p)
 	}
 	f, this := site.calleeValue(frm), value.Undefined()
 	if site.thisFromTemp {
@@ -152,7 +152,7 @@ func (in *Interp) performEval(x value.Value, call *evalCall) value.Value {
 	for i, j := range code.Outer {
 		caps[i] = call.cells[j]
 	}
-	this := r.Global().Value()
+	this := r.GlobalObject().Value()
 	if call.ctx.Direct && call.inModule {
 		this = value.Undefined()
 	}
@@ -248,7 +248,7 @@ func declareEvalFunction(frm *frame, code *ir.Eval, call *evalCall, global bool,
 		}
 	default:
 		comp := &compiler{in: frm.fn.in, fn: frm.fn, src: code.Body, unit: frm.fn.unit}
-		comp.binding(init.Target).initialize(frm, fobj.Value())
+		comp.binding(init.Target).initializeBinding(frm, fobj.Value())
 	}
 }
 

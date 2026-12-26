@@ -46,15 +46,15 @@ func (l *lowerer) function(fn *syntax.Function, name string) *ir.Function {
 func (l *lowerer) functionBody(function *ir.Function, node *syntax.Function) {
 	fnInfo := l.info.Functions[node]
 	function.Generator, function.Async, function.Strict = node.Generator, node.Async, node.Strict
-	fc := l.enter(function)
+	funcCtx := l.enter(function)
 	defer l.leave()
-	fc.tail = function.Strict && !function.Generator && !function.Async
-	if fnInfo.SelfName != nil {
-		function.Self = l.declare(function.ParamScope, fnInfo.SelfName)
+	funcCtx.inTailPosition = function.Strict && !function.Generator && !function.Async
+	if fnInfo.FunctionName != nil {
+		function.Self = l.declare(function.ParamScope, fnInfo.FunctionName)
 	}
 	l.declareParams(function, fnInfo)
 	l.params(function, node, fnInfo)
-	fc.temps = function.Body.Scope
+	funcCtx.temps = function.Body.Scope
 	pre := l.declareBody(function, fnInfo)
 	if node.ExprBody != nil {
 		pre = append(pre, l.conciseBody(node.ExprBody))
@@ -65,7 +65,7 @@ func (l *lowerer) functionBody(function *ir.Function, node *syntax.Function) {
 }
 
 func (l *lowerer) conciseBody(x syntax.Expr) ir.Stmt {
-	if l.fn.tail {
+	if l.funcCtx.inTailPosition {
 		l.markTail(x)
 	}
 	return &ir.Return{Meta: ir.Meta{P: pos(x)}, X: l.expr(x)}
@@ -77,7 +77,7 @@ func (l *lowerer) declareParams(function *ir.Function, fnInfo *scope.Function) {
 		switch {
 		case b.Kind == scope.BindParam:
 			l.declare(function.ParamScope, b)
-		case b.Kind == scope.BindArguments && (fnInfo.ArgsUsed || l.bodyVarNamed(fnInfo, "arguments")):
+		case b.Kind == scope.BindArguments && (fnInfo.ArgumentsUsed || l.bodyVarNamed(fnInfo, "arguments")):
 			function.Arguments = l.declare(function.ParamScope, b)
 			function.MappedArguments = fnInfo.Mapped
 		case b.Kind == scope.BindEvalVars:
@@ -121,7 +121,7 @@ func (l *lowerer) params(function *ir.Function, node *syntax.Function, fnInfo *s
 	if !fnInfo.ParamExprs {
 		return
 	}
-	l.fn.inParams = true
+	l.funcCtx.inParams = true
 	var out []ir.Stmt
 	for i, p := range node.Params {
 		l.bindPattern(p, l.use(function.Params[i], pos(p)), "", bindInit, &out)
@@ -130,7 +130,7 @@ func (l *lowerer) params(function *ir.Function, node *syntax.Function, fnInfo *s
 		l.bindPattern(node.Rest, l.use(function.Rest, pos(node.Rest)), "", bindInit, &out)
 	}
 	function.ParamInit = out
-	l.fn.inParams = false
+	l.funcCtx.inParams = false
 }
 
 // paramLocal returns the local that receives the argument of the parameter p. That is its binding for a simple
@@ -203,10 +203,10 @@ func (l *lowerer) markTail(e syntax.Expr) {
 	case *syntax.SequenceExpr:
 		l.markTail(node.List[len(node.List)-1])
 	case *syntax.CallExpr, *syntax.TaggedTemplate:
-		l.tail[node] = true
+		l.tailCalls[node] = true
 	case *syntax.OptionalExpr:
 		if c, ok := node.X.(*syntax.CallExpr); ok {
-			l.tail[c] = true
+			l.tailCalls[c] = true
 		}
 	}
 }

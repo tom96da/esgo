@@ -16,14 +16,14 @@ func (l *lowerer) stmtList(list []syntax.Stmt) []ir.Stmt {
 	var out []ir.Stmt
 	for i, s := range list {
 		if isUsing(s) {
-			tail := l.fn.tail
-			l.fn.tail = false // The disposal runs after any call that the list returns.
+			tail := l.funcCtx.inTailPosition
+			l.funcCtx.inTailPosition = false // The disposal runs after any call that the list returns.
 			out = append(out, l.disposing(pos(s), hasAwaitUsing(list[i:]), func(inner *[]ir.Stmt) {
 				for _, s := range list[i:] {
 					l.stmt(s, inner)
 				}
 			})...)
-			l.fn.tail = tail
+			l.funcCtx.inTailPosition = tail
 			return out
 		}
 		l.stmt(s, &out)
@@ -33,7 +33,7 @@ func (l *lowerer) stmtList(list []syntax.Stmt) []ir.Stmt {
 
 // complete stores x as the completion value in script and eval code, and evaluates it elsewhere.
 func (l *lowerer) complete(x ir.Expr, out *[]ir.Stmt) {
-	if c := l.fn.completion; c != nil {
+	if c := l.funcCtx.completion; c != nil {
 		*out = append(*out, exprStmt(set(l.use(c, x.Pos()), x, x.Pos())))
 		return
 	}
@@ -43,7 +43,7 @@ func (l *lowerer) complete(x ir.Expr, out *[]ir.Stmt) {
 // resetCompletion sets the completion value to undefined, as UpdateEmpty does for a statement whose own completion
 // is empty.
 func (l *lowerer) resetCompletion(p ir.Pos, out *[]ir.Stmt) {
-	if c := l.fn.completion; c != nil {
+	if c := l.funcCtx.completion; c != nil {
 		*out = append(*out, exprStmt(set(l.use(c, p), undefined(p), p)))
 	}
 }
@@ -83,7 +83,7 @@ func (l *lowerer) stmt(s syntax.Stmt, out *[]ir.Stmt) {
 	case *syntax.ReturnStmt:
 		r := &ir.Return{Meta: ir.Meta{P: pos(s)}}
 		if s.X != nil {
-			if l.fn.tail {
+			if l.funcCtx.inTailPosition {
 				l.markTail(s.X)
 			}
 			r.X = l.expr(s.X)
@@ -94,7 +94,7 @@ func (l *lowerer) stmt(s syntax.Stmt, out *[]ir.Stmt) {
 	case *syntax.SwitchStmt:
 		l.switchStmt(s, out)
 	case *syntax.LabelledStmt:
-		l.labeled(s, out)
+		l.labelledStmt(s, out)
 	case *syntax.ThrowStmt:
 		*out = append(*out, throw(l.expr(s.X), pos(s)))
 	case *syntax.TryStmt:
@@ -115,16 +115,16 @@ func (l *lowerer) varDecl(decl *syntax.VarDecl, out *[]ir.Stmt) {
 	for _, declarator := range decl.List {
 		p := pos(declarator)
 		if decl.Kind == syntax.DeclVar {
-			if declarator.Init != nil {
-				value := l.named(declarator.Init, declarator.Target)
-				l.bindPattern(declarator.Target, value, sourceName(declarator.Init), bindVar, out)
+			if declarator.Initializer != nil {
+				value := l.named(declarator.Initializer, declarator.Target)
+				l.bindPattern(declarator.Target, value, sourceName(declarator.Initializer), bindVar, out)
 			}
 			continue
 		}
 		var value ir.Expr = undefined(p)
 		name := ""
-		if declarator.Init != nil {
-			value, name = l.named(declarator.Init, declarator.Target), sourceName(declarator.Init)
+		if declarator.Initializer != nil {
+			value, name = l.named(declarator.Initializer, declarator.Target), sourceName(declarator.Initializer)
 		}
 		if decl.Kind == syntax.DeclUsing || decl.Kind == syntax.DeclAwaitUsing {
 			v := l.temp("%v", p)
@@ -137,7 +137,7 @@ func (l *lowerer) varDecl(decl *syntax.VarDecl, out *[]ir.Stmt) {
 }
 
 func (l *lowerer) exprStmt(s *syntax.ExprStmt, out *[]ir.Stmt) {
-	if a, ok := syntax.Unparen(s.X).(*syntax.AssignExpr); ok && a.Op == syntax.AssignSet && l.fn.completion == nil {
+	if a, ok := syntax.Unparen(s.X).(*syntax.AssignExpr); ok && a.Op == syntax.AssignSet && l.funcCtx.completion == nil {
 		switch a.Target.(type) {
 		case *syntax.ArrayPattern, *syntax.ObjectPattern:
 			v := l.temp("%v", pos(a))
@@ -165,8 +165,8 @@ func (l *lowerer) scopedBlock(node syntax.Node, list []syntax.Stmt) *ir.Block {
 func (l *lowerer) scopeFuncs(ss *scope.Scope, s *ir.Scope) {
 	for _, decl := range ss.Funcs {
 		b := ss.Names[declName(decl)]
-		l.annexB[decl] = b
-		s.Funcs = append(s.Funcs, ir.FuncInit{Target: ir.RefTo(l.fn.f, l.locals[b]), Fn: l.function(decl, "")})
+		l.blockBindings[decl] = b
+		s.Funcs = append(s.Funcs, ir.FuncInit{Target: ir.RefTo(l.funcCtx.f, l.locals[b]), Fn: l.function(decl, "")})
 	}
 }
 
@@ -194,17 +194,17 @@ func (l *lowerer) branch(s syntax.Stmt) *ir.Block {
 
 // pushLoop pushes the jump of a loop, which takes the pending labels.
 func (l *lowerer) pushLoop(normal *ir.Local) *jump {
-	j := &jump{labels: l.fn.labels, id: l.newID(), loop: true, normal: normal}
-	l.fn.labels = nil
-	l.fn.jumps = append(l.fn.jumps, j)
+	j := &jump{labels: l.funcCtx.labels, id: l.newID(), loop: true, normal: normal}
+	l.funcCtx.labels = nil
+	l.funcCtx.jumps = append(l.funcCtx.jumps, j)
 	return j
 }
 
-func (l *lowerer) popJump() { l.fn.jumps = l.fn.jumps[:len(l.fn.jumps)-1] }
+func (l *lowerer) popJump() { l.funcCtx.jumps = l.funcCtx.jumps[:len(l.funcCtx.jumps)-1] }
 
 // findJump returns the target of break or continue with an optional label, which the parser checked to exist.
 func (l *lowerer) findJump(label string, isContinue bool) *jump {
-	for _, j := range slices.Backward(l.fn.jumps) {
+	for _, j := range slices.Backward(l.funcCtx.jumps) {
 		if label == "" && (j.loop || !isContinue && j.sw) || label != "" && slices.Contains(j.labels, label) {
 			return j
 		}
@@ -234,7 +234,7 @@ func (l *lowerer) switchStmt(s *syntax.SwitchStmt, out *[]ir.Stmt) {
 	disc := l.temp("%d", p)
 	*out = append(*out, exprStmt(set(l.use(disc, p), l.expr(s.Discriminant), p)))
 	j := &jump{id: l.newID(), sw: true}
-	l.fn.jumps = append(l.fn.jumps, j)
+	l.funcCtx.jumps = append(l.funcCtx.jumps, j)
 	cases := &ir.Scope{}
 	ss := l.info.Scopes[s]
 	l.declareScope(ss, cases)
@@ -280,8 +280,8 @@ func (l *lowerer) caseIndex(s *syntax.SwitchStmt, disc, index *ir.Local) ir.Stmt
 	return &ir.Label{Meta: ir.Meta{P: p}, ID: id, Body: block(p, nil, list...)}
 }
 
-// labeled lowers a labeled statement, whose labels a loop takes as its own and any other statement gets a Label.
-func (l *lowerer) labeled(s *syntax.LabelledStmt, out *[]ir.Stmt) {
+// labelledStmt lowers a labeled statement, whose labels a loop takes as its own and any other statement gets a Label.
+func (l *lowerer) labelledStmt(s *syntax.LabelledStmt, out *[]ir.Stmt) {
 	var labels []string
 	var body syntax.Stmt = s
 	for {
@@ -294,12 +294,12 @@ func (l *lowerer) labeled(s *syntax.LabelledStmt, out *[]ir.Stmt) {
 	}
 	switch body.(type) {
 	case *syntax.ForStmt, *syntax.ForInStmt, *syntax.ForOfStmt, *syntax.WhileStmt, *syntax.DoWhileStmt:
-		l.fn.labels = append(l.fn.labels, labels...)
+		l.funcCtx.labels = append(l.funcCtx.labels, labels...)
 		l.stmt(body, out)
 		return
 	}
 	id := l.newID()
-	l.fn.jumps = append(l.fn.jumps, &jump{labels: labels, id: id})
+	l.funcCtx.jumps = append(l.funcCtx.jumps, &jump{labels: labels, id: id})
 	var inner []ir.Stmt
 	l.stmt(body, &inner)
 	l.popJump()
@@ -309,18 +309,18 @@ func (l *lowerer) labeled(s *syntax.LabelledStmt, out *[]ir.Stmt) {
 func (l *lowerer) try(s *syntax.TryStmt, out *[]ir.Stmt) {
 	p := pos(s)
 	l.resetCompletion(p, out)
-	tail := l.fn.tail
-	l.fn.tail = false
+	tail := l.funcCtx.inTailPosition
+	l.funcCtx.inTailPosition = false
 	t := &ir.Try{Meta: ir.Meta{P: p}, Body: l.scopedBlock(s.Block, s.Block.List)}
 	if s.Catch != nil {
-		l.fn.tail = tail && s.Finally == nil
+		l.funcCtx.inTailPosition = tail && s.Finally == nil
 		l.catch(s, t)
 	}
 	if s.Finally != nil {
-		l.fn.tail = tail
+		l.funcCtx.inTailPosition = tail
 		t.Finally = l.finally(s.Finally)
 	}
-	l.fn.tail = tail
+	l.funcCtx.inTailPosition = tail
 	*out = append(*out, t)
 }
 
@@ -336,7 +336,7 @@ func (l *lowerer) catch(s *syntax.TryStmt, t *ir.Try) {
 	case *syntax.Identifier:
 		t.CatchParam = l.locals[l.info.Scopes[s].Names[param.Name]]
 	default:
-		caught := l.fn.f.NewLocal(catchScope, "%e", ir.LocalTemp, pos(param))
+		caught := l.funcCtx.f.NewLocal(catchScope, "%e", ir.LocalTemp, pos(param))
 		t.CatchParam = caught
 		l.bindPattern(param, l.use(caught, pos(param)), "", bindInit, &t.Catch.List)
 	}
@@ -346,7 +346,7 @@ func (l *lowerer) catch(s *syntax.TryStmt, t *ir.Try) {
 // finally lowers a finally block. In script and eval code the block's completion value replaces the pending one
 // only when the block completes abruptly, so a normal end restores the value from before it.
 func (l *lowerer) finally(b *syntax.BlockStmt) *ir.Block {
-	c := l.fn.completion
+	c := l.funcCtx.completion
 	if c == nil {
 		return l.scopedBlock(b, b.List)
 	}
@@ -364,7 +364,7 @@ func (l *lowerer) finally(b *syntax.BlockStmt) *ir.Block {
 // binding (B.3.2).
 func (l *lowerer) functionStmt(decl *syntax.Function, out *[]ir.Stmt) {
 	varBinding, ok := l.info.AnnexB[decl]
-	blockBinding := l.annexB[decl]
+	blockBinding := l.blockBindings[decl]
 	if !ok || blockBinding == nil {
 		return
 	}

@@ -85,7 +85,7 @@ func (p *parser) parseWithClause() []ImportAttribute {
 // addRequest adds a ModuleRequest unless an equal one is there, and returns its index.
 func (p *parser) addRequest(specifier *StringLit, attrs []ImportAttribute) int {
 	for i := range p.prog.ModuleRequests {
-		if requestsEqual(&p.prog.ModuleRequests[i], specifier.Value, attrs) {
+		if moduleRequestsEqual(&p.prog.ModuleRequests[i], specifier.Value, attrs) {
 			return i
 		}
 	}
@@ -95,8 +95,8 @@ func (p *parser) addRequest(specifier *StringLit, attrs []ImportAttribute) int {
 	return len(p.prog.ModuleRequests) - 1
 }
 
-// requestsEqual is ModuleRequestsEqual, where both lists of attributes are sorted by key.
-func requestsEqual(r *ModuleRequest, specifier string, attrs []ImportAttribute) bool {
+// moduleRequestsEqual is ModuleRequestsEqual, where both lists of attributes are sorted by key.
+func moduleRequestsEqual(r *ModuleRequest, specifier string, attrs []ImportAttribute) bool {
 	if r.Specifier != specifier || len(r.Attributes) != len(attrs) {
 		return false
 	}
@@ -113,15 +113,15 @@ func (p *parser) parseImportDeclaration() *ImportDecl {
 	p.next()
 	decl := &ImportDecl{}
 	if p.at(tokenString) {
-		decl.Specifier = p.parseModuleSpecifier()
+		decl.ModuleSpecifier = p.parseModuleSpecifier()
 		decl.Attributes = p.parseWithClause()
 		p.semicolon()
 		decl.Span = p.span(start)
-		p.addRequest(decl.Specifier, decl.Attributes)
+		p.addRequest(decl.ModuleSpecifier, decl.Attributes)
 		return decl
 	}
 	p.parseImportClause(decl)
-	decl.Specifier, decl.Attributes = p.parseFromClause()
+	decl.ModuleSpecifier, decl.Attributes = p.parseFromClause()
 	p.semicolon()
 	decl.Span = p.span(start)
 	p.addImportEntries(decl)
@@ -181,17 +181,19 @@ func (p *parser) parseImportSpecifier() *ImportSpecifier {
 }
 
 func (p *parser) addImportEntries(decl *ImportDecl) {
-	request := p.addRequest(decl.Specifier, decl.Attributes)
+	request := p.addRequest(decl.ModuleSpecifier, decl.Attributes)
 	add := func(entry ImportEntry) { p.prog.ImportEntries = append(p.prog.ImportEntries, entry) }
 	if decl.Default != nil {
-		add(ImportEntry{Request: request, ImportName: wordDefault, LocalName: decl.Default.Name, Pos: decl.Default.Start})
+		add(ImportEntry{
+			ModuleRequest: request, ImportName: wordDefault, LocalName: decl.Default.Name, Pos: decl.Default.Start,
+		})
 	}
 	if decl.Namespace != nil {
 		add(ImportEntry{
-			Request: request, Namespace: true, LocalName: decl.Namespace.Name, Pos: decl.Namespace.Start,
+			ModuleRequest: request, Namespace: true, LocalName: decl.Namespace.Name, Pos: decl.Namespace.Start,
 		})
 	}
 	for _, s := range decl.Specifiers {
-		add(ImportEntry{Request: request, ImportName: s.Imported.Name, LocalName: s.Local.Name, Pos: s.Local.Start})
+		add(ImportEntry{ModuleRequest: request, ImportName: s.Imported.Name, LocalName: s.Local.Name, Pos: s.Local.Start})
 	}
 }

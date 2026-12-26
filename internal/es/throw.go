@@ -22,10 +22,10 @@ func (a *Agent) ThrowError(t ErrorType, message string) {
 	panic(&Throw{Value: NewError(a, t, message).Value()})
 }
 
-func (a *Agent) ThrowTypeError(message string)      { a.ThrowError(TypeError, message) }
 func (a *Agent) ThrowRangeError(message string)     { a.ThrowError(RangeError, message) }
 func (a *Agent) ThrowReferenceError(message string) { a.ThrowError(ReferenceError, message) }
 func (a *Agent) ThrowSyntaxError(message string)    { a.ThrowError(SyntaxError, message) }
+func (a *Agent) ThrowTypeError(message string)      { a.ThrowError(TypeError, message) }
 
 func (*Agent) Terminate() {
 	panic(&Terminate{})

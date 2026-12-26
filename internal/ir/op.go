@@ -106,7 +106,7 @@ const (
 	specDisposeResources = "sec-disposeresources"
 )
 
-//nolint:gochecknoglobals // a fixed table, which nothing changes after it is built
+//nolint:gochecknoglobals // a table that nothing writes to
 var opTable = [opCount]OpInfo{
 	OpMakeReference: {
 		"MakeReference", 1, 1, []ArgKind{ArgRef}, ResultInternal, "sec-reference-record-specification-type",

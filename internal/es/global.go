@@ -17,8 +17,20 @@ type GlobalLexical struct {
 // Lexical returns the declarative binding name, and nil when there is none.
 func (r *Realm) Lexical(name *value.Atom) *GlobalLexical { return r.lexical[name] }
 
-// CreateLexical creates the declarative binding name in its temporal dead zone.
-func (r *Realm) CreateLexical(name *value.Atom, isConst bool) *GlobalLexical {
+func (r *Realm) HasBinding(a *Agent, name *value.Atom) bool {
+	return r.lexical[name] != nil || r.globalObject.HasProperty(a, value.AtomKey(name))
+}
+
+func (r *Realm) CreateMutableBinding(name *value.Atom) *GlobalLexical {
+	return r.createLexical(name, false)
+}
+
+func (r *Realm) CreateImmutableBinding(name *value.Atom) *GlobalLexical {
+	return r.createLexical(name, true)
+}
+
+// createLexical creates the declarative binding name in its temporal dead zone.
+func (r *Realm) createLexical(name *value.Atom, isConst bool) *GlobalLexical {
 	if r.lexical == nil {
 		r.lexical = map[*value.Atom]*GlobalLexical{}
 	}
@@ -27,13 +39,8 @@ func (r *Realm) CreateLexical(name *value.Atom, isConst bool) *GlobalLexical {
 	return b
 }
 
-// HasGlobalBinding is HasBinding of the global environment.
-func (r *Realm) HasGlobalBinding(a *Agent, name *value.Atom) bool {
-	return r.lexical[name] != nil || r.global.HasProperty(a, value.AtomKey(name))
-}
-
-// SetGlobalMutableBinding is SetMutableBinding of the global environment for a name that it binds.
-func (r *Realm) SetGlobalMutableBinding(a *Agent, name *value.Atom, val value.Value, strict bool) {
+// SetMutableBinding requires a name that the environment binds.
+func (r *Realm) SetMutableBinding(a *Agent, name *value.Atom, val value.Value, strict bool) {
 	if b := r.lexical[name]; b != nil {
 		switch {
 		case b.V.IsUninitialized():
@@ -44,49 +51,39 @@ func (r *Realm) SetGlobalMutableBinding(a *Agent, name *value.Atom, val value.Va
 		b.V = val
 		return
 	}
-	r.objectSetMutableBinding(a, name, val, strict)
+	ObjectEnvironmentSetMutableBinding(a, r.globalObject, name, val, strict)
 }
 
-// objectSetMutableBinding is SetMutableBinding of the object record.
-func (r *Realm) objectSetMutableBinding(a *Agent, name *value.Atom, v value.Value, strict bool) {
-	k := value.AtomKey(name)
-	if !r.global.HasProperty(a, k) && strict {
-		ThrowNotDefined(a, k)
-	}
-	Set(a, r.global, k, v, strict)
-}
-
-// GetGlobalBindingValue is GetBindingValue of the global environment for a name that it binds.
-func (r *Realm) GetGlobalBindingValue(a *Agent, name *value.Atom, strict bool) value.Value {
+// GetBindingValue requires a name that the environment binds.
+func (r *Realm) GetBindingValue(a *Agent, name *value.Atom, strict bool) value.Value {
 	if b := r.lexical[name]; b != nil {
 		if b.V.IsUninitialized() {
 			ThrowUninitialized(a, value.AtomKey(name))
 		}
 		return b.V
 	}
-	if r.global.plain() { // Avoids searching twice for most variables.
-		if i := r.global.shape.find(name); i >= 0 {
-			return readStored(a, r.global.slots[i], r.global.shape.props[i].attrs, r.global.Value())
+	if r.globalObject.plain() { // Avoids searching twice for most variables.
+		if i := r.globalObject.shape.find(name); i >= 0 {
+			return readStored(a, r.globalObject.slots[i], r.globalObject.shape.props[i].attrs, r.globalObject.Value())
 		}
 	}
 	k := value.AtomKey(name)
-	if !r.global.HasProperty(a, k) {
+	if !r.globalObject.HasProperty(a, k) {
 		if strict {
 			ThrowNotDefined(a, k)
 		}
 		return value.Undefined()
 	}
-	return r.global.Get(a, k, r.global.Value())
+	return r.globalObject.Get(a, k, r.globalObject.Value())
 }
 
-// DeleteGlobalBinding is DeleteBinding of the global environment.
-func (r *Realm) DeleteGlobalBinding(a *Agent, name *value.Atom) bool {
+func (r *Realm) DeleteBinding(a *Agent, name *value.Atom) bool {
 	if r.lexical[name] != nil {
 		return false
 	}
 	k := value.AtomKey(name)
-	if HasOwnProperty(a, r.global, k) {
-		return r.global.Delete(a, k)
+	if HasOwnProperty(a, r.globalObject, k) {
+		return r.globalObject.Delete(a, k)
 	}
 	return true
 }
@@ -96,21 +93,21 @@ func (r *Realm) HasLexicalDeclaration(name *value.Atom) bool { return r.lexical[
 
 // HasRestrictedGlobalProperty is the method of that name of the global Environment Record.
 func (r *Realm) HasRestrictedGlobalProperty(a *Agent, name *value.Atom) bool {
-	existing, ok := r.global.GetOwnProperty(a, value.AtomKey(name))
+	existing, ok := r.globalObject.GetOwnProperty(a, value.AtomKey(name))
 	return ok && existing.Attrs&AttrConfigurable == 0
 }
 
 // CanDeclareGlobalVar is the method of that name of the global Environment Record.
 func (r *Realm) CanDeclareGlobalVar(a *Agent, name *value.Atom) bool {
-	return HasOwnProperty(a, r.global, value.AtomKey(name)) || r.global.IsExtensible(a)
+	return HasOwnProperty(a, r.globalObject, value.AtomKey(name)) || r.globalObject.IsExtensible(a)
 }
 
 // CanDeclareGlobalFunction is the method of that name of the global Environment Record.
 func (r *Realm) CanDeclareGlobalFunction(a *Agent, name *value.Atom) bool {
-	existing, ok := r.global.GetOwnProperty(a, value.AtomKey(name))
+	existing, ok := r.globalObject.GetOwnProperty(a, value.AtomKey(name))
 	switch {
 	case !ok:
-		return r.global.IsExtensible(a)
+		return r.globalObject.IsExtensible(a)
 	case existing.Attrs&AttrConfigurable != 0:
 		return true
 	}
@@ -120,28 +117,28 @@ func (r *Realm) CanDeclareGlobalFunction(a *Agent, name *value.Atom) bool {
 // CreateGlobalVarBinding is the method of that name of the global Environment Record.
 func (r *Realm) CreateGlobalVarBinding(a *Agent, name *value.Atom, deletable bool) {
 	k := value.AtomKey(name)
-	if HasOwnProperty(a, r.global, k) || !r.global.IsExtensible(a) {
+	if HasOwnProperty(a, r.globalObject, k) || !r.globalObject.IsExtensible(a) {
 		return
 	}
 	attrs := AttrWritable | AttrEnumerable
 	if deletable {
 		attrs |= AttrConfigurable
 	}
-	DefinePropertyOrThrow(a, r.global, k, DataDescriptor(value.Undefined(), attrs))
-	r.objectSetMutableBinding(a, name, value.Undefined(), false)
+	DefinePropertyOrThrow(a, r.globalObject, k, DataDescriptor(value.Undefined(), attrs))
+	ObjectEnvironmentSetMutableBinding(a, r.globalObject, name, value.Undefined(), false)
 }
 
 // CreateGlobalFunctionBinding is the method of that name of the global Environment Record.
 func (r *Realm) CreateGlobalFunctionBinding(a *Agent, name *value.Atom, val value.Value, deletable bool) {
 	k := value.AtomKey(name)
 	desc := PropertyDescriptor{Value: val, Has: HasValue}
-	if existing, ok := r.global.GetOwnProperty(a, k); !ok || existing.Attrs&AttrConfigurable != 0 {
+	if existing, ok := r.globalObject.GetOwnProperty(a, k); !ok || existing.Attrs&AttrConfigurable != 0 {
 		attrs := AttrWritable | AttrEnumerable
 		if deletable {
 			attrs |= AttrConfigurable
 		}
 		desc = DataDescriptor(val, attrs)
 	}
-	DefinePropertyOrThrow(a, r.global, k, desc)
-	Set(a, r.global, k, val, false)
+	DefinePropertyOrThrow(a, r.globalObject, k, desc)
+	Set(a, r.globalObject, k, val, false)
 }

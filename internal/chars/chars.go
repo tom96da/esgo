@@ -26,8 +26,7 @@ func IsLead(c uint16) bool      { return c-leadMin < trailMin-leadMin }
 func IsTrail(c uint16) bool     { return c-trailMin < surrogateEnd-trailMin }
 func IsSurrogate(c uint16) bool { return c-leadMin < surrogateEnd-leadMin }
 
-// Combine returns the code point of a surrogate pair.
-func Combine(lead, trail uint16) rune {
+func UTF16SurrogatePairToCodePoint(lead, trail uint16) rune {
 	return (rune(lead)-leadMin)<<surrogateBits + rune(trail) - trailMin + supplementary
 }
 
@@ -63,7 +62,7 @@ func AppendRune(b []byte, r rune) []byte {
 	}
 	if r >= trailMin {
 		if lead, ok := trailingLead(b); ok {
-			return utf8.AppendRune(b[:len(b)-SurrogateLen], Combine(lead, uint16(r)))
+			return utf8.AppendRune(b[:len(b)-SurrogateLen], UTF16SurrogatePairToCodePoint(lead, uint16(r)))
 		}
 	}
 	return AppendSurrogate(b, uint16(r))

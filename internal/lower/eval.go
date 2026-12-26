@@ -20,21 +20,21 @@ type EvalContext struct {
 	Visible []ir.EvalBinding
 	// VarEnv is the index in Visible of the variable object that takes the var declarations of non-strict eval code,
 	// and -1 for the global object.
-	VarEnv           int
-	FuncKind         ir.FuncKind
-	InClassFieldInit bool
-	InParams         bool
+	VarEnv                  int
+	FuncKind                ir.FuncKind
+	InClassFieldInitializer bool
+	InParams                bool
 }
 
-// DirectEvalContext returns the context that the direct eval de passes to its eval code.
-func DirectEvalContext(de *ir.DirectEval) *EvalContext {
+// DirectEvalContext returns the context that the direct eval site passes to its eval code.
+func DirectEvalContext(site *ir.DirectEval) *EvalContext {
 	ctx := &EvalContext{
-		Direct: true, Strict: de.Strict, Visible: de.Visible, VarEnv: -1, FuncKind: de.FuncKind,
-		InClassFieldInit: de.InClassFieldInit, InParams: de.InParams,
+		Direct: true, Strict: site.Strict, Visible: site.Visible, VarEnv: -1, FuncKind: site.FuncKind,
+		InClassFieldInitializer: site.InClassFieldInitializer, InParams: site.InParams,
 	}
-	if de.VarEnv != nil {
-		for i, b := range de.Visible {
-			if b.Ref.Kind == de.VarEnv.Kind && b.Ref.Local == de.VarEnv.Local && b.Ref.Index == de.VarEnv.Index {
+	if site.VarEnv != nil {
+		for i, b := range site.Visible {
+			if b.Ref.Kind == site.VarEnv.Kind && b.Ref.Local == site.VarEnv.Local && b.Ref.Index == site.VarEnv.Index {
 				ctx.VarEnv = i
 				break
 			}
@@ -56,7 +56,7 @@ func (ctx *EvalContext) Options() (syntax.Options, scope.Options) {
 	eval := &syntax.EvalContext{
 		InFunction:              !ctx.FuncKind.IsTop(),
 		InDerivedConstructor:    ctx.FuncKind == ir.FuncDerivedCtor,
-		InClassFieldInitializer: ctx.InClassFieldInit,
+		InClassFieldInitializer: ctx.InClassFieldInitializer,
 	}
 	outer := make([]scope.OuterEntry, 0, len(ctx.Visible))
 	for _, b := range ctx.Visible {
@@ -69,10 +69,10 @@ func (ctx *EvalContext) Options() (syntax.Options, scope.Options) {
 		case ir.LocalPrivateName:
 			entry.Kind = scope.OuterPrivate
 			eval.PrivateNames = append(eval.PrivateNames, b.Name)
-		case ir.LocalThis, ir.LocalNewTarget, ir.LocalHome, ir.LocalSelf:
+		case ir.LocalThis, ir.LocalNewTarget, ir.LocalHomeObject, ir.LocalSelf:
 			entry.Kind = scope.OuterSpecial
-			eval.InMethod = eval.InMethod || b.Kind == ir.LocalHome
-		case ir.LocalVar, ir.LocalLet, ir.LocalConst, ir.LocalClass, ir.LocalClassInner, ir.LocalFuncName,
+			eval.InMethod = eval.InMethod || b.Kind == ir.LocalHomeObject
+		case ir.LocalVar, ir.LocalLet, ir.LocalConst, ir.LocalClass, ir.LocalClassInner, ir.LocalFunctionName,
 			ir.LocalParam, ir.LocalCatch, ir.LocalUsing, ir.LocalTemp, ir.LocalArguments:
 			entry.Kind = scope.OuterBinding
 			entry.Uninit = outerUninit(b.Kind)
@@ -90,7 +90,7 @@ func outerUninit(kind ir.LocalKind) bool {
 	case ir.LocalLet, ir.LocalConst, ir.LocalClass, ir.LocalClassInner, ir.LocalUsing, ir.LocalParam, ir.LocalCatch,
 		ir.LocalThis:
 		return true
-	case ir.LocalVar, ir.LocalFuncName, ir.LocalTemp, ir.LocalNewTarget, ir.LocalHome,
+	case ir.LocalVar, ir.LocalFunctionName, ir.LocalTemp, ir.LocalNewTarget, ir.LocalHomeObject,
 		ir.LocalArguments, ir.LocalSelf, ir.LocalPrivateName, ir.LocalWithObject, ir.LocalEvalVars:
 	}
 	return false
@@ -109,12 +109,12 @@ func (l *lowerer) evalUnit() *ir.Eval {
 	body := l.newFunc(ir.FuncEval, "", prog.Span)
 	body.Strict = info.TopFunction.Strict
 	unit := &ir.Eval{File: prog.File.Name, Strict: body.Strict, Direct: ctx.Direct, Body: body}
-	fc := l.enter(body)
-	fc.completion = body.NewLocal(body.ParamScope, "%completion", ir.LocalTemp, body.P)
-	body.Completion = fc.completion
+	funcCtx := l.enter(body)
+	funcCtx.completion = body.NewLocal(body.ParamScope, "%completion", ir.LocalTemp, body.P)
+	body.Completion = funcCtx.completion
 	// The functions that EvalDeclarationInstantiation creates close over the top-level lexical declarations.
 	l.declareScope(info.Top, body.ParamScope)
-	fc.temps = body.Body.Scope
+	funcCtx.temps = body.Body.Scope
 	if body.Strict {
 		for _, decl := range info.TopFuncs {
 			local := l.locals[info.Top.Names[decl.Name.Name]]
@@ -200,7 +200,7 @@ func (l *lowerer) varEnvRef(name string) ir.Ref {
 	}
 	fallback := ir.GlobalRef(name)
 	fallback.Check = false
-	return ir.Ref{Kind: ir.RefDynamic, Name: name, Scopes: []ir.Ref{l.outerRef(ctx.VarEnv)}, Fallback: &fallback}
+	return ir.Ref{Kind: ir.RefDynamic, Name: name, Dynamic: []ir.Ref{l.outerRef(ctx.VarEnv)}, Fallback: &fallback}
 }
 
 // outerRef returns the reference from the current function to the visible binding i of eval code, which the eval
@@ -215,7 +215,7 @@ func (l *lowerer) outerRef(i int) ir.Ref {
 		}
 		l.outer[i] = local
 	}
-	return l.captureOuter(l.fn.f, local)
+	return l.captureOuter(l.funcCtx.f, local)
 }
 
 func (l *lowerer) captureOuter(function *ir.Function, local *ir.Local) ir.Ref {
@@ -234,21 +234,21 @@ func (l *lowerer) captureOuter(function *ir.Function, local *ir.Local) ir.Ref {
 
 // directEval lowers a call of the name eval, which is a direct eval when the name holds %eval%.
 func (l *lowerer) directEval(e *syntax.CallExpr, callee *syntax.Identifier) *ir.DirectEval {
-	f := l.fn.f
+	f := l.funcCtx.f
 	f.HasDirectEval = true
-	de := &ir.DirectEval{
+	site := &ir.DirectEval{
 		Meta: ir.Meta{P: pos(e)}, Callee: l.identRef(callee), Args: l.args(e.Args),
 		Strict: f.Strict,
 	}
-	l.setVisible(de, e)
-	l.evalVarEnv(de)
-	return de
+	l.setVisible(site, e)
+	l.evalVarEnv(site)
+	return site
 }
 
 // setVisible gives site the bindings that its code may reach by name, with the specials. The direct evals of one scope
 // share the list.
 func (l *lowerer) setVisible(site *ir.DirectEval, e *syntax.CallExpr) {
-	key := visibleKey{scope: l.info.DirectEvals[e], inParams: l.fn.inParams}
+	key := visibleKey{scope: l.info.DirectEvals[e], inParams: l.funcCtx.inParams}
 	if visible, ok := l.visible[key]; ok {
 		site.Visible = visible
 		l.evalSpecials(site)
@@ -304,8 +304,8 @@ func (l *lowerer) visibleBinding(b *scope.Binding, site *scope.Function) (ir.Eva
 		}
 		local.Boxed = true
 		entry.Kind = local.Kind
-		entry.Lexical = b.Function == site && (b.Lexical && b.Kind != scope.BindCatch && b.Kind != scope.BindPrivate ||
-			l.fn.inParams && (b.Kind == scope.BindParam || b.Kind == scope.BindArguments))
+		entry.Lexical = b.Function == site && (b.Lexical && b.Kind != scope.BindCatch && b.Kind != scope.BindPrivateName ||
+			l.funcCtx.inParams && (b.Kind == scope.BindParam || b.Kind == scope.BindArguments))
 		entry.InVarEnv = b.Function == site && !b.Lexical && b.Scope == l.varEnvScope(site)
 	}
 	entry.Ref = l.bindingRef(b, b.Name, false)
@@ -316,7 +316,7 @@ func (l *lowerer) visibleBinding(b *scope.Binding, site *scope.Function) (ir.Eva
 // varEnvScope returns the scope of the variable environment that a direct eval in site sees, which is the parameter
 // scope while the parameters are evaluated.
 func (l *lowerer) varEnvScope(site *scope.Function) *scope.Scope {
-	if l.fn.inParams {
+	if l.funcCtx.inParams {
 		return site.ParamScope
 	}
 	return site.VarScope
@@ -324,16 +324,16 @@ func (l *lowerer) varEnvScope(site *scope.Function) *scope.Scope {
 
 // evalSpecials adds the special bindings that the eval code may use, and what it may use of them.
 func (l *lowerer) evalSpecials(site *ir.DirectEval) {
-	fc := l.closest()
-	kind := fc.f.Kind
+	funcCtx := l.closest()
+	kind := funcCtx.f.Kind
 	site.FuncKind = kind
-	site.InClassFieldInit = fc.inFieldInit
-	site.InParams = l.fn.inParams && l.fn.f.Kind != ir.FuncArrow
+	site.InClassFieldInitializer = funcCtx.inClassFieldInitializer
+	site.InParams = l.funcCtx.inParams && l.funcCtx.f.Kind != ir.FuncArrow
 	if kind == ir.FuncEval {
 		site.FuncKind = l.eval.FuncKind
-		site.InClassFieldInit = l.eval.InClassFieldInit
+		site.InClassFieldInitializer = l.eval.InClassFieldInitializer
 	}
-	if l.fn.f.Kind == ir.FuncEval {
+	if l.funcCtx.f.Kind == ir.FuncEval {
 		site.InParams = l.eval.InParams // Nested eval code shares the variable environment of its caller.
 	}
 	add := func(k ir.LocalKind) {
@@ -351,15 +351,15 @@ func (l *lowerer) evalSpecials(site *ir.DirectEval) {
 	if !site.FuncKind.IsTop() {
 		add(ir.LocalNewTarget)
 	}
-	if hasHome(site.FuncKind) {
-		add(ir.LocalHome)
+	if hasHomeObject(site.FuncKind) {
+		add(ir.LocalHomeObject)
 	}
 	if site.FuncKind == ir.FuncDerivedCtor {
 		add(ir.LocalSelf)
 	}
 }
 
-func hasHome(k ir.FuncKind) bool {
+func hasHomeObject(k ir.FuncKind) bool {
 	switch k {
 	case ir.FuncMethod, ir.FuncGetter, ir.FuncSetter, ir.FuncClassCtor, ir.FuncDerivedCtor, ir.FuncClassInit:
 		return true
@@ -370,10 +370,10 @@ func hasHome(k ir.FuncKind) bool {
 
 // evalVarEnv sets the variable object that takes the var declarations of non-strict eval code.
 func (l *lowerer) evalVarEnv(site *ir.DirectEval) {
-	f := l.fn.f
+	f := l.funcCtx.f
 	switch {
 	case f.Strict:
-	case f.BodyEvalVars != nil && !l.fn.inParams:
+	case f.BodyEvalVars != nil && !l.funcCtx.inParams:
 		r := ir.RefTo(f, f.BodyEvalVars)
 		site.VarEnv = &r
 	case f.EvalVars != nil:

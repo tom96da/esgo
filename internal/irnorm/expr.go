@@ -180,7 +180,7 @@ func continues(o ir.LogicalOp, left ir.Expr) ir.Expr {
 		return left
 	case ir.LogicalOr:
 		return not(left)
-	case ir.LogicalNullish:
+	case ir.LogicalCoalesce:
 	}
 	return op(ir.OpIsUndefinedOrNull, left.Pos(), left)
 }
@@ -252,7 +252,7 @@ func (n *normer) assign(assign *ir.Assign) ir.Expr {
 		v := n.store(&ir.Binary{Meta: assign.Meta, Op: assign.Bin, L: old, R: n.expr(assign.Value)})
 		n.emitExpr(op(ir.OpPutValue, p, copyExpr(ref), copyExpr(v)))
 		return copyExpr(v)
-	case ir.AssignAnd, ir.AssignOr, ir.AssignNullish:
+	case ir.AssignAnd, ir.AssignOr, ir.AssignCoalesce:
 	}
 	t := n.temp(p)
 	n.emitExpr(set(use(t, p), op(ir.OpGetValue, p, copyExpr(ref)), p))
@@ -274,7 +274,7 @@ func (n *normer) assignBinding(assign *ir.Assign) ir.Expr {
 	case ir.AssignCompound:
 		old := n.store(copyExpr(assign.Target))
 		return set(assign.Target, &ir.Binary{Meta: assign.Meta, Op: assign.Bin, L: old, R: n.expr(assign.Value)}, p)
-	case ir.AssignAnd, ir.AssignOr, ir.AssignNullish:
+	case ir.AssignAnd, ir.AssignOr, ir.AssignCoalesce:
 	}
 	t := n.temp(p)
 	n.emitExpr(set(use(t, p), copyExpr(assign.Target), p))
@@ -289,9 +289,9 @@ func logicalOf(o ir.AssignOp) ir.LogicalOp {
 		return ir.LogicalAnd
 	case ir.AssignOr:
 		return ir.LogicalOr
-	case ir.AssignInit, ir.AssignSet, ir.AssignCompound, ir.AssignNullish:
+	case ir.AssignInit, ir.AssignSet, ir.AssignCompound, ir.AssignCoalesce:
 	}
-	return ir.LogicalNullish
+	return ir.LogicalCoalesce
 }
 
 func objectOps(lit *ir.ObjectLit) []operand {

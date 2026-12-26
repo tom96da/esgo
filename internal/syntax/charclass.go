@@ -40,8 +40,8 @@ func isASCIIIDPart[C byte | rune](c C) bool { return isASCIIIDStart(c) || isDeci
 
 func isDecimalDigit[C byte | rune](c C) bool { return '0' <= c && c <= '9' }
 
-// isIDStart is IdentifierStartChar, where UnicodeIDStart is the ID_Start property of Unicode.
-func isIDStart(r rune) bool {
+// isIdentifierStartChar takes UnicodeIDStart as the ID_Start property of Unicode.
+func isIdentifierStartChar(r rune) bool {
 	if r < utf8.RuneSelf {
 		return isASCIIIDStart(r)
 	}
@@ -49,8 +49,8 @@ func isIDStart(r rune) bool {
 		!unicode.In(r, unicode.Pattern_Syntax, unicode.Pattern_White_Space)
 }
 
-// isIDPart is IdentifierPartChar, where UnicodeIDContinue is the ID_Continue property of Unicode.
-func isIDPart(r rune) bool {
+// isIdentifierPartChar takes UnicodeIDContinue as the ID_Continue property of Unicode.
+func isIdentifierPartChar(r rune) bool {
 	if r < utf8.RuneSelf {
 		return isASCIIIDPart(r)
 	}

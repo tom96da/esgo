@@ -17,7 +17,7 @@ const flagCount = 0
 
 const wordBits = 64
 
-//nolint:gochecknoglobals // a fixed table of the Test262 names of every flag, where a proposal may have several
+//nolint:gochecknoglobals // a table that nothing writes to
 var names = map[string]Flag{}
 
 // Lookup returns the flag of a name in the features metadata of Test262, and false for a name that is not a flag.

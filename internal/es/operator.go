@@ -45,15 +45,12 @@ func Add(a *Agent, l, r value.Value) value.Value {
 		}
 		return s.Value()
 	}
-	return applyNumeric(a, OpAdd, left, right)
+	return Numeric(a, OpAdd, left, right)
 }
 
-// Numeric is ApplyStringOrNumericBinaryOperator for every operator but +, which Add handles.
+// Numeric is ApplyStringOrNumericBinaryOperator from the conversion of both operands to numeric values on, which is
+// all of it for every operator but +.
 func Numeric(a *Agent, op NumericOp, l, r value.Value) value.Value {
-	return applyNumeric(a, op, l, r)
-}
-
-func applyNumeric(a *Agent, op NumericOp, l, r value.Value) value.Value {
 	ln, rn := ToNumeric(a, l), ToNumeric(a, r)
 	if ln.IsBigInt() != rn.IsBigInt() {
 		a.ThrowTypeError("cannot mix BigInt and other types without an explicit conversion")
@@ -95,9 +92,9 @@ func NumberOp(op NumericOp, x, y float64) float64 {
 	return math.NaN()
 }
 
-func bigIntOp(a *Agent, operator NumericOp, x, y *big.Int) value.Value {
+func bigIntOp(a *Agent, op NumericOp, x, y *big.Int) value.Value {
 	var result *big.Int
-	switch operator {
+	switch op {
 	case OpExponentiate:
 		return bigIntExponentiate(a, x, y)
 	case OpMultiply:
@@ -107,7 +104,7 @@ func bigIntOp(a *Agent, operator NumericOp, x, y *big.Int) value.Value {
 			a.ThrowRangeError("division by zero")
 		}
 		q, r := bigint.QuoRem(x, y, a.Safepoint)
-		if operator == OpDivide {
+		if op == OpDivide {
 			return value.FromBigInt(q)
 		}
 		return value.FromBigInt(r)
@@ -116,7 +113,7 @@ func bigIntOp(a *Agent, operator NumericOp, x, y *big.Int) value.Value {
 	case OpSubtract:
 		result = new(big.Int).Sub(x, y)
 	case OpLeftShift, OpSignedRightShift:
-		return bigIntShift(a, operator, x, y)
+		return bigIntShift(a, op, x, y)
 	case OpUnsignedRightShift:
 		a.ThrowTypeError("BigInts have no unsigned right shift")
 	case OpBitwiseAnd:
@@ -154,14 +151,6 @@ func bigIntValue(a *Agent, b *big.Int) value.Value {
 	return value.FromBigInt(b)
 }
 
-func bigIntMultiply(a *Agent, x, y *big.Int) value.Value {
-	// The product of numbers of m and n bits has at least m + n - 1 bits.
-	if x.Sign() != 0 && y.Sign() != 0 && x.BitLen()+y.BitLen()-1 > MaxBigIntBits {
-		ThrowBigIntTooLarge(a)
-	}
-	return bigIntValue(a, bigint.Mul(x, y, a.Safepoint))
-}
-
 func bigIntExponentiate(a *Agent, x, y *big.Int) value.Value {
 	if y.Sign() < 0 {
 		a.ThrowRangeError("a BigInt exponent must not be negative")
@@ -196,6 +185,14 @@ func exponentTooLarge(x, y *big.Int) bool {
 	logarithm := float64(cut) + math.Log2(float64(new(big.Int).Rsh(magnitude, uint(cut)).Uint64()))
 	// The power has more than y log2 |x| bits. Keeps the rounding from refusing a power that fits, by one bit more.
 	return float64(y.Int64())*logarithm > MaxBigIntBits+1
+}
+
+func bigIntMultiply(a *Agent, x, y *big.Int) value.Value {
+	// The product of numbers of m and n bits has at least m + n - 1 bits.
+	if x.Sign() != 0 && y.Sign() != 0 && x.BitLen()+y.BitLen()-1 > MaxBigIntBits {
+		ThrowBigIntTooLarge(a)
+	}
+	return bigIntValue(a, bigint.Mul(x, y, a.Safepoint))
 }
 
 func bigIntShift(a *Agent, op NumericOp, x, y *big.Int) value.Value {

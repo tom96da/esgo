@@ -93,7 +93,7 @@ func (p *parser) parseBindingElement() Node {
 		return target
 	}
 	def := p.parseAssignmentIn()
-	return &AssignPattern{Span: p.span(start), Target: target, Default: def}
+	return &AssignPattern{Span: p.span(start), Target: target, Initializer: def}
 }
 
 func (p *parser) parseArrayBindingPattern() Node {
@@ -172,7 +172,7 @@ func (p *parser) parseBindingProperty() *PatternProperty {
 	prop.Value = id
 	if p.eat(tokenAssign) {
 		def := p.parseAssignmentIn()
-		prop.Value = &AssignPattern{Span: p.span(start), Target: id, Default: def}
+		prop.Value = &AssignPattern{Span: p.span(start), Target: id, Initializer: def}
 	}
 	prop.Span = p.span(start)
 	return prop

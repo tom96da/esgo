@@ -69,7 +69,7 @@ var objectBuiltin = es.BuiltinClass{
 			{Name: "toLocaleString", Method: objectPrototype.toLocaleString},
 			{Name: "toString", Method: objectPrototype.toString},
 			{Name: "valueOf", Method: objectPrototype.valueOf},
-			{Name: "__proto__", Getter: objectPrototype.getProto, Setter: objectPrototype.setProto},
+			{Name: "__proto__", Getter: objectPrototype.proto, Setter: objectPrototype.setProto},
 			{Name: "__defineGetter__", Length: 2, Method: objectPrototype.defineGetter},
 			{Name: "__defineSetter__", Length: 2, Method: objectPrototype.defineSetter},
 			{Name: "__lookupGetter__", Length: 1, Method: objectPrototype.lookupGetter},
@@ -84,7 +84,7 @@ func (objectConstructor) construct(a *es.Agent, args []value.Value, newTarget *e
 	}
 	v := es.Argument(args, 0)
 	if v.IsNullish() {
-		return es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype)).Value()
+		return es.OrdinaryObjectCreate(a, a.Realm().Intrinsic(es.ObjectPrototype)).Value()
 	}
 	return es.ToObject(a, v, "").Value()
 }
@@ -109,7 +109,7 @@ func (objectConstructor) assign(a *es.Agent, args []value.Value) value.Value {
 func (objectConstructor) create(a *es.Agent, args []value.Value) value.Value {
 	proto := es.Argument(args, 0)
 	requirePrototype(a, proto, "Object.create")
-	obj := es.NewObject(a, es.ObjectOf(proto))
+	obj := es.OrdinaryObjectCreate(a, es.ObjectOf(proto))
 	if properties := es.Argument(args, 1); !properties.IsUndefined() {
 		objectDefineProperties(a, obj, properties, "the properties of Object.create")
 	}
@@ -179,7 +179,7 @@ func throwStillExtensible(a *es.Agent) {
 
 func (objectConstructor) fromEntries(a *es.Agent, args []value.Value) value.Value {
 	iterable := es.RequireObjectCoercible(a, es.Argument(args, 0), "", "the iterable of Object.fromEntries")
-	obj := es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype))
+	obj := es.OrdinaryObjectCreate(a, a.Realm().Intrinsic(es.ObjectPrototype))
 	addEntriesFromIterable(a, iterable, func(k, v value.Value) {
 		es.CreateDataPropertyOrThrow(a, obj, es.ToPropertyKey(a, k), v)
 	}, "the iterable of Object.fromEntries", "an element of the iterable of Object.fromEntries")
@@ -198,7 +198,7 @@ func (objectConstructor) getOwnPropertyDescriptor(a *es.Agent, args []value.Valu
 
 func (objectConstructor) getOwnPropertyDescriptors(a *es.Agent, args []value.Value) value.Value {
 	obj := es.ToObject(a, es.Argument(args, 0), "the obj of Object.getOwnPropertyDescriptors")
-	descriptors := es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype))
+	descriptors := es.OrdinaryObjectCreate(a, a.Realm().Intrinsic(es.ObjectPrototype))
 	for _, k := range obj.OwnPropertyKeys(a) {
 		a.Safepoint()
 		if desc, ok := obj.GetOwnProperty(a, k); ok {
@@ -232,7 +232,7 @@ func (objectConstructor) groupBy(a *es.Agent, args []value.Value) value.Value {
 		}
 		groups[k] = append(groups[k], v)
 	}, "the items of Object.groupBy", "the callback of Object.groupBy")
-	obj := es.NewObject(a, nil)
+	obj := es.OrdinaryObjectCreate(a, nil)
 	for _, k := range keys {
 		es.CreateDataPropertyOrThrow(a, obj, k, es.CreateArrayFromList(a, groups[k]).Value())
 	}
@@ -377,7 +377,7 @@ func (recv objectPrototype) valueOf(a *es.Agent, _ []value.Value) value.Value {
 }
 
 // getProto is the getter of __proto__.
-func (recv objectPrototype) getProto(a *es.Agent) value.Value {
+func (recv objectPrototype) proto(a *es.Agent) value.Value {
 	return orNull(es.ToObject(a, recv.this, "the this value of Object.prototype.__proto__").GetPrototypeOf(a))
 }
 
@@ -401,8 +401,8 @@ func (recv objectPrototype) defineGetter(a *es.Agent, args []value.Value) value.
 	obj := es.ToObject(a, recv.this, "the this value of Object.prototype.__defineGetter__")
 	getter := callable(a, es.Argument(args, 1), "the getter of Object.prototype.__defineGetter__")
 	es.DefinePropertyOrThrow(a, obj, es.ToPropertyKey(a, es.Argument(args, 0)), es.PropertyDescriptor{
-		Get: getter.Value(), Attrs: es.AttrEnumerable | es.AttrConfigurable,
-		Has: es.HasGet | es.HasEnumerable | es.HasConfigurable,
+		Getter: getter.Value(), Attrs: es.AttrEnumerable | es.AttrConfigurable,
+		Has: es.HasGetter | es.HasEnumerable | es.HasConfigurable,
 	})
 	return value.Undefined()
 }
@@ -412,8 +412,8 @@ func (recv objectPrototype) defineSetter(a *es.Agent, args []value.Value) value.
 	obj := es.ToObject(a, recv.this, "the this value of Object.prototype.__defineSetter__")
 	setter := callable(a, es.Argument(args, 1), "the setter of Object.prototype.__defineSetter__")
 	es.DefinePropertyOrThrow(a, obj, es.ToPropertyKey(a, es.Argument(args, 0)), es.PropertyDescriptor{
-		Set: setter.Value(), Attrs: es.AttrEnumerable | es.AttrConfigurable,
-		Has: es.HasSet | es.HasEnumerable | es.HasConfigurable,
+		Setter: setter.Value(), Attrs: es.AttrEnumerable | es.AttrConfigurable,
+		Has: es.HasSetter | es.HasEnumerable | es.HasConfigurable,
 	})
 	return value.Undefined()
 }
@@ -422,7 +422,7 @@ func (recv objectPrototype) defineSetter(a *es.Agent, args []value.Value) value.
 func (recv objectPrototype) lookupGetter(a *es.Agent, args []value.Value) value.Value {
 	desc, ok := recv.lookupProperty(a, es.Argument(args, 0), "the this value of Object.prototype.__lookupGetter__")
 	if ok && desc.IsAccessor() {
-		return desc.Get
+		return desc.Getter
 	}
 	return value.Undefined()
 }
@@ -431,7 +431,7 @@ func (recv objectPrototype) lookupGetter(a *es.Agent, args []value.Value) value.
 func (recv objectPrototype) lookupSetter(a *es.Agent, args []value.Value) value.Value {
 	desc, ok := recv.lookupProperty(a, es.Argument(args, 0), "the this value of Object.prototype.__lookupSetter__")
 	if ok && desc.IsAccessor() {
-		return desc.Set
+		return desc.Setter
 	}
 	return value.Undefined()
 }

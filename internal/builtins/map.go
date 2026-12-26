@@ -64,7 +64,7 @@ var mapBuiltin = es.BuiltinClass{
 			{Name: "size", Getter: (*mapObject).size},
 			{Name: "values", Method: (*mapObject).values},
 			{Symbol: value.SymbolIterator, Value: es.SameAs("entries")},
-			{Symbol: value.SymbolToStringTag, Value: "Map", Attrs: es.ConfigurableOnly},
+			{Symbol: value.SymbolToStringTag, Value: "Map", Attrs: es.ConfigurableAttrs},
 		},
 	},
 }
@@ -222,7 +222,7 @@ var mapIteratorPrototypeBuiltin = es.BuiltinObject[*mapIteratorObject]{
 	What:      "a Map Iterator",
 	Properties: []es.Property[*mapIteratorObject]{
 		{Name: "next", Method: (*mapIteratorObject).next},
-		{Symbol: value.SymbolToStringTag, Value: "Map Iterator", Attrs: es.ConfigurableOnly},
+		{Symbol: value.SymbolToStringTag, Value: "Map Iterator", Attrs: es.ConfigurableAttrs},
 	},
 }
 

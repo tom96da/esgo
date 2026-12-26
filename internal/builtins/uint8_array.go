@@ -22,22 +22,22 @@ var (
 )
 
 // uint8Array is the Uint8Array that a method of Uint8Array.prototype is called on.
-type uint8Array struct{ typedArray }
+type uint8ArrayPrototype struct{ typedArrayPrototype }
 
-// validateUint8Array is ValidateUint8Array, and returns false where that throws.
-func validateUint8Array(a *es.Agent, v value.Value) (uint8Array, bool) {
+// asUint8ArrayPrototype is ValidateUint8Array, and returns false where that throws.
+func asUint8ArrayPrototype(a *es.Agent, v value.Value) (uint8ArrayPrototype, bool) {
 	ta, ok := es.AsTypedArray(a, v)
-	return uint8Array{typedArray{ta}}, ok && ta.ElementType() == es.Uint8
+	return uint8ArrayPrototype{typedArrayPrototype{ta}}, ok && ta.ElementType() == es.Uint8
 }
 
-var uint8ArrayMethods = es.Methods[uint8Array]{
-	This: validateUint8Array,
+var uint8ArrayMethods = es.Methods[uint8ArrayPrototype]{
+	This: asUint8ArrayPrototype,
 	What: "a Uint8Array",
-	Properties: []es.Property[uint8Array]{
-		{Name: "setFromBase64", Length: 1, Method: uint8Array.setFromBase64},
-		{Name: "setFromHex", Length: 1, Method: uint8Array.setFromHex},
-		{Name: "toBase64", Method: uint8Array.toBase64},
-		{Name: "toHex", Method: uint8Array.toHex},
+	Properties: []es.Property[uint8ArrayPrototype]{
+		{Name: "setFromBase64", Length: 1, Method: uint8ArrayPrototype.setFromBase64},
+		{Name: "setFromHex", Length: 1, Method: uint8ArrayPrototype.setFromHex},
+		{Name: "toBase64", Method: uint8ArrayPrototype.toBase64},
+		{Name: "toHex", Method: uint8ArrayPrototype.toHex},
 	},
 }
 
@@ -79,24 +79,24 @@ func alphabetOption(a *es.Agent, options *es.Object, name string) bool {
 	return es.GetStringOption(a, options, keyAlphabet, []string{"base64", "base64url"}, name) == "base64url"
 }
 
-func (ta uint8Array) setFromBase64(a *es.Agent, args []value.Value) value.Value {
+func (ta uint8ArrayPrototype) setFromBase64(a *es.Agent, args []value.Value) value.Value {
 	text := encodedText(a, args, "Uint8Array.prototype.setFromBase64")
 	url, handling := base64Options(a, args, "Uint8Array.prototype.setFromBase64")
-	ta.validate(a)
+	ta.validateTypedArrayBounds(a)
 	elements, _ := ta.Elements()
 	result := fromBase64(a, text, url, handling, elements[:0:len(elements)])
 	return result.readAndWritten(a)
 }
 
-func (ta uint8Array) setFromHex(a *es.Agent, args []value.Value) value.Value {
+func (ta uint8ArrayPrototype) setFromHex(a *es.Agent, args []value.Value) value.Value {
 	text := encodedText(a, args, "Uint8Array.prototype.setFromHex")
-	ta.validate(a)
+	ta.validateTypedArrayBounds(a)
 	elements, _ := ta.Elements()
 	result := fromHex(a, text, elements[:0:len(elements)])
 	return result.readAndWritten(a)
 }
 
-func (ta uint8Array) toBase64(a *es.Agent, args []value.Value) value.Value {
+func (ta uint8ArrayPrototype) toBase64(a *es.Agent, args []value.Value) value.Value {
 	options := es.GetOptionsObject(a, es.Argument(args, 0), "Uint8Array.prototype.toBase64")
 	encoding := base64.StdEncoding
 	if alphabetOption(a, options, "Uint8Array.prototype.toBase64") {
@@ -105,16 +105,18 @@ func (ta uint8Array) toBase64(a *es.Agent, args []value.Value) value.Value {
 	if es.ToBoolean(options.Get(a, keyOmitPadding, options.Value())) {
 		encoding = encoding.WithPadding(base64.NoPadding)
 	}
-	return ta.encode(a, encoding.EncodedLen, encoding.Encode)
+	return ta.toText(a, encoding.EncodedLen, encoding.Encode)
 }
 
-func (ta uint8Array) toHex(a *es.Agent, _ []value.Value) value.Value {
-	return ta.encode(a, hex.EncodedLen, func(text, elements []byte) { hex.Encode(text, elements) })
+func (ta uint8ArrayPrototype) toHex(a *es.Agent, _ []value.Value) value.Value {
+	return ta.toText(a, hex.EncodedLen, func(text, elements []byte) { hex.Encode(text, elements) })
 }
 
-// encode returns the string of length characters that encoder writes for the elements.
-func (ta uint8Array) encode(a *es.Agent, length func(n int) int, encoder func(text, elements []byte)) value.Value {
-	ta.validate(a)
+// toText returns the string of length characters that encoder writes for the elements.
+func (ta uint8ArrayPrototype) toText(
+	a *es.Agent, length func(n int) int, encoder func(text, elements []byte),
+) value.Value {
+	ta.validateTypedArrayBounds(a)
 	elements, _ := ta.Elements()
 	n := length(len(elements))
 	if n > value.MaxLength {
@@ -144,7 +146,7 @@ func (d *decodedBytes) newUint8Array(a *es.Agent) value.Value {
 // bytes before an error too.
 func (d *decodedBytes) readAndWritten(a *es.Agent) value.Value {
 	d.throwError(a)
-	obj := es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype))
+	obj := es.OrdinaryObjectCreate(a, a.Realm().Intrinsic(es.ObjectPrototype))
 	es.CreateDataPropertyOrThrow(a, obj, keyRead, value.Number(float64(d.read)))
 	es.CreateDataPropertyOrThrow(a, obj, keyWritten, value.Number(float64(len(d.bytes))))
 	return obj.Value()
@@ -164,7 +166,49 @@ const (
 	lastChunkStopBeforePartial lastChunkHandling = "stop-before-partial"
 )
 
-// fromBase64 is FromBase64, which adds the bytes to the empty into, up to its capacity.
+type base64Decoder[T byte | uint16] struct {
+	decodedBytes
+
+	text     []T
+	index    int
+	url      bool
+	handling lastChunkHandling
+}
+
+const (
+	digitsOfChunk = 4
+	bitsOfDigit   = 6
+)
+
+// skipASCIIWhitespace is SkipAsciiWhitespace.
+func (d *base64Decoder[T]) skipASCIIWhitespace() {
+	for ; d.index < len(d.text); d.index++ {
+		switch d.text[d.index] {
+		case '\t', '\n', '\f', '\r', ' ':
+		default:
+			return
+		}
+	}
+}
+
+// decodeFinalBase64Chunk takes a chunk of length digits, of which one alone gives no byte.
+func (d *base64Decoder[T]) decodeFinalBase64Chunk(bits uint32, length int) {
+	if length < 2 {
+		d.err = "the last chunk of the base64 string is incomplete"
+		return
+	}
+	bits <<= bitsOfDigit * (digitsOfChunk - length)
+	count := length - 1
+	if extra := bits << (8 * (count + 1)); d.handling == lastChunkStrict && extra != 0 {
+		d.err = "the last digit of the base64 string has bits that are not used"
+		return
+	}
+	last := [2]byte{byte(bits >> 16), byte(bits >> 8)} //nolint:gosec // a chunk has 24 bits
+	d.bytes = append(d.bytes, last[:count]...)
+	d.read = len(d.text)
+}
+
+// fromBase64 adds the bytes to the empty into, up to its capacity.
 func fromBase64(a *es.Agent, text value.String, url bool, handling lastChunkHandling, into []byte) decodedBytes {
 	if cap(into) == 0 {
 		return decodedBytes{bytes: into}
@@ -180,20 +224,6 @@ func fromBase64(a *es.Agent, text value.String, url bool, handling lastChunkHand
 	decoder.run(a)
 	return decoder.decodedBytes
 }
-
-type base64Decoder[T byte | uint16] struct {
-	decodedBytes
-
-	text     []T
-	index    int
-	url      bool
-	handling lastChunkHandling
-}
-
-const (
-	digitsOfChunk = 4
-	bitsOfDigit   = 6
-)
 
 func (d *base64Decoder[T]) run(a *es.Agent) {
 	for d.chunk() && len(d.bytes) < cap(d.bytes) {
@@ -232,17 +262,6 @@ func (d *base64Decoder[T]) chunk() bool {
 	return true
 }
 
-// skipASCIIWhitespace is SkipAsciiWhitespace.
-func (d *base64Decoder[T]) skipASCIIWhitespace() {
-	for ; d.index < len(d.text); d.index++ {
-		switch d.text[d.index] {
-		case '\t', '\n', '\f', '\r', ' ':
-		default:
-			return
-		}
-	}
-}
-
 // base64Digit returns the value of a digit, and false when unit is none.
 func base64Digit(unit uint16, url bool) (uint32, bool) {
 	const lower, digits, plus, slash = 26, 52, 62, 63
@@ -270,7 +289,7 @@ func (d *base64Decoder[T]) endWithoutPadding(bits uint32, length int) {
 	case d.handling == lastChunkStrict:
 		d.err = "the base64 string lacks its padding"
 	default:
-		d.final(bits, length)
+		d.decodeFinalBase64Chunk(bits, length)
 	}
 }
 
@@ -291,29 +310,12 @@ func (d *base64Decoder[T]) endWithPadding(bits uint32, length int) {
 		d.err = "the base64 string goes on after its padding"
 		return
 	}
-	d.final(bits, length)
-}
-
-// final is DecodeFinalBase64Chunk for a chunk of length digits, of which one alone gives no byte.
-func (d *base64Decoder[T]) final(bits uint32, length int) {
-	if length < 2 {
-		d.err = "the last chunk of the base64 string is incomplete"
-		return
-	}
-	bits <<= bitsOfDigit * (digitsOfChunk - length)
-	count := length - 1
-	if extra := bits << (8 * (count + 1)); d.handling == lastChunkStrict && extra != 0 {
-		d.err = "the last digit of the base64 string has bits that are not used"
-		return
-	}
-	last := [2]byte{byte(bits >> 16), byte(bits >> 8)} //nolint:gosec // a chunk has 24 bits
-	d.bytes = append(d.bytes, last[:count]...)
-	d.read = len(d.text)
+	d.decodeFinalBase64Chunk(bits, length)
 }
 
 const hexOfByte = 2 // The digits that stand for a byte.
 
-// fromHex is FromHex, which adds the bytes to the empty into, up to its capacity.
+// fromHex adds the bytes to the empty into, up to its capacity.
 func fromHex(a *es.Agent, text value.String, into []byte) decodedBytes {
 	result := decodedBytes{bytes: into}
 	if text.Len()%hexOfByte != 0 {

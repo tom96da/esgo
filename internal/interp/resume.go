@@ -52,7 +52,7 @@ func (cp *compiler) suspensionStmt(e ir.Expr) stmt {
 		b := cp.binding(identRef(a.Target))
 		store = b.putStatic
 		if a.Op == ir.AssignInit {
-			store = b.initialize
+			store = b.initializeBinding
 		}
 	}
 	return func(frm *frame) ctl {

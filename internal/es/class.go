@@ -5,6 +5,28 @@ package es
 
 import "github.com/tom96da/esgo/internal/value"
 
+// ThrowClassConstructorCall throws TypeError for a call of the class constructor of the class name without new.
+func ThrowClassConstructorCall(a *Agent, name string) {
+	if name == "" {
+		a.ThrowTypeError("a class constructor cannot be called without new")
+	}
+	a.ThrowTypeError("the class constructor " + QuoteName(name) + " cannot be called without new")
+}
+
+// DerivedConstructResult is the end of [[Construct]] of a derived constructor, which returns the object that the
+// body returned, or else the this value that super() bound.
+func DerivedConstructResult(a *Agent, result, this value.Value) value.Value {
+	switch {
+	case result.IsObject():
+		return result
+	case !result.IsUndefined():
+		a.ThrowTypeError(NotA("the result of a derived constructor", result, "an object or undefined"))
+	case this.IsUninitialized():
+		a.ThrowReferenceError("the derived constructor did not call super")
+	}
+	return this
+}
+
 // GetSuperConstructor returns the [[Prototype]] of the active function f, the constructor that super() calls.
 func GetSuperConstructor(a *Agent, f value.Value) value.Value {
 	if proto := ObjectOf(f).GetPrototypeOf(a); proto != nil {
@@ -64,26 +86,4 @@ func DerivedDefaultConstructor(a *Agent, f *Function, args []value.Value, newTar
 	InitializeInstanceElements(a, ObjectOf(result), f)
 	a.Leave(saved, 1)
 	return result
-}
-
-// ThrowClassConstructorCall throws TypeError for a call of the class constructor of the class name without new.
-func ThrowClassConstructorCall(a *Agent, name string) {
-	if name == "" {
-		a.ThrowTypeError("a class constructor cannot be called without new")
-	}
-	a.ThrowTypeError("the class constructor " + QuoteName(name) + " cannot be called without new")
-}
-
-// DerivedConstructResult is the end of [[Construct]] of a derived constructor, which returns the object that the
-// body returned, or else the this value that super() bound.
-func DerivedConstructResult(a *Agent, result, this value.Value) value.Value {
-	switch {
-	case result.IsObject():
-		return result
-	case !result.IsUndefined():
-		a.ThrowTypeError(NotA("the result of a derived constructor", result, "an object or undefined"))
-	case this.IsUninitialized():
-		a.ThrowReferenceError("the derived constructor did not call super")
-	}
-	return this
 }

@@ -45,29 +45,30 @@ const (
 	BindFunctionName                    // The own name of a named function expression.
 	BindUsing                           // A using or an await using declaration.
 	BindArguments                       // The arguments object.
-	BindWith                            // The object of a with statement, under a name that no identifier has.
+	BindWithObject                      // The object of a with statement, under a name that no identifier has.
 	BindEvalVars                        // The variable object of a non-strict direct eval, named as no identifier is.
 	BindOuter                           // A binding visible at a direct eval, in the eval code.
-	BindPrivate                         // A private name of a class, whose name has the #.
+	BindPrivateName                     // A private name of a class, whose name has the #.
 )
 
 // Binding is a declared name.
 type Binding struct {
-	Name     string
-	Kind     BindingKind
-	Scope    *Scope
-	Function *Function          // The owner.
-	Decl     *syntax.Identifier // The declaring identifier, the last one for a merged var, and nil when implicit.
-	Pos      syntax.Pos
-	Lexical  bool                // A lexically scoped declaration, for the rules of redeclaration.
-	Async    bool                // A BindFunction declared async or as a generator, which cannot repeat (B.3.2).
-	Uninit   bool                // Starts in its temporal dead zone.
-	InitEnd  syntax.Pos          // Where references stop needing a check of the temporal dead zone, and 0 for never.
-	Outer    int                 // For BindOuter, the index into Options.Outer.
-	OuterOf  OuterKind           // For BindOuter, the kind of the outer entry.
-	Private  *syntax.PrivateDecl // For BindPrivate.
-	Getter   bool                // For BindPrivate, an accessor with a getter.
-	Setter   bool                // For BindPrivate, an accessor with a setter.
+	Name             string
+	Kind             BindingKind
+	Scope            *Scope
+	Function         *Function          // The owner.
+	Decl             *syntax.Identifier // The declaring identifier, the last one for a merged var, and nil when implicit.
+	Pos              syntax.Pos
+	Lexical          bool // A lexically scoped declaration, for the rules of redeclaration.
+	AsyncOrGenerator bool // A BindFunction declared async or as a generator, which cannot repeat (B.3.2).
+	Uninit           bool // Starts in its temporal dead zone.
+	// InitEnd is where references stop needing a check of the temporal dead zone, and 0 for never.
+	InitEnd syntax.Pos
+	Outer   int                 // For BindOuter, the index into Options.Outer.
+	OuterOf OuterKind           // For BindOuter, the kind of the outer entry.
+	Private *syntax.PrivateDecl // For BindPrivate.
+	Getter  bool                // For BindPrivate, an accessor with a getter.
+	Setter  bool                // For BindPrivate, an accessor with a setter.
 }
 
 // Scope is an environment and the bindings it declares.
@@ -89,21 +90,21 @@ type Scope struct {
 
 // Function is the scope information of a function or of the top level.
 type Function struct {
-	Node         *syntax.Function // Nil for the top level.
-	Parent       *Function
-	Strict       bool
-	Arrow        bool
-	Top          bool
-	ParamScope   *Scope // Nil for the top level.
-	VarScope     *Scope // The ParamScope unless the parameters have expressions.
-	ParamExprs   bool   // The parameters have expressions, so the var declarations have their own scope.
-	SelfName     *Binding
-	Arguments    *Binding // The implicit arguments binding, and nil when the function has none.
-	ArgsUsed     bool     // The arguments object is referenced or visible to a direct eval.
-	Mapped       bool     // The arguments object is mapped to the parameters.
-	DirectEval   bool     // The function's own code has a direct eval.
-	EvalVars     *Binding // The variable object of a non-strict direct eval, in the parameter scope.
-	BodyEvalVars *Binding // The variable object of a non-strict direct eval in a body with a var scope of its own.
+	Node          *syntax.Function // Nil for the top level.
+	Parent        *Function
+	Strict        bool
+	Arrow         bool
+	Top           bool
+	ParamScope    *Scope // Nil for the top level.
+	VarScope      *Scope // The ParamScope unless the parameters have expressions.
+	ParamExprs    bool   // The parameters have expressions, so the var declarations have their own scope.
+	FunctionName  *Binding
+	Arguments     *Binding // The implicit arguments binding, and nil when the function has none.
+	ArgumentsUsed bool     // The arguments object is referenced or visible to a direct eval.
+	Mapped        bool     // The arguments object is mapped to the parameters.
+	HasDirectEval bool     // The function's own code has a direct eval.
+	EvalVars      *Binding // The variable object of a non-strict direct eval, in the parameter scope.
+	BodyEvalVars  *Binding // The variable object of a non-strict direct eval in a body with a var scope of its own.
 }
 
 // Reference is the resolution of an identifier.
@@ -190,19 +191,19 @@ func isVarScoped(b *Binding) bool {
 	case BindVar, BindFunction, BindParam, BindArguments:
 		return true
 	case BindLet, BindConst, BindClass, BindClassInner, BindCatch, BindImport, BindFunctionName, BindUsing,
-		BindPrivate, BindWith, BindEvalVars, BindOuter:
+		BindPrivateName, BindWithObject, BindEvalVars, BindOuter:
 	}
 	return false
 }
 
 func isDynamicOrSpecial(b *Binding) bool {
 	switch b.Kind {
-	case BindWith, BindEvalVars:
+	case BindWithObject, BindEvalVars:
 		return true
 	case BindOuter:
 		return b.OuterOf == OuterWith || b.OuterOf == OuterEvalVars || b.OuterOf == OuterSpecial
 	case BindVar, BindLet, BindConst, BindClass, BindClassInner, BindFunction, BindParam, BindCatch, BindImport,
-		BindFunctionName, BindUsing, BindArguments, BindPrivate:
+		BindFunctionName, BindUsing, BindArguments, BindPrivateName:
 	}
 	return false
 }

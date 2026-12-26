@@ -16,13 +16,13 @@ import (
 
 const (
 	// DefaultDepthLimit is the weighted call depth at which a call throws RangeError.
-	DefaultDepthLimit = 10_000
-	numberCacheBits   = 12
-	numberCacheSize   = 1 << numberCacheBits // The most entries of the cache.
-	numberCacheFirst  = 1 << 6               // The entries of a new cache.
-	numberCacheGrowth = 4
-	fibonacciHash     = 0x9E37_79B9_7F4A_7C15
-	float64Bits       = 64
+	DefaultDepthLimit       = 10_000
+	numberCacheBits         = 12
+	numberCacheMaxEntries   = 1 << numberCacheBits // The most entries of the cache.
+	numberCacheFirstEntries = 1 << 6               // The entries of a new cache.
+	numberCacheGrowth       = 4
+	fibonacciHash           = 0x9E37_79B9_7F4A_7C15
+	float64Bits             = 64
 	// The loop back edges between two yields of the processor, which keep CPU-bound agents from starving other
 	// goroutines.
 	yieldEvery = 1 << 12
@@ -241,8 +241,8 @@ func (a *Agent) NumberToString(f float64) value.String {
 func (a *Agent) rememberNumber(num float64, s value.String) {
 	switch n := len(a.numbers); {
 	case n == 0:
-		a.numbers = make([]numberEntry, numberCacheFirst)
-	case a.numbersReplaced >= n && n < numberCacheSize:
+		a.numbers = make([]numberEntry, numberCacheFirstEntries)
+	case a.numbersReplaced >= n && n < numberCacheMaxEntries:
 		old := a.numbers
 		a.numbers, a.numbersReplaced = make([]numberEntry, n*numberCacheGrowth), 0
 		for _, e := range old {

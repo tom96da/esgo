@@ -72,9 +72,10 @@ func (atom *Atom) WeakEntries(create bool) *WeakEntries {
 // ID returns an integer that no other live atom of the process has. The id of a freed atom is given again.
 func (atom *Atom) ID() uint32 { return atom.id }
 
-// CanonicalNumeric returns the number that the string of the atom is the canonical form of, and false if there is
-// none.
-func (atom *Atom) CanonicalNumeric() (float64, bool) { return atom.canonicalNumber, atom.isCanonical }
+// CanonicalNumericIndexString of the string of the atom returns false where the operation returns undefined.
+func (atom *Atom) CanonicalNumericIndexString() (float64, bool) {
+	return atom.canonicalNumber, atom.isCanonical
+}
 
 const (
 	idChunkBits = 12
@@ -114,7 +115,7 @@ var (
 	idTable      atomic.Pointer[[]*idChunk]
 	table        atomic.Pointer[atomTable]
 	atomMu       sync.Mutex
-	atomCount    int // The entries in the hash table, of live and freed atoms.
+	tableEntries int // The entries in the hash table, of live and freed atoms.
 	freeIDs      []uint32
 )
 
@@ -249,10 +250,10 @@ func insert(s String, hash uint32) *Atom {
 		*(*uint32)(unsafe.Add(atom.str.p, -headerSize)) = hash
 		cacheAtom(atom.str, atom)
 	}
-	atom.canonicalNumber, atom.isCanonical = canonicalNumeric(atom.str)
+	atom.canonicalNumber, atom.isCanonical = canonicalNumericIndexString(atom.str)
 	atom.index, atom.isIndex = arrayIndex(atom.str)
 	t := loadTable()
-	if (atomCount+1)*percent > len(t.slots)*loadPercent {
+	if (tableEntries+1)*percent > len(t.slots)*loadPercent {
 		t = rebuild(t)
 	}
 	i := hash & t.mask
@@ -260,7 +261,7 @@ func insert(s String, hash uint32) *Atom {
 		i = (i + 1) & t.mask
 	}
 	t.slots[i].Store(entry)
-	atomCount++
+	tableEntries++
 	return atom
 }
 
@@ -281,7 +282,7 @@ func rebuild(t *atomTable) *atomTable {
 		}
 	}
 	n := len(t.slots)
-	if len(live)*2 > atomCount {
+	if len(live)*2 > tableEntries {
 		n *= growthFactor
 	}
 	grown := &atomTable{slots: make([]atomic.Pointer[atomEntry], n), mask: uint32((n - 1) & maxUint32)}
@@ -292,7 +293,7 @@ func rebuild(t *atomTable) *atomTable {
 		}
 		grown.slots[j].Store(e)
 	}
-	atomCount = len(live)
+	tableEntries = len(live)
 	table.Store(grown)
 	return grown
 }

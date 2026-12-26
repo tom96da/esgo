@@ -22,8 +22,10 @@ var (
 func goValue(g string) value.Value { return es.GoString(g).Value() }
 
 // newAnonymousFunction is CreateBuiltinFunction for a function without a name, which a built-in makes while it runs.
-func newAnonymousFunction(a *es.Agent, length int, steps es.Native) value.Value {
-	return es.NewNative(a, a.Realm(), value.Empty().Value(), length, steps).Value()
+func newAnonymousFunction(
+	a *es.Agent, length int, steps es.Behaviour, //nolint:misspell // a name of the specification
+) value.Value {
+	return es.CreateBuiltinFunction(a, a.Realm(), value.Empty().Value(), length, steps).Value()
 }
 
 // primitiveOf returns v when it is a primitive of the kind k, or the primitive of that kind that v wraps.

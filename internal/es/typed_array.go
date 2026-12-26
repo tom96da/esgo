@@ -14,10 +14,10 @@ import (
 type TypedArray struct {
 	Object
 
-	buffer      *ArrayBuffer
-	elementType ElementType
-	byteOffset  int
-	arrayLength int // AutoLength for the length that its buffer gives it.
+	viewedArrayBuffer *ArrayBuffer
+	elementType       ElementType
+	byteOffset        int
+	arrayLength       int // AutoLength for the length that its buffer gives it.
 }
 
 //nolint:gochecknoglobals // a kind is a fixed table that every agent shares
@@ -44,12 +44,12 @@ func NewTypedArray(a *Agent, proto *Object, t ElementType, buffer *ArrayBuffer,
 	byteOffset, arrayLength int,
 ) *TypedArray {
 	return Create(a, proto, typedArrayKind, &TypedArray{
-		buffer: buffer, elementType: t, byteOffset: byteOffset, arrayLength: arrayLength,
+		viewedArrayBuffer: buffer, elementType: t, byteOffset: byteOffset, arrayLength: arrayLength,
 	})
 }
 
 func typedArrayPreventExtensions(a *Agent, o *Object) bool {
-	if ta := As[TypedArray](o); ta.HasAutoLength() || !ta.buffer.IsFixedLength() {
+	if ta := As[TypedArray](o); ta.HasAutoLength() || !ta.viewedArrayBuffer.IsFixedLengthArrayBuffer() {
 		return false
 	}
 	o.OrdinaryPreventExtensions(a)
@@ -76,8 +76,8 @@ func typedArrayHasProperty(a *Agent, o *Object, k value.Key) bool {
 }
 
 func typedArrayDefineOwnProperty(a *Agent, o *Object, k value.Key, desc PropertyDescriptor) bool {
-	array := As[TypedArray](o)
-	element, numeric := array.at(k)
+	ta := As[TypedArray](o)
+	element, numeric := ta.at(k)
 	if !numeric {
 		return o.OrdinaryDefineOwnProperty(a, k, desc)
 	}
@@ -88,7 +88,7 @@ func typedArrayDefineOwnProperty(a *Agent, o *Object, k value.Key, desc Property
 		return false
 	}
 	if desc.has(HasValue) {
-		array.setKey(a, k, desc.Value)
+		ta.setElementAtKey(a, k, desc.Value)
 	}
 	return true
 }
@@ -105,17 +105,17 @@ func typedArrayGet(a *Agent, o *Object, k value.Key, receiver value.Value) value
 	return ta.elementType.Get(element)
 }
 
-func typedArraySet(a *Agent, obj *Object, k value.Key, val, receiver value.Value) bool {
-	array := As[TypedArray](obj)
-	element, numeric := array.at(k)
-	if numeric && ObjectOf(receiver) == obj {
-		array.setKey(a, k, val)
+func typedArraySet(a *Agent, o *Object, k value.Key, val, receiver value.Value) bool {
+	ta := As[TypedArray](o)
+	element, numeric := ta.at(k)
+	if numeric && ObjectOf(receiver) == o {
+		ta.setElementAtKey(a, k, val)
 		return true
 	}
 	if numeric && element == nil {
 		return true
 	}
-	return obj.OrdinarySet(a, k, val, receiver)
+	return o.OrdinarySet(a, k, val, receiver)
 }
 
 func typedArrayDelete(a *Agent, o *Object, k value.Key) bool {
@@ -139,7 +139,7 @@ func typedArrayOwnPropertyKeys(a *Agent, o *Object) []value.Key {
 // Elements returns the bytes of the elements, until the buffer is resized or detached. It reports false when
 // IsTypedArrayOutOfBounds.
 func (ta *TypedArray) Elements() ([]byte, bool) {
-	return ta.buffer.viewed(ta.byteOffset, ta.arrayLength, ta.elementType.shift())
+	return ta.viewedArrayBuffer.viewed(ta.byteOffset, ta.arrayLength, ta.elementType.shift())
 }
 
 // Length is TypedArrayLength. It is 0 and false when IsTypedArrayOutOfBounds.
@@ -151,8 +151,8 @@ func (ta *TypedArray) Length() (int, bool) {
 // HasAutoLength reports whether the length follows that of the buffer.
 func (ta *TypedArray) HasAutoLength() bool { return ta.arrayLength == AutoLength }
 
-// Buffer returns [[ViewedArrayBuffer]].
-func (ta *TypedArray) Buffer() *ArrayBuffer { return ta.buffer }
+// ViewedArrayBuffer returns [[ViewedArrayBuffer]].
+func (ta *TypedArray) ViewedArrayBuffer() *ArrayBuffer { return ta.viewedArrayBuffer }
 
 // ElementType is TypedArrayElementType.
 func (ta *TypedArray) ElementType() ElementType { return ta.elementType }
@@ -183,7 +183,7 @@ func (ta *TypedArray) at(k value.Key) ([]byte, bool) {
 	if k.IsIndex() {
 		return ta.from(int(k.Index())), true
 	}
-	index, numeric := k.Atom().CanonicalNumeric()
+	index, numeric := k.Atom().CanonicalNumericIndexString()
 	if !numeric {
 		return nil, false
 	}
@@ -202,8 +202,8 @@ func (ta *TypedArray) from(i int) []byte {
 	return nil
 }
 
-// setKey is TypedArraySetElement for a numeric key.
-func (ta *TypedArray) setKey(a *Agent, k value.Key, v value.Value) {
+// setElementAtKey is TypedArraySetElement for a numeric key.
+func (ta *TypedArray) setElementAtKey(a *Agent, k value.Key, v value.Value) {
 	converted := ta.elementType.Convert(a, v)
 	if element, _ := ta.at(k); element != nil { // The conversion may have resized the buffer.
 		ta.elementType.Set(element, converted)

@@ -29,7 +29,7 @@ func (date *dateObject) getYear(*es.Agent, []value.Value) value.Value {
 }
 
 func (date *dateObject) setYear(a *es.Agent, args []value.Value) value.Value {
-	t := datetime.LocalTime(date.value)
+	t := datetime.LocalTime(date.dateValue)
 	if math.IsNaN(t) {
 		t = 0
 	}

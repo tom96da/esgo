@@ -295,7 +295,7 @@ func GroupBy(a *Agent, items, callback value.Value, add func(key, item value.Val
 
 func GetOptionsObject(a *Agent, options value.Value, name string) *Object {
 	if options.IsUndefined() {
-		return NewObject(a, nil)
+		return OrdinaryObjectCreate(a, nil)
 	}
 	obj := ObjectOf(options)
 	if obj == nil {

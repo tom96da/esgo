@@ -215,8 +215,8 @@ func canonicalizeKeyedCollectionKey(k value.Value) value.Value {
 	return k
 }
 
-// keySeed keeps a program from choosing keys whose hashes collide.
-var keySeed = maphash.MakeSeed()
+// hashSeed keeps a program from choosing keys whose hashes collide.
+var hashSeed = maphash.MakeSeed()
 
 // hashKey returns a hash of k that is the same for the keys that SameValueZero equates.
 func hashKey(k value.Value) int {
@@ -225,18 +225,18 @@ func hashKey(k value.Value) int {
 		if math.IsNaN(k.Float()) {
 			return 0
 		}
-		return toHash(maphash.Comparable(keySeed, math.Float64bits(k.Float()+0)))
+		return toHash(maphash.Comparable(hashSeed, math.Float64bits(k.Float()+0)))
 	case value.KindString:
 		return int(k.Str().Hash())
 	case value.KindBigInt:
 		var hash maphash.Hash
-		hash.SetSeed(keySeed)
+		hash.SetSeed(hashSeed)
 		for _, word := range k.BigInt().Bits() {
 			maphash.WriteComparable(&hash, word)
 		}
 		return toHash(hash.Sum64())
 	case value.KindObject, value.KindSymbol:
-		return toHash(maphash.Comparable(keySeed, k.Pointer()))
+		return toHash(maphash.Comparable(hashSeed, k.Pointer()))
 	case value.KindUndefined, value.KindNull, value.KindBoolean, value.KindHole, value.KindUninitialized,
 		value.KindInternal:
 	}

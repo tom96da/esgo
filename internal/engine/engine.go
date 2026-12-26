@@ -43,7 +43,7 @@ func (e *Engine) ParseScript(text string, r *es.Realm, name string) (*exec.Scrip
 	if err != nil {
 		return nil, err
 	}
-	return &exec.Script{Realm: r, Code: code}, nil
+	return &exec.Script{Realm: r, ECMAScriptCode: code}, nil
 }
 
 // EarlyError returns the error object of the current realm that an error of the parse becomes.

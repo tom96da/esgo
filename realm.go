@@ -18,7 +18,7 @@ type Realm struct {
 //nolint:gosec // a Realm holds only the engine's realm
 func realmOf(r *es.Realm) *Realm { return (*Realm)(unsafe.Pointer(r)) }
 
-func (r *Realm) Global() Value { return Value{r.r.Global().Value()} }
+func (r *Realm) Global() Value { return Value{r.r.GlobalObject().Value()} }
 
 // HostDefined ties one datum of a host to a realm.
 type HostDefined[T any] struct {

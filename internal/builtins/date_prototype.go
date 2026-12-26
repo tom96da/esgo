@@ -74,7 +74,7 @@ var datePrototypeBuiltin = es.BuiltinObject[*dateObject]{
 			Properties: []es.Property[anyObject]{
 				{
 					Symbol: value.SymbolToPrimitive, Length: 1, Method: anyObject.dateToPrimitive,
-					Attrs: es.ConfigurableOnly,
+					Attrs: es.ConfigurableAttrs,
 				},
 			},
 			Also: &dateAdditionalMethods,
@@ -97,10 +97,10 @@ func sameTime(t float64) float64 { return t }
 
 // part returns one of the parts of the time, or NaN for an invalid Date.
 func (date *dateObject) part(fromUTC func(tv float64) float64, choose func(f datetime.Fields) int) value.Value {
-	if math.IsNaN(date.value) {
-		return value.Number(date.value)
+	if math.IsNaN(date.dateValue) {
+		return value.Number(date.dateValue)
 	}
-	return value.Number(float64(choose(datetime.FieldsOf(fromUTC(date.value)))))
+	return value.Number(float64(choose(datetime.FieldsOf(fromUTC(date.dateValue)))))
 }
 
 // The places of the parts of a day, counted from the largest.
@@ -120,9 +120,9 @@ const (
 	clockParts
 )
 
-// setDay sets the parts of the day from first on that args has. Setting the year makes an invalid Date valid.
-func (date *dateObject) setDay(a *es.Agent, args []value.Value, scale timeScale, first int) value.Value {
-	t := scale.fromUTC(date.value)
+// setCalendar sets the parts of the day from first on that args has. Setting the year makes an invalid Date valid.
+func (date *dateObject) setCalendar(a *es.Agent, args []value.Value, scale timeScale, first int) value.Value {
+	t := scale.fromUTC(date.dateValue)
 	if math.IsNaN(t) && first == yearPart {
 		t = 0
 	}
@@ -138,7 +138,7 @@ func (date *dateObject) setDay(a *es.Agent, args []value.Value, scale timeScale,
 
 // setClock sets the parts of the time of day from first on that args has.
 func (date *dateObject) setClock(a *es.Agent, args []value.Value, scale timeScale, first int) value.Value {
-	t := scale.fromUTC(date.value)
+	t := scale.fromUTC(date.dateValue)
 	f := fieldsOrZero(t)
 	parts := [clockParts]float64{float64(f.Hour), float64(f.Minute), float64(f.Second), float64(f.Millisecond)}
 	toNumbers(a, args, parts[first:])
@@ -158,8 +158,8 @@ func fieldsOrZero(t float64) datetime.Fields {
 
 // store keeps a time, cut to the range of time values, and returns it.
 func (date *dateObject) store(tv float64) value.Value {
-	date.value = datetime.TimeClip(tv)
-	return value.Number(date.value)
+	date.dateValue = datetime.TimeClip(tv)
+	return value.Number(date.dateValue)
 }
 
 func (date *dateObject) getDate(*es.Agent, []value.Value) value.Value {
@@ -195,10 +195,10 @@ func (date *dateObject) getSeconds(*es.Agent, []value.Value) value.Value {
 }
 
 func (date *dateObject) getTimezoneOffset(*es.Agent, []value.Value) value.Value {
-	if math.IsNaN(date.value) {
-		return value.Number(date.value)
+	if math.IsNaN(date.dateValue) {
+		return value.Number(date.dateValue)
 	}
-	return value.Number((date.value - datetime.LocalTime(date.value)) / datetime.MillisecondsPerMinute)
+	return value.Number((date.dateValue - datetime.LocalTime(date.dateValue)) / datetime.MillisecondsPerMinute)
 }
 
 func (date *dateObject) getUTCDate(*es.Agent, []value.Value) value.Value {
@@ -234,11 +234,11 @@ func (date *dateObject) getUTCSeconds(*es.Agent, []value.Value) value.Value {
 }
 
 func (date *dateObject) setDate(a *es.Agent, args []value.Value) value.Value {
-	return date.setDay(a, args, localScale, datePart)
+	return date.setCalendar(a, args, localScale, datePart)
 }
 
 func (date *dateObject) setFullYear(a *es.Agent, args []value.Value) value.Value {
-	return date.setDay(a, args, localScale, yearPart)
+	return date.setCalendar(a, args, localScale, yearPart)
 }
 
 func (date *dateObject) setHours(a *es.Agent, args []value.Value) value.Value {
@@ -254,7 +254,7 @@ func (date *dateObject) setMinutes(a *es.Agent, args []value.Value) value.Value 
 }
 
 func (date *dateObject) setMonth(a *es.Agent, args []value.Value) value.Value {
-	return date.setDay(a, args, localScale, monthPart)
+	return date.setCalendar(a, args, localScale, monthPart)
 }
 
 func (date *dateObject) setSeconds(a *es.Agent, args []value.Value) value.Value {
@@ -262,16 +262,16 @@ func (date *dateObject) setSeconds(a *es.Agent, args []value.Value) value.Value 
 }
 
 func (date *dateObject) setTime(a *es.Agent, args []value.Value) value.Value {
-	date.value = datetime.TimeClip(es.ToNumber(a, es.Argument(args, 0)))
-	return value.Number(date.value)
+	date.dateValue = datetime.TimeClip(es.ToNumber(a, es.Argument(args, 0)))
+	return value.Number(date.dateValue)
 }
 
 func (date *dateObject) setUTCDate(a *es.Agent, args []value.Value) value.Value {
-	return date.setDay(a, args, utcScale, datePart)
+	return date.setCalendar(a, args, utcScale, datePart)
 }
 
 func (date *dateObject) setUTCFullYear(a *es.Agent, args []value.Value) value.Value {
-	return date.setDay(a, args, utcScale, yearPart)
+	return date.setCalendar(a, args, utcScale, yearPart)
 }
 
 func (date *dateObject) setUTCHours(a *es.Agent, args []value.Value) value.Value {
@@ -287,7 +287,7 @@ func (date *dateObject) setUTCMinutes(a *es.Agent, args []value.Value) value.Val
 }
 
 func (date *dateObject) setUTCMonth(a *es.Agent, args []value.Value) value.Value {
-	return date.setDay(a, args, utcScale, monthPart)
+	return date.setCalendar(a, args, utcScale, monthPart)
 }
 
 func (date *dateObject) setUTCSeconds(a *es.Agent, args []value.Value) value.Value {
@@ -299,10 +299,10 @@ func (date *dateObject) toDateString(*es.Agent, []value.Value) value.Value {
 }
 
 func (date *dateObject) toISOString(a *es.Agent, _ []value.Value) value.Value {
-	if math.IsNaN(date.value) {
+	if math.IsNaN(date.dateValue) {
 		a.ThrowRangeError("an invalid Date has no ISO string")
 	}
-	return goValue(datetime.ISOString(datetime.FieldsOf(date.value)))
+	return goValue(datetime.ISOString(datetime.FieldsOf(date.dateValue)))
 }
 
 func (v anyValue) dateToJSON(a *es.Agent, _ []value.Value) value.Value {
@@ -329,14 +329,14 @@ func (date *dateObject) toUTCString(*es.Agent, []value.Value) value.Value {
 
 // text returns a string of a valid Date, and Invalid Date for one that is not.
 func (date *dateObject) text(of func(tv float64) string) value.Value {
-	if math.IsNaN(date.value) {
+	if math.IsNaN(date.dateValue) {
 		return goValue("Invalid Date")
 	}
-	return goValue(of(date.value))
+	return goValue(of(date.dateValue))
 }
 
 func (date *dateObject) valueOf(*es.Agent, []value.Value) value.Value {
-	return value.Number(date.value)
+	return value.Number(date.dateValue)
 }
 
 func (obj anyObject) dateToPrimitive(a *es.Agent, args []value.Value) value.Value {

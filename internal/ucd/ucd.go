@@ -84,7 +84,7 @@ const pairUnits = 2
 // codePointAt returns the code point at i, which is a lone surrogate by itself, and its number of code units.
 func codePointAt(text []uint16, i int) (rune, int) {
 	if chars.IsLead(text[i]) && i+1 < len(text) && chars.IsTrail(text[i+1]) {
-		return chars.Combine(text[i], text[i+1]), pairUnits
+		return chars.UTF16SurrogatePairToCodePoint(text[i], text[i+1]), pairUnits
 	}
 	return rune(text[i]), 1
 }
@@ -93,7 +93,7 @@ func codePointAt(text []uint16, i int) (rune, int) {
 // code units.
 func codePointBefore(text []uint16, i int) (rune, int) {
 	if i >= pairUnits && chars.IsTrail(text[i-1]) && chars.IsLead(text[i-2]) {
-		return chars.Combine(text[i-2], text[i-1]), pairUnits
+		return chars.UTF16SurrogatePairToCodePoint(text[i-2], text[i-1]), pairUnits
 	}
 	return rune(text[i-1]), 1
 }

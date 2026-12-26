@@ -18,24 +18,24 @@ func CreateDefaultExportSyntheticModule(r *es.Realm, v value.Value) *Module {
 	return &Module{
 		Realm: r, Environment: map[string]*es.Cell{defaultExport: {V: value.Undefined()}},
 		ExportNames:     []string{defaultExport},
-		EvaluationSteps: func(m *Module) { setSyntheticModuleExport(m, defaultExport, v) },
+		EvaluationSteps: func(mod *Module) { setSyntheticModuleExport(mod, defaultExport, v) },
 	}
 }
 
 // setSyntheticModuleExport is SetSyntheticModuleExport.
-func setSyntheticModuleExport(m *Module, name string, v value.Value) { m.Environment[name].V = v }
+func setSyntheticModuleExport(mod *Module, name string, v value.Value) { mod.Environment[name].V = v }
 
 // resolveSyntheticExport is ResolveExport of a synthetic module.
-func resolveSyntheticExport(m *Module, name string) resolution {
-	if !slices.Contains(m.ExportNames, name) {
+func resolveSyntheticExport(mod *Module, name string) resolution {
+	if !slices.Contains(mod.ExportNames, name) {
 		return resolution{}
 	}
-	return resolution{binding: &ResolvedBinding{Module: m, Key: name}}
+	return resolution{binding: &ResolvedBinding{Module: mod, BindingName: name}}
 }
 
 // evaluateSynthetic is Evaluate of a synthetic module, whose steps do not throw.
-func evaluateSynthetic(a *es.Agent, m *Module) *es.Object {
-	m.EvaluationSteps(m)
+func evaluateSynthetic(a *es.Agent, mod *Module) *es.Object {
+	mod.EvaluationSteps(mod)
 	capability := es.NewPromiseCapabilityIntrinsic(a)
 	es.Call(a, capability.Resolve, value.Undefined(), value.Undefined())
 	return capability.Promise

@@ -55,7 +55,7 @@ func (cp *compiler) classDefinition(node *ir.Class) func(frm *frame, name value.
 	return func(frm *frame, name value.Value) value.Value {
 		entry.enter(frm)
 		parents := classParents(frm, superclass, node.HeritageName)
-		cls := &classState{proto: es.NewObject(frm.agent, parents.Proto)}
+		cls := &classState{proto: es.OrdinaryObjectCreate(frm.agent, parents.Proto)}
 		ctorObj := frm.classConstructor(ctor, parents.Constructor, cls.proto, name)
 		cls.f = &ctorObj.Object
 		for _, el := range elems {
@@ -112,7 +112,7 @@ func (frm *frame) classConstructor(src *ir.Function, parent, proto *es.Object, n
 			ctor.Captures[i] = frm.capture(capture.From)
 		}
 	}
-	ctor.Home = proto
+	ctor.HomeObject = proto
 	es.SetFunctionLength(a, &ctor.Object, float64(src.Length))
 	es.SetFunctionName(a, &ctor.Object, name, "")
 	es.MakeConstructor(a, &ctor.Object, false, proto)
@@ -154,9 +154,9 @@ func (cp *compiler) classElem(elem *ir.ClassElem) classElem {
 		desc := es.PropertyDescriptor{Attrs: es.AttrConfigurable, Has: es.HasEnumerable | es.HasConfigurable}
 		switch kind {
 		case ir.ClassGetter:
-			desc.Get, desc.Has = method.Value(), desc.Has|es.HasGet
+			desc.Getter, desc.Has = method.Value(), desc.Has|es.HasGetter
 		case ir.ClassSetter:
-			desc.Set, desc.Has = method.Value(), desc.Has|es.HasSet
+			desc.Setter, desc.Has = method.Value(), desc.Has|es.HasSetter
 		case ir.ClassMethod, ir.ClassFieldKey:
 			desc = es.DataDescriptor(method.Value(), es.AttrWritable|es.AttrConfigurable)
 		}
@@ -187,18 +187,18 @@ func addPrivateMethod(list *[]es.PrivateElement, name *es.PrivateName, kind ir.C
 	for i := range *list {
 		if el := &(*list)[i]; el.Key == name {
 			if kind == ir.ClassGetter {
-				el.Get = method
+				el.Getter = method
 			} else {
-				el.Set = method
+				el.Setter = method
 			}
 			return
 		}
 	}
-	el := es.PrivateElement{Key: name, Kind: es.PrivateAccessor, Get: value.Undefined(), Set: value.Undefined()}
+	el := es.PrivateElement{Key: name, Kind: es.PrivateAccessor, Getter: value.Undefined(), Setter: value.Undefined()}
 	if kind == ir.ClassGetter {
-		el.Get = method
+		el.Getter = method
 	} else {
-		el.Set = method
+		el.Setter = method
 	}
 	*list = append(*list, el)
 }

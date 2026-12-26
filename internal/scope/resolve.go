@@ -29,7 +29,7 @@ func (an *analyzer) resolve(id *syntax.Identifier) {
 		return
 	}
 	if b.Kind == BindArguments {
-		b.Function.ArgsUsed = true
+		b.Function.ArgumentsUsed = true
 	}
 	ref.Check = b.Uninit && !an.initialized(b, ref, id.Start)
 }
@@ -43,7 +43,7 @@ func (an *analyzer) initialized(b *Binding, ref *Reference, pos syntax.Pos) bool
 // resolvePrivate resolves a private name, which the parser checked an enclosing class to declare.
 func (an *analyzer) resolvePrivate(name *syntax.PrivateIdentifier) {
 	for s := an.cur; s != nil; s = s.Parent {
-		if b := s.Names[name.Name]; b != nil && b.Kind == BindPrivate {
+		if b := s.Names[name.Name]; b != nil && b.Kind == BindPrivateName {
 			an.info.Private[name] = b
 			return
 		}

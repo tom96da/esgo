@@ -117,6 +117,9 @@ func (t ElementType) FromBits(bits uint64) value.Value {
 // canonicalNumber keeps the payload of a NaN that a program wrote as bytes from standing for a value of another type.
 func canonicalNumber(f float64) value.Value { return value.NumberFromBits(math.Float64bits(f)) }
 
+// Get returns the element that b starts with.
+func (t ElementType) Get(b []byte) value.Value { return t.FromBits(t.Bits(b)) }
+
 // ToBits is the part of NumericToRawBytes that goes before the order of the bytes. The bits past the size of the
 // element are not cleared.
 func (t ElementType) ToBits(val value.Value) uint64 {
@@ -152,9 +155,6 @@ func bigIntBits(x *big.Int) uint64 {
 	}
 	return new(big.Int).And(x, new(big.Int).SetUint64(math.MaxUint64)).Uint64()
 }
-
-// Get returns the element that b starts with.
-func (t ElementType) Get(b []byte) value.Value { return t.FromBits(t.Bits(b)) }
 
 // Set stores v, a BigInt or a Number as the element type has, at the start of b.
 func (t ElementType) Set(b []byte, v value.Value) { t.PutBits(b, t.ToBits(v)) }

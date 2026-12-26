@@ -12,7 +12,7 @@ import (
 //nolint:gochecknoglobals // a key interned once for the process
 var keyRaw = value.KeyFromGo("raw")
 
-// TemplateObject is the part of GetTemplateObject that makes the frozen arrays of a site.
+// TemplateObject makes the frozen arrays of a site.
 func TemplateObject(a *es.Agent, site *ir.Template) *es.Object {
 	template := es.ArrayCreate(a, float64(len(site.Raw)), nil)
 	raw := es.ArrayCreate(a, float64(len(site.Raw)), nil)

@@ -536,9 +536,6 @@ func (obj arrayPrototype) sortIndexedProperties(a *es.Agent, length float64, com
 	return items
 }
 
-// throughHoles reports true for each element, also for an absent one.
-func throughHoles(*es.Agent, value.Key) bool { return true }
-
 // compareArrayElements is CompareArrayElements, which sorts undefined last.
 func compareArrayElements(a *es.Agent, x, y, comparator value.Value) int {
 	switch {
@@ -636,6 +633,9 @@ func (obj arrayPrototype) toSorted(a *es.Agent, args []value.Value) value.Value 
 	items := obj.sortIndexedProperties(a, length, comparator, throughHoles)
 	return es.CreateArrayFromList(a, items).Value()
 }
+
+// throughHoles reports true for each element, also for an absent one.
+func throughHoles(*es.Agent, value.Key) bool { return true }
 
 func (obj arrayPrototype) toSpliced(a *es.Agent, args []value.Value) value.Value {
 	length := es.LengthOfArrayLike(a, obj.Object)

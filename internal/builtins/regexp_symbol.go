@@ -482,7 +482,7 @@ var regExpStringIteratorPrototypeBuiltin = es.BuiltinObject[*regExpStringIterato
 	What:      "a RegExp String Iterator",
 	Properties: []es.Property[*regExpStringIteratorObject]{
 		{Name: "next", Method: (*regExpStringIteratorObject).next},
-		{Symbol: value.SymbolToStringTag, Value: "RegExp String Iterator", Attrs: es.ConfigurableOnly},
+		{Symbol: value.SymbolToStringTag, Value: "RegExp String Iterator", Attrs: es.ConfigurableAttrs},
 	},
 }
 

@@ -26,38 +26,38 @@ func moduleRequestsEqual(x, y ir.ModuleRequest) bool {
 
 // graphLoadingState is a GraphLoadingState Record without its [[HostDefined]].
 type graphLoadingState struct {
-	capability          *es.PromiseCapability
+	promiseCapability   *es.PromiseCapability
 	isLoading           bool
 	pendingModulesCount int
 	visited             []*Module
 }
 
-// LoadRequestedModules returns the promise that settles when the graph of module is loaded. The graph of a synthetic
+// LoadRequestedModules returns the promise that settles when the graph of mod is loaded. The graph of a synthetic
 // module is that module alone.
-func LoadRequestedModules(a *es.Agent, state *State, module *Module) *es.Object {
+func LoadRequestedModules(a *es.Agent, state *State, mod *Module) *es.Object {
 	capability := es.NewPromiseCapabilityIntrinsic(a)
-	graph := &graphLoadingState{capability: capability, isLoading: true, pendingModulesCount: 1}
-	innerModuleLoading(a, state, graph, module)
+	graph := &graphLoadingState{promiseCapability: capability, isLoading: true, pendingModulesCount: 1}
+	innerModuleLoading(a, state, graph, mod)
 	return capability.Promise
 }
 
 // innerModuleLoading is InnerModuleLoading.
 //
 //nolint:gocognit // the specification's steps in order, to be checked against it
-func innerModuleLoading(a *es.Agent, state *State, graph *graphLoadingState, module *Module) {
-	if module.isCyclic() && module.Status == StatusNew && !slices.Contains(graph.visited, module) {
-		graph.visited = append(graph.visited, module)
-		graph.pendingModulesCount += len(module.Code.Requests)
-		for i, request := range module.Code.Requests {
+func innerModuleLoading(a *es.Agent, state *State, graph *graphLoadingState, mod *Module) {
+	if mod.isCyclic() && mod.Status == StatusNew && !slices.Contains(graph.visited, mod) {
+		graph.visited = append(graph.visited, mod)
+		graph.pendingModulesCount += len(mod.ECMAScriptCode.RequestedModules)
+		for i, request := range mod.ECMAScriptCode.RequestedModules {
 			switch {
 			case !allImportAttributesSupported(state, request.Attributes):
 				err := es.NewError(a, es.SyntaxError, "an import attribute of "+es.QuoteName(request.Specifier)+
 					" is not supported")
 				continueModuleLoading(a, state, graph, nil, &es.Throw{Value: err.Value()})
-			case module.LoadedModules[i] != nil:
-				innerModuleLoading(a, state, graph, module.LoadedModules[i])
+			case mod.LoadedModules[i] != nil:
+				innerModuleLoading(a, state, graph, mod.LoadedModules[i])
 			default:
-				HostLoadImportedModule(a, state, Referrer{Module: module}, request, &Payload{graph: graph, state: state})
+				HostLoadImportedModule(a, state, Referrer{Module: mod}, request, &Payload{graph: graph, state: state})
 			}
 			if !graph.isLoading {
 				return
@@ -72,21 +72,21 @@ func innerModuleLoading(a *es.Agent, state *State, graph *graphLoadingState, mod
 				loaded.Status = StatusUnlinked
 			}
 		}
-		es.Call(a, graph.capability.Resolve, value.Undefined(), value.Undefined())
+		es.Call(a, graph.promiseCapability.Resolve, value.Undefined(), value.Undefined())
 	}
 }
 
 // continueModuleLoading is ContinueModuleLoading, with the completion as the module or what was thrown.
-func continueModuleLoading(a *es.Agent, state *State, graph *graphLoadingState, module *Module, thrown *es.Throw) {
+func continueModuleLoading(a *es.Agent, state *State, graph *graphLoadingState, mod *Module, thrown *es.Throw) {
 	if !graph.isLoading {
 		return
 	}
 	if thrown == nil {
-		innerModuleLoading(a, state, graph, module)
+		innerModuleLoading(a, state, graph, mod)
 		return
 	}
 	graph.isLoading = false
-	es.Call(a, graph.capability.Reject, value.Undefined(), thrown.Value)
+	es.Call(a, graph.promiseCapability.Reject, value.Undefined(), thrown.Value)
 }
 
 // Payload is the payload of HostLoadImportedModule, which is the loading of a module graph or the promise of an
@@ -116,26 +116,26 @@ func HostLoadImportedModule(a *es.Agent, state *State, referrer Referrer, reques
 // FinishLoadingImportedModule is FinishLoadingImportedModule, with the result as the module or what was thrown. Only
 // the requests of a module's own code are kept, as only the assertion of this step reads the others.
 func FinishLoadingImportedModule(a *es.Agent, referrer Referrer, request ir.ModuleRequest, payload *Payload,
-	module *Module, thrown *es.Throw,
+	mod *Module, thrown *es.Throw,
 ) {
 	if thrown == nil && referrer.Module != nil {
-		for i, requested := range referrer.Module.Code.Requests {
+		for i, requested := range referrer.Module.ECMAScriptCode.RequestedModules {
 			if referrer.Module.LoadedModules[i] == nil && moduleRequestsEqual(requested, request) {
-				referrer.Module.LoadedModules[i] = module
+				referrer.Module.LoadedModules[i] = mod
 			}
 		}
 	}
 	if payload.graph != nil {
-		continueModuleLoading(a, payload.state, payload.graph, module, thrown)
+		continueModuleLoading(a, payload.state, payload.graph, mod, thrown)
 		return
 	}
-	ContinueDynamicImport(a, payload, module, thrown)
+	ContinueDynamicImport(a, payload, mod, thrown)
 }
 
 // allImportAttributesSupported is AllImportAttributesSupported.
 func allImportAttributesSupported(state *State, attrs [][2]string) bool {
 	for _, attr := range attrs {
-		if !slices.Contains(state.Hooks.ImportAttributes, attr[0]) {
+		if !slices.Contains(state.Hooks.SupportedImportAttributes, attr[0]) {
 			return false
 		}
 	}

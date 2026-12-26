@@ -26,13 +26,13 @@ const maxFormatDigits = 100
 // numberConstructor is the Number constructor. Its methods are the functions of Number.
 type numberConstructor struct{}
 
-// numberValue is the Number that the this value of a method of Number.prototype is or wraps.
-type numberValue struct{ value.Value }
+// numberPrototype is the Number that the this value of a method of Number.prototype is or wraps.
+type numberPrototype struct{ value.Value }
 
 // thisNumberValue is ThisNumberValue, and returns false where that throws.
-func thisNumberValue(_ *es.Agent, v value.Value) (numberValue, bool) {
+func thisNumberValue(_ *es.Agent, v value.Value) (numberPrototype, bool) {
 	p, ok := primitiveOf(v, value.KindNumber)
-	return numberValue{p}, ok
+	return numberPrototype{p}, ok
 }
 
 var numberBuiltin = es.BuiltinClass{
@@ -59,19 +59,19 @@ var numberBuiltin = es.BuiltinClass{
 			{Name: "prototype", Value: es.NumberPrototype, Attrs: es.ConstantAttrs},
 		},
 	},
-	Prototype: &es.BuiltinObject[numberValue]{
+	Prototype: &es.BuiltinObject[numberPrototype]{
 		Intrinsic: es.NumberPrototype,
 		New:       newNumberPrototype,
 		This:      thisNumberValue,
 		What:      "a Number",
-		Properties: []es.Property[numberValue]{
+		Properties: []es.Property[numberPrototype]{
 			{Name: "constructor", Value: es.NumberConstructor},
-			{Name: "toExponential", Length: 1, Method: numberValue.toExponential},
-			{Name: "toFixed", Length: 1, Method: numberValue.toFixed},
-			{Name: "toLocaleString", Method: numberValue.toLocaleString},
-			{Name: "toPrecision", Length: 1, Method: numberValue.toPrecision},
-			{Name: "toString", Length: 1, Method: numberValue.toString},
-			{Name: "valueOf", Method: numberValue.valueOf},
+			{Name: "toExponential", Length: 1, Method: numberPrototype.toExponential},
+			{Name: "toFixed", Length: 1, Method: numberPrototype.toFixed},
+			{Name: "toLocaleString", Method: numberPrototype.toLocaleString},
+			{Name: "toPrecision", Length: 1, Method: numberPrototype.toPrecision},
+			{Name: "toString", Length: 1, Method: numberPrototype.toString},
+			{Name: "valueOf", Method: numberPrototype.valueOf},
 		},
 	},
 }
@@ -124,7 +124,7 @@ func (numberConstructor) isSafeInteger(_ *es.Agent, args []value.Value) value.Va
 	return value.Bool(isIntegralNumber(v) && math.Abs(v.Float()) <= value.MaxSafeInteger)
 }
 
-func (n numberValue) toExponential(a *es.Agent, args []value.Value) value.Value {
+func (n numberPrototype) toExponential(a *es.Agent, args []value.Value) value.Value {
 	fractionDigits := es.Argument(args, 0)
 	count := es.ToIntegerOrInfinity(a, fractionDigits)
 	if !isFinite(n.Float()) {
@@ -145,7 +145,7 @@ func requireDigits(a *es.Agent, count, least float64, role string) {
 	}
 }
 
-func (n numberValue) toFixed(a *es.Agent, args []value.Value) value.Value {
+func (n numberPrototype) toFixed(a *es.Agent, args []value.Value) value.Value {
 	count := es.ToIntegerOrInfinity(a, es.Argument(args, 0))
 	requireDigits(a, count, 0, "the fraction digits of Number.prototype.toFixed")
 	if !isFinite(n.Float()) {
@@ -154,11 +154,11 @@ func (n numberValue) toFixed(a *es.Agent, args []value.Value) value.Value {
 	return goValue(value.ToFixed(n.Float(), int(count)))
 }
 
-func (n numberValue) toLocaleString(_ *es.Agent, _ []value.Value) value.Value {
+func (n numberPrototype) toLocaleString(_ *es.Agent, _ []value.Value) value.Value {
 	return value.NumberToString(n.Float()).Value()
 }
 
-func (n numberValue) toPrecision(a *es.Agent, args []value.Value) value.Value {
+func (n numberPrototype) toPrecision(a *es.Agent, args []value.Value) value.Value {
 	precision := es.Argument(args, 0)
 	if precision.IsUndefined() {
 		return value.NumberToString(n.Float()).Value()
@@ -171,7 +171,7 @@ func (n numberValue) toPrecision(a *es.Agent, args []value.Value) value.Value {
 	return goValue(value.ToPrecision(n.Float(), int(count)))
 }
 
-func (n numberValue) toString(a *es.Agent, args []value.Value) value.Value {
+func (n numberPrototype) toString(a *es.Agent, args []value.Value) value.Value {
 	radix := toRadix(a, es.Argument(args, 0), "the radix of Number.prototype.toString")
 	return value.NumberToStringRadix(n.Float(), radix).Value()
 }
@@ -189,6 +189,6 @@ func toRadix(a *es.Agent, v value.Value, role string) int {
 	return int(radix)
 }
 
-func (n numberValue) valueOf(_ *es.Agent, _ []value.Value) value.Value {
+func (n numberPrototype) valueOf(_ *es.Agent, _ []value.Value) value.Value {
 	return n.Value
 }

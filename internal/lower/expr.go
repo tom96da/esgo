@@ -213,7 +213,7 @@ func staticKey(key syntax.Node) string {
 	case *syntax.PrivateIdentifier:
 		return k.Name
 	}
-	name, _ := syntax.StaticPropertyName(key)
+	name, _ := syntax.PropName(key)
 	return name
 }
 
@@ -370,8 +370,8 @@ func binaryOp(op syntax.BinaryOp) ir.BinaryOp {
 		r = ir.BinaryMul
 	case syntax.BinaryDiv:
 		r = ir.BinaryDiv
-	case syntax.BinaryMod:
-		r = ir.BinaryMod
+	case syntax.BinaryRemainder:
+		r = ir.BinaryRemainder
 	case syntax.BinaryAdd:
 		r = ir.BinaryAdd
 	case syntax.BinarySub:
@@ -425,8 +425,8 @@ func logicalOp(op syntax.LogicalOp) ir.LogicalOp {
 		r = ir.LogicalAnd
 	case syntax.LogicalOr:
 		r = ir.LogicalOr
-	case syntax.LogicalNullish:
-		r = ir.LogicalNullish
+	case syntax.LogicalCoalesce:
+		r = ir.LogicalCoalesce
 	}
 	return r
 }
@@ -450,8 +450,8 @@ func (l *lowerer) assign(node *syntax.AssignExpr) ir.Expr {
 		assignment.Op = ir.AssignAnd
 	case syntax.AssignOr:
 		assignment.Op = ir.AssignOr
-	case syntax.AssignNullish:
-		assignment.Op = ir.AssignNullish
+	case syntax.AssignCoalesce:
+		assignment.Op = ir.AssignCoalesce
 	case syntax.AssignSet:
 		assignment.Op = ir.AssignSet
 	}

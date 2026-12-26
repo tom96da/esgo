@@ -12,8 +12,8 @@ import (
 
 // Properties of the %TypedArray% Prototype Object (23.2.3).
 
-func (ta typedArray) at(a *es.Agent, args []value.Value) value.Value {
-	length := float64(ta.validate(a))
+func (ta typedArrayPrototype) at(a *es.Agent, args []value.Value) value.Value {
+	length := float64(ta.validateTypedArrayBounds(a))
 	k := es.ToAbsoluteIndex(a, es.Argument(args, 0), length)
 	if k < 0 || k >= length {
 		return value.Undefined()
@@ -21,29 +21,29 @@ func (ta typedArray) at(a *es.Agent, args []value.Value) value.Value {
 	return ta.Element(int(k))
 }
 
-func (ta typedArray) buffer(*es.Agent) value.Value { return ta.Buffer().Value() }
+func (ta typedArrayPrototype) buffer(*es.Agent) value.Value { return ta.ViewedArrayBuffer().Value() }
 
-func (ta typedArray) byteLength(*es.Agent) value.Value {
+func (ta typedArrayPrototype) byteLength(*es.Agent) value.Value {
 	elements, _ := ta.Elements()
 	return value.Number(float64(len(elements)))
 }
 
-func (ta typedArray) byteOffset(*es.Agent) value.Value {
+func (ta typedArrayPrototype) byteOffset(*es.Agent) value.Value {
 	if _, ok := ta.Elements(); !ok {
 		return value.Number(0)
 	}
 	return value.Number(float64(ta.ByteOffset()))
 }
 
-func (ta typedArray) copyWithin(a *es.Agent, args []value.Value) value.Value {
-	length := ta.validate(a)
+func (ta typedArrayPrototype) copyWithin(a *es.Agent, args []value.Value) value.Value {
+	length := ta.validateTypedArrayBounds(a)
 	target := toClampedInt(a, es.Argument(args, 0), length)
 	start, end := toClampedRange(a, es.Argument(args, 1), es.Argument(args, 2), length)
 	count := min(end-start, length-target)
 	if count <= 0 {
 		return ta.Value()
 	}
-	length = ta.validate(a) // The conversions may have resized the buffer.
+	length = ta.validateTypedArrayBounds(a) // The conversions may have resized the buffer.
 	count = min(count, length-start, length-target)
 	if count > 0 {
 		elements, _ := ta.Elements()
@@ -63,18 +63,18 @@ func toClampedRange(a *es.Agent, start, end value.Value, length int) (int, int) 
 	return toClampedInt(a, start, length), int(toClampedEnd(a, end, float64(length)))
 }
 
-func (ta typedArray) entries(a *es.Agent, _ []value.Value) value.Value {
-	ta.validate(a)
+func (ta typedArrayPrototype) entries(a *es.Agent, _ []value.Value) value.Value {
+	ta.validateTypedArrayBounds(a)
 	return createArrayIterator(a, &ta.Object, iterateEntries)
 }
 
-func (ta typedArray) every(a *es.Agent, args []value.Value) value.Value {
+func (ta typedArrayPrototype) every(a *es.Agent, args []value.Value) value.Value {
 	return value.Bool(!ta.anyElement(a, args, false, "the callback of %TypedArray%.prototype.every"))
 }
 
 // anyElement reports whether the callback gives result for an element. It is called until then.
-func (ta typedArray) anyElement(a *es.Agent, args []value.Value, result bool, role string) bool {
-	length := ta.validate(a)
+func (ta typedArrayPrototype) anyElement(a *es.Agent, args []value.Value, result bool, role string) bool {
+	length := ta.validateTypedArrayBounds(a)
 	callback := ta.callback(a, args, role)
 	for k := range length {
 		a.Safepoint()
@@ -86,21 +86,21 @@ func (ta typedArray) anyElement(a *es.Agent, args []value.Value, result bool, ro
 }
 
 // callback returns the first argument of the method name, and throws TypeError when it is not callable.
-func (typedArray) callback(a *es.Agent, args []value.Value, role string) value.Value {
+func (typedArrayPrototype) callback(a *es.Agent, args []value.Value, role string) value.Value {
 	return callable(a, es.Argument(args, 0), role).Value()
 }
 
 // callWith calls the callback of a method with the element v of index k.
-func (ta typedArray) callWith(a *es.Agent, callback, thisArg value.Value, k int, v value.Value) value.Value {
+func (ta typedArrayPrototype) callWith(a *es.Agent, callback, thisArg value.Value, k int, v value.Value) value.Value {
 	return es.Call(a, callback, thisArg, v, value.Number(float64(k)), ta.Value())
 }
 
-func (ta typedArray) fill(a *es.Agent, args []value.Value) value.Value {
-	length := ta.validate(a)
+func (ta typedArrayPrototype) fill(a *es.Agent, args []value.Value) value.Value {
+	length := ta.validateTypedArrayBounds(a)
 	t := ta.ElementType()
 	v := t.Convert(a, es.Argument(args, 0))
 	start, end := toClampedRange(a, es.Argument(args, 1), es.Argument(args, 2), length)
-	end = min(end, ta.validate(a))
+	end = min(end, ta.validateTypedArrayBounds(a))
 	if start >= end {
 		return ta.Value()
 	}
@@ -114,8 +114,8 @@ func (ta typedArray) fill(a *es.Agent, args []value.Value) value.Value {
 	return ta.Value()
 }
 
-func (ta typedArray) filter(a *es.Agent, args []value.Value) value.Value {
-	length := ta.validate(a)
+func (ta typedArrayPrototype) filter(a *es.Agent, args []value.Value) value.Value {
+	length := ta.validateTypedArrayBounds(a)
 	callback := ta.callback(a, args, "the callback of %TypedArray%.prototype.filter")
 	var kept []value.Value
 	for k := range length {
@@ -124,7 +124,7 @@ func (ta typedArray) filter(a *es.Agent, args []value.Value) value.Value {
 			kept = append(kept, v)
 		}
 	}
-	result := ta.speciesCreate(a, value.Number(float64(len(kept))))
+	result := ta.typedArraySpeciesCreate(a, value.Number(float64(len(kept))))
 	for n, v := range kept {
 		a.Safepoint()
 		result.SetElement(a, n, v)
@@ -132,38 +132,38 @@ func (ta typedArray) filter(a *es.Agent, args []value.Value) value.Value {
 	return result.Value()
 }
 
-func (ta typedArray) find(a *es.Agent, args []value.Value) value.Value {
+func (ta typedArrayPrototype) find(a *es.Agent, args []value.Value) value.Value {
 	_, v := ta.findViaPredicate(a, args, ascending, "the predicate of %TypedArray%.prototype.find")
 	return v
 }
 
-func (ta typedArray) findIndex(a *es.Agent, args []value.Value) value.Value {
+func (ta typedArrayPrototype) findIndex(a *es.Agent, args []value.Value) value.Value {
 	k, _ := ta.findViaPredicate(a, args, ascending, "the predicate of %TypedArray%.prototype.findIndex")
 	return k
 }
 
-func (ta typedArray) findLast(a *es.Agent, args []value.Value) value.Value {
+func (ta typedArrayPrototype) findLast(a *es.Agent, args []value.Value) value.Value {
 	_, v := ta.findViaPredicate(a, args, descending, "the predicate of %TypedArray%.prototype.findLast")
 	return v
 }
 
-func (ta typedArray) findLastIndex(a *es.Agent, args []value.Value) value.Value {
+func (ta typedArrayPrototype) findLastIndex(a *es.Agent, args []value.Value) value.Value {
 	k, _ := ta.findViaPredicate(a, args, descending, "the predicate of %TypedArray%.prototype.findLastIndex")
 	return k
 }
 
 // generic returns the TypedArray as the object of a method that works on every object.
-func (ta typedArray) generic() arrayPrototype { return arrayPrototype{&ta.Object} }
+func (ta typedArrayPrototype) generic() arrayPrototype { return arrayPrototype{&ta.Object} }
 
-func (ta typedArray) findViaPredicate(a *es.Agent, args []value.Value, direction float64,
+func (ta typedArrayPrototype) findViaPredicate(a *es.Agent, args []value.Value, direction float64,
 	role string,
 ) (value.Value, value.Value) {
-	length := float64(ta.validate(a))
+	length := float64(ta.validateTypedArrayBounds(a))
 	return ta.generic().findViaPredicate(a, args, length, direction, role)
 }
 
-func (ta typedArray) forEach(a *es.Agent, args []value.Value) value.Value {
-	length := ta.validate(a)
+func (ta typedArrayPrototype) forEach(a *es.Agent, args []value.Value) value.Value {
+	length := ta.validateTypedArrayBounds(a)
 	callback := ta.callback(a, args, "the callback of %TypedArray%.prototype.forEach")
 	for k := range length {
 		a.Safepoint()
@@ -172,8 +172,8 @@ func (ta typedArray) forEach(a *es.Agent, args []value.Value) value.Value {
 	return value.Undefined()
 }
 
-func (ta typedArray) includes(a *es.Agent, args []value.Value) value.Value {
-	length := ta.validate(a)
+func (ta typedArrayPrototype) includes(a *es.Agent, args []value.Value) value.Value {
+	length := ta.validateTypedArrayBounds(a)
 	if length == 0 {
 		return value.False()
 	}
@@ -186,8 +186,8 @@ func (ta typedArray) includes(a *es.Agent, args []value.Value) value.Value {
 	return value.Bool(ta.findElement(a, searchElement, k, min(length, current), ascending, value.SameValueZero) >= 0)
 }
 
-func (ta typedArray) indexOf(a *es.Agent, args []value.Value) value.Value {
-	length := ta.validate(a)
+func (ta typedArrayPrototype) indexOf(a *es.Agent, args []value.Value) value.Value {
+	length := ta.validateTypedArrayBounds(a)
 	if length == 0 {
 		return value.Number(-1)
 	}
@@ -199,7 +199,7 @@ func (ta typedArray) indexOf(a *es.Agent, args []value.Value) value.Value {
 
 // findElement returns the first index from k on in direction, below length, whose element is equal to val, and -1
 // when there is none.
-func (ta typedArray) findElement(a *es.Agent, val value.Value, k, length, direction int,
+func (ta typedArrayPrototype) findElement(a *es.Agent, val value.Value, k, length, direction int,
 	equal func(x, y value.Value) bool,
 ) int {
 	t := ta.ElementType()
@@ -225,8 +225,8 @@ func (ta typedArray) findElement(a *es.Agent, val value.Value, k, length, direct
 
 const maxElementSize = 8
 
-func (ta typedArray) join(a *es.Agent, args []value.Value) value.Value {
-	length := float64(ta.validate(a))
+func (ta typedArrayPrototype) join(a *es.Agent, args []value.Value) value.Value {
+	length := float64(ta.validateTypedArrayBounds(a))
 	sep := value.FromUnit(',')
 	if s := es.Argument(args, 0); !s.IsUndefined() {
 		sep = es.ToString(a, s)
@@ -234,13 +234,13 @@ func (ta typedArray) join(a *es.Agent, args []value.Value) value.Value {
 	return ta.generic().joinIndexedProperties(a, length, sep, nil)
 }
 
-func (ta typedArray) keys(a *es.Agent, _ []value.Value) value.Value {
-	ta.validate(a)
+func (ta typedArrayPrototype) keys(a *es.Agent, _ []value.Value) value.Value {
+	ta.validateTypedArrayBounds(a)
 	return createArrayIterator(a, &ta.Object, iterateKeys)
 }
 
-func (ta typedArray) lastIndexOf(a *es.Agent, args []value.Value) value.Value {
-	length := ta.validate(a)
+func (ta typedArrayPrototype) lastIndexOf(a *es.Agent, args []value.Value) value.Value {
+	length := ta.validateTypedArrayBounds(a)
 	if length == 0 {
 		return value.Number(-1)
 	}
@@ -253,16 +253,16 @@ func (ta typedArray) lastIndexOf(a *es.Agent, args []value.Value) value.Value {
 	return value.Number(float64(index))
 }
 
-func (ta typedArray) length(*es.Agent) value.Value {
+func (ta typedArrayPrototype) length(*es.Agent) value.Value {
 	length, _ := ta.Length()
 	return value.Number(float64(length))
 }
 
 // mapElements is the map method.
-func (ta typedArray) mapElements(a *es.Agent, args []value.Value) value.Value {
-	length := ta.validate(a)
+func (ta typedArrayPrototype) mapElements(a *es.Agent, args []value.Value) value.Value {
+	length := ta.validateTypedArrayBounds(a)
 	callback := ta.callback(a, args, "the callback of %TypedArray%.prototype.map")
-	result := ta.speciesCreate(a, value.Number(float64(length)))
+	result := ta.typedArraySpeciesCreate(a, value.Number(float64(length)))
 	for k := range length {
 		a.Safepoint()
 		result.SetElement(a, k, ta.callWith(a, callback, es.Argument(args, 1), k, ta.Element(k)))
@@ -270,17 +270,17 @@ func (ta typedArray) mapElements(a *es.Agent, args []value.Value) value.Value {
 	return result.Value()
 }
 
-func (ta typedArray) reduce(a *es.Agent, args []value.Value) value.Value {
+func (ta typedArrayPrototype) reduce(a *es.Agent, args []value.Value) value.Value {
 	return ta.reduceElements(a, args, ascending, "the callback of %TypedArray%.prototype.reduce")
 }
 
-func (ta typedArray) reduceRight(a *es.Agent, args []value.Value) value.Value {
+func (ta typedArrayPrototype) reduceRight(a *es.Agent, args []value.Value) value.Value {
 	return ta.reduceElements(a, args, descending, "the callback of %TypedArray%.prototype.reduceRight")
 }
 
 // reduceElements is the method called name, which reduces the elements in direction.
-func (ta typedArray) reduceElements(a *es.Agent, args []value.Value, direction int, role string) value.Value {
-	length := ta.validate(a)
+func (ta typedArrayPrototype) reduceElements(a *es.Agent, args []value.Value, direction int, role string) value.Value {
+	length := ta.validateTypedArrayBounds(a)
 	callback := ta.callback(a, args, role)
 	k := int(firstIndex(float64(length), float64(direction)))
 	accumulator := es.Argument(args, 1)
@@ -299,8 +299,8 @@ func (ta typedArray) reduceElements(a *es.Agent, args []value.Value, direction i
 	return accumulator
 }
 
-func (ta typedArray) reverse(a *es.Agent, _ []value.Value) value.Value {
-	ta.validate(a)
+func (ta typedArrayPrototype) reverse(a *es.Agent, _ []value.Value) value.Value {
+	ta.validateTypedArrayBounds(a)
 	elements, _ := ta.Elements()
 	reverseElements(a, ta.ElementType(), elements, elements)
 	return ta.Value()
@@ -318,22 +318,21 @@ func reverseElements(a *es.Agent, t es.ElementType, target, source []byte) {
 	}
 }
 
-func (ta typedArray) set(a *es.Agent, args []value.Value) value.Value {
+func (ta typedArrayPrototype) set(a *es.Agent, args []value.Value) value.Value {
 	offset := es.ToIntegerOrInfinity(a, es.Argument(args, 1))
 	if offset < 0 {
 		a.ThrowRangeError("the offset of %TypedArray%.prototype.set must not be negative")
 	}
 	if source, ok := es.AsTypedArray(a, es.Argument(args, 0)); ok {
-		ta.setFromTypedArray(a, offset, typedArray{source})
+		ta.setTypedArrayFromTypedArray(a, offset, typedArrayPrototype{source})
 	} else {
-		ta.setFromArrayLike(a, offset, es.Argument(args, 0))
+		ta.setTypedArrayFromArrayLike(a, offset, es.Argument(args, 0))
 	}
 	return value.Undefined()
 }
 
-// setFromArrayLike is SetTypedArrayFromArrayLike.
-func (ta typedArray) setFromArrayLike(a *es.Agent, offset float64, source value.Value) {
-	length := ta.validate(a)
+func (ta typedArrayPrototype) setTypedArrayFromArrayLike(a *es.Agent, offset float64, source value.Value) {
+	length := ta.validateTypedArrayBounds(a)
 	arrayLike := es.ToObject(a, source, "the source of %TypedArray%.prototype.set")
 	elements := sourceElements{arrayLike: arrayLike, length: es.LengthOfArrayLike(a, arrayLike)}
 	requireRoom(a, offset, elements.length, length)
@@ -350,36 +349,35 @@ func requireRoom(a *es.Agent, offset, count float64, length int) {
 	}
 }
 
-// setFromTypedArray is SetTypedArrayFromTypedArray.
-func (ta typedArray) setFromTypedArray(a *es.Agent, offset float64, source typedArray) {
-	length := ta.validate(a)
-	requireRoom(a, offset, float64(source.validate(a)), length)
+func (ta typedArrayPrototype) setTypedArrayFromTypedArray(a *es.Agent, offset float64, source typedArrayPrototype) {
+	length := ta.validateTypedArrayBounds(a)
+	requireRoom(a, offset, float64(source.validateTypedArrayBounds(a)), length)
 	t, sourceType := ta.ElementType(), source.ElementType()
 	requireSameContent(a, t, sourceType)
 	target, _ := ta.Elements()
 	elements, _ := source.Elements()
-	if source.Buffer() == ta.Buffer() && sourceType != t {
+	if source.ViewedArrayBuffer() == ta.ViewedArrayBuffer() && sourceType != t {
 		clone := es.CreateByteDataBlock(a, float64(len(elements)))
 		copy(clone, elements)
 		elements = clone // Keeps elements that are still to be read from being overwritten.
 	}
-	copyElements(a, t, target[int(offset)*t.Size():], sourceType, elements)
+	convertElements(a, t, target[int(offset)*t.Size():], sourceType, elements)
 }
 
-func (ta typedArray) slice(a *es.Agent, args []value.Value) value.Value {
-	start, end := toClampedRange(a, es.Argument(args, 0), es.Argument(args, 1), ta.validate(a))
-	result := ta.speciesCreate(a, value.Number(float64(max(end-start, 0))))
+func (ta typedArrayPrototype) slice(a *es.Agent, args []value.Value) value.Value {
+	start, end := toClampedRange(a, es.Argument(args, 0), es.Argument(args, 1), ta.validateTypedArrayBounds(a))
+	result := ta.typedArraySpeciesCreate(a, value.Number(float64(max(end-start, 0))))
 	if start >= end {
 		return result.Value()
 	}
-	end = min(end, ta.validate(a)) // The calls of the program may have shortened it.
+	end = min(end, ta.validateTypedArrayBounds(a)) // The calls of the program may have shortened it.
 	start = min(start, end)
 	t, resultType := ta.ElementType(), result.ElementType()
 	source, _ := ta.Elements()
 	source = source[start*t.Size() : end*t.Size()]
 	target, _ := result.Elements()
-	if result.Buffer() != ta.Buffer() {
-		copyElements(a, resultType, target, t, source)
+	if result.ViewedArrayBuffer() != ta.ViewedArrayBuffer() {
+		convertElements(a, resultType, target, t, source)
 		return result.Value()
 	}
 	size, resultSize := t.Size(), resultType.Size()
@@ -394,20 +392,20 @@ func (ta typedArray) slice(a *es.Agent, args []value.Value) value.Value {
 	return result.Value()
 }
 
-func (ta typedArray) some(a *es.Agent, args []value.Value) value.Value {
+func (ta typedArrayPrototype) some(a *es.Agent, args []value.Value) value.Value {
 	return value.Bool(ta.anyElement(a, args, true, "the callback of %TypedArray%.prototype.some"))
 }
 
-func (ta typedArray) sort(a *es.Agent, args []value.Value) value.Value {
+func (ta typedArrayPrototype) sort(a *es.Agent, args []value.Value) value.Value {
 	comparator := ta.comparator(a, args, "the comparator of %TypedArray%.prototype.sort")
-	ta.validate(a)
+	ta.validateTypedArrayBounds(a)
 	ta.sortInto(a, ta, comparator)
 	return ta.Value()
 }
 
 // comparator returns the first argument of the method name, and throws TypeError when it is neither undefined nor
 // callable.
-func (typedArray) comparator(a *es.Agent, args []value.Value, role string) value.Value {
+func (typedArrayPrototype) comparator(a *es.Agent, args []value.Value, role string) value.Value {
 	comparator := es.Argument(args, 0)
 	if !comparator.IsUndefined() {
 		callable(a, comparator, role)
@@ -417,7 +415,7 @@ func (typedArray) comparator(a *es.Agent, args []value.Value, role string) value
 
 // sortInto stores the elements in target in the order of SortIndexedProperties with CompareTypedArrayElements. The
 // target has the same type and length.
-func (ta typedArray) sortInto(a *es.Agent, target typedArray, comparator value.Value) {
+func (ta typedArrayPrototype) sortInto(a *es.Agent, target typedArrayPrototype, comparator value.Value) {
 	t := ta.ElementType()
 	source, _ := ta.Elements()
 	if comparator.IsUndefined() {
@@ -433,51 +431,52 @@ func (ta typedArray) sortInto(a *es.Agent, target typedArray, comparator value.V
 	}
 }
 
-func (ta typedArray) subarray(a *es.Agent, args []value.Value) value.Value {
+func (ta typedArrayPrototype) subarray(a *es.Agent, args []value.Value) value.Value {
 	length, _ := ta.Length()
 	start, end := es.Argument(args, 0), es.Argument(args, 1)
 	first := toClampedInt(a, start, length)
 	byteOffset := value.Number(float64(ta.ByteOffset() + first*ta.ElementType().Size()))
 	if ta.HasAutoLength() && end.IsUndefined() {
-		return ta.speciesCreate(a, ta.Buffer().Value(), byteOffset).Value()
+		return ta.typedArraySpeciesCreate(a, ta.ViewedArrayBuffer().Value(), byteOffset).Value()
 	}
 	newLength := max(int(toClampedEnd(a, end, float64(length)))-first, 0)
-	return ta.speciesCreate(a, ta.Buffer().Value(), byteOffset, value.Number(float64(newLength))).Value()
+	buffer := ta.ViewedArrayBuffer().Value()
+	return ta.typedArraySpeciesCreate(a, buffer, byteOffset, value.Number(float64(newLength))).Value()
 }
 
-func (ta typedArray) toLocaleString(a *es.Agent, _ []value.Value) value.Value {
-	length := float64(ta.validate(a))
+func (ta typedArrayPrototype) toLocaleString(a *es.Agent, _ []value.Value) value.Value {
+	length := float64(ta.validateTypedArrayBounds(a))
 	return ta.generic().joinIndexedProperties(a, length, value.FromUnit(','), toLocaleStringOf)
 }
 
-func (ta typedArray) toReversed(a *es.Agent, _ []value.Value) value.Value {
-	result := ta.createSameType(a, ta.validate(a))
+func (ta typedArrayPrototype) toReversed(a *es.Agent, _ []value.Value) value.Value {
+	result := ta.typedArrayCreateSameType(a, ta.validateTypedArrayBounds(a))
 	source, _ := ta.Elements()
 	target, _ := result.Elements()
 	reverseElements(a, ta.ElementType(), target, source)
 	return result.Value()
 }
 
-func (ta typedArray) toSorted(a *es.Agent, args []value.Value) value.Value {
+func (ta typedArrayPrototype) toSorted(a *es.Agent, args []value.Value) value.Value {
 	comparator := ta.comparator(a, args, "the comparator of %TypedArray%.prototype.toSorted")
-	result := ta.createSameType(a, ta.validate(a))
+	result := ta.typedArrayCreateSameType(a, ta.validateTypedArrayBounds(a))
 	ta.sortInto(a, result, comparator)
 	return result.Value()
 }
 
-func (ta typedArray) values(a *es.Agent, _ []value.Value) value.Value {
-	ta.validate(a)
+func (ta typedArrayPrototype) values(a *es.Agent, _ []value.Value) value.Value {
+	ta.validateTypedArrayBounds(a)
 	return createArrayIterator(a, &ta.Object, iterateValues)
 }
 
-func (ta typedArray) with(a *es.Agent, args []value.Value) value.Value {
-	length := ta.validate(a)
+func (ta typedArrayPrototype) with(a *es.Agent, args []value.Value) value.Value {
+	length := ta.validateTypedArrayBounds(a)
 	index := es.ToAbsoluteIndex(a, es.Argument(args, 0), float64(length))
 	numericValue := ta.ElementType().Convert(a, es.Argument(args, 1))
 	if current, _ := ta.Length(); index < 0 || index >= float64(current) {
 		a.ThrowRangeError("the index of %TypedArray%.prototype.with is outside the TypedArray")
 	}
-	result := ta.createSameType(a, length)
+	result := ta.typedArrayCreateSameType(a, length)
 	source, _ := ta.Elements()
 	target, _ := result.Elements()
 	copy(target, source)                                              // Avoids a Value for each element.

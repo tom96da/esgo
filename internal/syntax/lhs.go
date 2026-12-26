@@ -147,7 +147,7 @@ func (p *parser) parseCallTail(expr Expr, start Pos, allowCall bool) Expr {
 		switch {
 		case p.eat(tokenDot):
 			expr = p.parseDotMember(expr, start, false)
-		case p.at(tokenOptionalChain):
+		case p.at(tokenOptionalChainingPunctuator):
 			if !allowCall {
 				p.fail(p.tok.start, "an optional chain cannot be constructed")
 			}

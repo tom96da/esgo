@@ -15,6 +15,15 @@ type PromiseCapability struct {
 	Reject  value.Value
 }
 
+// IfAbruptRejectPromise is IfAbruptRejectPromise for what steps throw, and reports whether they ran to their end.
+func IfAbruptRejectPromise(a *Agent, capability *PromiseCapability, steps func()) bool {
+	thrown := a.Catch(steps)
+	if thrown != nil {
+		Call(a, capability.Reject, value.Undefined(), thrown.Value)
+	}
+	return thrown == nil
+}
+
 // ReactionType is the [[Type]] of a PromiseReaction Record.
 type ReactionType uint8
 
@@ -37,13 +46,15 @@ type PromiseReaction struct {
 // CreateResolvingFunctions returns the resolve and reject functions of promise, which share whether one of them ran.
 func CreateResolvingFunctions(a *Agent, promise *Object) (*Function, *Function) {
 	pending := &promise // The specification's promiseOrEmpty, nil once either function ran.
-	resolve := NewNative(a, a.realm, value.Empty().Value(), 1, resolvingSteps(pending, resolvePromise))
-	reject := NewNative(a, a.realm, value.Empty().Value(), 1, resolvingSteps(pending, RejectPromise))
+	resolve := CreateBuiltinFunction(a, a.realm, value.Empty().Value(), 1, resolvingSteps(pending, resolvePromise))
+	reject := CreateBuiltinFunction(a, a.realm, value.Empty().Value(), 1, resolvingSteps(pending, RejectPromise))
 	return resolve, reject
 }
 
 // resolvingSteps returns the steps of a resolving function, which settle the pending promise with step once.
-func resolvingSteps(pending **Object, step func(a *Agent, promise *Object, v value.Value)) Native {
+func resolvingSteps(
+	pending **Object, step func(a *Agent, promise *Object, v value.Value),
+) Behaviour { //nolint:misspell // a name of the specification
 	return func(a *Agent, _ value.Value, args []value.Value) value.Value {
 		if promise := *pending; promise != nil {
 			*pending = nil
@@ -74,7 +85,7 @@ func resolvePromise(a *Agent, promise *Object, resolution value.Value) {
 		return
 	}
 	job, realm := NewPromiseResolveThenableJob(a, promise, resolution, then)
-	a.enqueuePromiseJob(job, realm)
+	a.hostEnqueuePromiseJob(job, realm)
 }
 
 // FulfillPromise requires a pending promise.
@@ -97,7 +108,7 @@ func NewPromiseCapability(a *Agent, ctor value.Value) *PromiseCapability {
 		ThrowNotConstructor(a, "", "the constructor of the new promise", ctor)
 	}
 	resolve, reject := value.Undefined(), value.Undefined()
-	executor := NewNative(a, a.realm, value.Empty().Value(), executorLength, executorSteps(&resolve, &reject))
+	executor := CreateBuiltinFunction(a, a.realm, value.Empty().Value(), executorLength, executorSteps(&resolve, &reject))
 	promise := Construct(a, ctorObject, []value.Value{executor.Value()}, nil)
 	if !IsCallable(resolve) || !IsCallable(reject) {
 		a.ThrowTypeError("the promise executor did not receive functions")
@@ -106,7 +117,7 @@ func NewPromiseCapability(a *Agent, ctor value.Value) *PromiseCapability {
 }
 
 // executorSteps returns the steps of the executor of NewPromiseCapability, which take the resolving functions once.
-func executorSteps(resolve, reject *value.Value) Native {
+func executorSteps(resolve, reject *value.Value) Behaviour { //nolint:misspell // a name of the specification
 	return func(a *Agent, _ value.Value, args []value.Value) value.Value {
 		if !resolve.IsUndefined() || !reject.IsUndefined() {
 			a.ThrowTypeError("the promise executor was called twice")
@@ -122,15 +133,6 @@ func NewPromiseCapabilityIntrinsic(a *Agent) *PromiseCapability {
 	promise := NewPromise(a, a.realm.Intrinsic(PromisePrototype))
 	resolve, reject := CreateResolvingFunctions(a, promise)
 	return &PromiseCapability{Promise: promise, Resolve: resolve.Value(), Reject: reject.Value()}
-}
-
-// IfAbruptRejectPromise is IfAbruptRejectPromise for what steps throw, and reports whether they ran to their end.
-func IfAbruptRejectPromise(a *Agent, capability *PromiseCapability, steps func()) bool {
-	thrown := a.Catch(steps)
-	if thrown != nil {
-		Call(a, capability.Reject, value.Undefined(), thrown.Value)
-	}
-	return thrown == nil
 }
 
 // IsPromise reports whether v has the [[PromiseState]] internal slot.
@@ -156,7 +158,7 @@ func RejectPromise(a *Agent, promise *Object, reason value.Value) {
 func TriggerPromiseReactions(a *Agent, reactions []*PromiseReaction, arg value.Value) {
 	for _, reaction := range reactions {
 		job, realm := NewPromiseReactionJob(a, reaction, arg)
-		a.enqueuePromiseJob(job, realm)
+		a.hostEnqueuePromiseJob(job, realm)
 	}
 }
 
@@ -227,9 +229,9 @@ func promiseJobRealm(a *Agent, callback *Object) *Realm {
 	return a.realm
 }
 
-// enqueuePromiseJob is HostEnqueuePromiseJob. The job runs with realm as the current realm, or the current one at
-// the time it runs when realm is nil.
-func (a *Agent) enqueuePromiseJob(job Job, realm *Realm) {
+// hostEnqueuePromiseJob runs the job with realm as the current realm, or the current one at the time it runs when
+// realm is nil.
+func (a *Agent) hostEnqueuePromiseJob(job Job, realm *Realm) {
 	if realm == nil {
 		a.EnqueueMicrotask(job)
 		return
@@ -296,13 +298,13 @@ func addReactions(a *Agent, promise *Object, fulfill, reject *PromiseReaction) {
 		p.rejectReactions = append(p.rejectReactions, reject)
 	case PromiseFulfilled:
 		job, realm := NewPromiseReactionJob(a, fulfill, p.result)
-		a.enqueuePromiseJob(job, realm)
+		a.hostEnqueuePromiseJob(job, realm)
 	case PromiseRejected:
 		if !p.isHandled {
 			a.hostPromiseRejectionTracker(promise, RejectionHandle)
 		}
 		job, realm := NewPromiseReactionJob(a, reject, p.result)
-		a.enqueuePromiseJob(job, realm)
+		a.hostEnqueuePromiseJob(job, realm)
 	}
 	p.isHandled = true
 }

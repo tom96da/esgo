@@ -81,11 +81,11 @@ func (n *normer) exprStmt(expr ir.Expr) {
 	}
 	switch node := expr.(type) {
 	case *ir.Yield, *ir.Await:
-		n.emitExpr(n.operand(node))
+		n.emitExpr(n.statementOperand(node))
 		return
 	case *ir.Assign:
 		if ir.SuspensionTarget(node) {
-			node.Value = n.operand(node.Value)
+			node.Value = n.statementOperand(node.Value)
 			n.emitExpr(node)
 			return
 		}
@@ -115,8 +115,8 @@ func (n *normer) exprStmt(expr ir.Expr) {
 	}
 }
 
-// operand rewrites the operand of a statement, which may stay a suspension itself.
-func (n *normer) operand(expr ir.Expr) ir.Expr {
+// statementOperand rewrites the operand of a statement, which may stay a suspension itself.
+func (n *normer) statementOperand(expr ir.Expr) ir.Expr {
 	switch node := expr.(type) {
 	case *ir.Yield:
 		node.X = n.expr(node.X)
@@ -221,7 +221,7 @@ func retarget(s ir.Stmt, from, to int) {
 // returnStmt keeps a suspension as the operand. In an async generator the operand is awaited.
 func (n *normer) returnStmt(s *ir.Return) {
 	if s.X != nil {
-		s.X = n.operand(s.X)
+		s.X = n.statementOperand(s.X)
 		if n.asyncGen {
 			if n.suspends(s.X) {
 				s.X = n.store(s.X)

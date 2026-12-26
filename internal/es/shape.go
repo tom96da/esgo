@@ -38,7 +38,7 @@ const linearFindMax = 8
 // the list of properties take more memory.
 const dictionaryAfter = 64
 
-type property struct {
+type shapeProperty struct {
 	key   *value.Atom
 	attrs uint8
 }
@@ -60,7 +60,7 @@ const (
 type Shape struct {
 	proto  *Object
 	kind   *ObjectKind
-	props  []property
+	props  []shapeProperty
 	parent *Shape
 	id     uint64
 	flags  uint8
@@ -81,7 +81,7 @@ type Shape struct {
 //nolint:gochecknoglobals // shape IDs are unique in the process, across agents
 var lastShapeID atomic.Uint64
 
-func newShape(proto *Object, kind *ObjectKind, props []property, flags uint8) *Shape {
+func newShape(proto *Object, kind *ObjectKind, props []shapeProperty, flags uint8) *Shape {
 	return &Shape{proto: proto, kind: kind, props: props, id: lastShapeID.Add(1), flags: flags}
 }
 
@@ -153,7 +153,7 @@ type placeTable struct {
 const placesMax = math.MaxUint8
 
 // newPlaceTable returns an empty table when there are too few or too many properties for one.
-func newPlaceTable(props []property) placeTable {
+func newPlaceTable(props []shapeProperty) placeTable {
 	if len(props) <= linearFindMax || len(props) > placesMax {
 		return placeTable{}
 	}
@@ -181,7 +181,7 @@ func (t placeTable) next(at uint64) uint64 {
 	return (at + 1) & (math.MaxUint64 >> (t.shift & shiftMask))
 }
 
-func (t placeTable) find(props []property, key *value.Atom) int {
+func (t placeTable) find(props []shapeProperty, key *value.Atom) int {
 	for at := t.start(key); ; at = t.next(at) {
 		i := int(*(*uint8)(unsafe.Add(unsafe.Pointer(t.p), at))) - 1
 		if i < 0 || props[i].key == key {
@@ -217,7 +217,7 @@ func (s *Shape) dictionary() bool { return s.flags&shapeDictionary != 0 }
 // toDictionary returns a dictionary shape with the properties of s.
 func (s *Shape) toDictionary() *Shape {
 	// Avoids a copy of the properties at each of the next additions.
-	props := make([]property, len(s.props), 2*len(s.props)+1)
+	props := make([]shapeProperty, len(s.props), 2*len(s.props)+1)
 	copy(props, s.props)
 	d := newShape(s.proto, s.kind, props, s.flags|shapeUnique|shapeDictionary)
 	d.buildIndex()
@@ -272,13 +272,13 @@ func (s *Shape) withAdded(key *value.Atom, attrs uint8) *Shape {
 	}
 	if s.dictionary() {
 		s.index[key] = len(s.props)
-		s.props = append(s.props, property{key: key, attrs: attrs})
+		s.props = append(s.props, shapeProperty{key: key, attrs: attrs})
 		return s
 	}
 	return s.derive(transitionKey{key: key, attrs: attrs, op: opAdd}, func() *Shape {
-		props := make([]property, len(s.props), len(s.props)+1)
+		props := make([]shapeProperty, len(s.props), len(s.props)+1)
 		copy(props, s.props)
-		props = append(props, property{key: key, attrs: attrs})
+		props = append(props, shapeProperty{key: key, attrs: attrs})
 		next := newShape(s.proto, s.kind, props, s.flags)
 		next.parent = s
 		return next
@@ -292,7 +292,7 @@ func (s *Shape) withAttrs(i int, attrs uint8) *Shape {
 		return s
 	}
 	return s.derive(transitionKey{key: s.props[i].key, attrs: attrs, op: opAttrs}, func() *Shape {
-		props := append([]property(nil), s.props...)
+		props := append([]shapeProperty(nil), s.props...)
 		props[i].attrs = attrs
 		return newShape(s.proto, s.kind, props, s.flags)
 	})
@@ -318,7 +318,7 @@ func (s *Shape) withRemoved(i int) *Shape {
 		s = s.toDictionary()
 	}
 	delete(s.index, s.props[i].key)
-	s.props[i] = property{}
+	s.props[i] = shapeProperty{}
 	return s
 }
 

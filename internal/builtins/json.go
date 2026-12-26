@@ -21,7 +21,7 @@ var jsonBuiltin = es.BuiltinObject[jsonFunctions]{
 		{Name: "parse", Length: 2, Method: jsonFunctions.parse},
 		{Name: "rawJSON", Length: 1, Method: jsonFunctions.rawJSON},
 		{Name: "stringify", Length: 3, Method: jsonFunctions.stringify},
-		{Symbol: value.SymbolToStringTag, Value: "JSON", Attrs: es.ConfigurableOnly},
+		{Symbol: value.SymbolToStringTag, Value: "JSON", Attrs: es.ConfigurableAttrs},
 	},
 }
 

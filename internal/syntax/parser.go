@@ -143,7 +143,7 @@ type coverError struct {
 
 func (p *parser) parseProgram(file *File) *Program {
 	if strings.HasPrefix(file.Text, "#!") {
-		p.s.skipLineComment(len("#!"))
+		p.s.skipSingleLineComment(len("#!"))
 	}
 	prog := &Program{File: file, Module: p.opts.Module}
 	p.prog = prog

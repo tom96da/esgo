@@ -43,7 +43,7 @@ func hostOf(a *es.Agent, _ value.Value) (*testHost, bool) {
 func (host *testHost) initializeHostDefinedRealm() *es.Realm {
 	r := host.engine.InitializeHostDefinedRealm()
 	hostOfRealm.Set(r, host)
-	host.globals.Extend(r, r.Global())
+	host.globals.Extend(r, r.GlobalObject())
 	return r
 }
 
@@ -65,7 +65,7 @@ func (host *testHost) evalScript(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (host *testHost) createRealm(a *es.Agent, _ []value.Value) value.Value {
-	return host.initializeHostDefinedRealm().Global().Get(a, value.KeyFromGo("$262"), value.Undefined())
+	return host.initializeHostDefinedRealm().GlobalObject().Get(a, value.KeyFromGo("$262"), value.Undefined())
 }
 
 func (*testHost) detachArrayBuffer(a *es.Agent, args []value.Value) value.Value {
@@ -74,6 +74,6 @@ func (*testHost) detachArrayBuffer(a *es.Agent, args []value.Value) value.Value 
 		a.ThrowTypeError(es.NotA("the array buffer of $262.detachArrayBuffer", es.Argument(args, 0),
 			"an ArrayBuffer"))
 	}
-	buf.Detach()
+	buf.DetachArrayBuffer()
 	return value.Null()
 }

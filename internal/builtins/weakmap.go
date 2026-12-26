@@ -48,7 +48,7 @@ var weakMapBuiltin = es.BuiltinClass{
 			{Name: "getOrInsertComputed", Length: 2, Method: (*weakMapObject).getOrInsertComputed},
 			{Name: "has", Length: 1, Method: (*weakMapObject).has},
 			{Name: "set", Length: 2, Method: (*weakMapObject).set},
-			{Symbol: value.SymbolToStringTag, Value: "WeakMap", Attrs: es.ConfigurableOnly},
+			{Symbol: value.SymbolToStringTag, Value: "WeakMap", Attrs: es.ConfigurableAttrs},
 		},
 	},
 }

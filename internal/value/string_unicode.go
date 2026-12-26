@@ -42,7 +42,7 @@ func (s String) ToUpper(checkpoint func()) (String, bool) {
 	if !str.isLatin1() {
 		return str.converted(ucd.ToUpper(str.units(), MaxLength, checkpoint))
 	}
-	if slices.ContainsFunc(str.bytes(), leavesLatin1) {
+	if slices.ContainsFunc(str.bytes(), upperLeavesLatin1) {
 		return str.converted(ucd.ToUpper(str.ToUTF16(), MaxLength, checkpoint))
 	}
 	if count := bytes.Count(str.bytes(), []byte{sharpS}); count > 0 {
@@ -128,5 +128,5 @@ func upperLatin1(c byte) byte {
 	return c
 }
 
-// leavesLatin1 reports whether the uppercase of c is not in Latin-1.
-func leavesLatin1(c byte) bool { return c == microSign || c == yDiaeresis }
+// upperLeavesLatin1 reports whether the uppercase of c is not in Latin-1.
+func upperLeavesLatin1(c byte) bool { return c == microSign || c == yDiaeresis }

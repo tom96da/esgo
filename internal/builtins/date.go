@@ -17,7 +17,7 @@ import (
 type dateObject struct {
 	es.Object
 
-	value float64
+	dateValue float64
 }
 
 var dateKind = &es.ObjectKind{Name: "Date"}
@@ -62,13 +62,13 @@ func (dateConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.
 		dateValue = datetime.TimeClip(datetime.UTC(timeFromParts(a, args)))
 	}
 	proto := es.GetPrototypeFromConstructor(a, newTarget, es.DatePrototype)
-	return es.Create(a, proto, dateKind, &dateObject{value: dateValue}).Value()
+	return es.Create(a, proto, dateKind, &dateObject{dateValue: dateValue}).Value()
 }
 
 // dateValueOf returns the time value of a Date, of a string that it parses, or of a number.
 func dateValueOf(a *es.Agent, v value.Value) float64 {
 	if date, ok := asDate(a, v); ok {
-		return date.value
+		return date.dateValue
 	}
 	primitive := es.ToPrimitive(a, v, es.HintDefault)
 	if primitive.IsString() {

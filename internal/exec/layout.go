@@ -31,7 +31,7 @@ func LayoutOf(function *ir.Function) *Layout {
 		layout.Params[i] = p.Index
 	}
 	layout.Special = Specials{
-		This: slotOf(function.This), NewTarget: slotOf(function.NewTarget), Home: slotOf(function.Home),
+		This: slotOf(function.This), NewTarget: slotOf(function.NewTarget), Home: slotOf(function.HomeObject),
 		Arguments: slotOf(function.Arguments), Self: slotOf(function.Self), EvalVars: slotOf(function.EvalVars),
 		Completion: slotOf(function.Completion),
 	}

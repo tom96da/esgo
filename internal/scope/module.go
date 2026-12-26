@@ -30,7 +30,7 @@ func (an *analyzer) checkExports(prog *syntax.Program, top *Scope) {
 			}
 			seen[e.ExportName] = true
 		}
-		if e.Request < 0 && top.Names[e.LocalName] == nil {
+		if e.ModuleRequest < 0 && top.Names[e.LocalName] == nil {
 			an.fail(e.Pos, "the exported binding "+chars.Quote(e.LocalName)+" is not declared in the module")
 		}
 	}

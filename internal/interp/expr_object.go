@@ -56,7 +56,7 @@ func (cp *compiler) objectLit(node *ir.ObjectLit) expr {
 		props[i] = cp.prop(&node.Props[i])
 	}
 	return func(frm *frame) value.Value {
-		obj := es.NewObject(frm.agent, frm.agent.Realm().Intrinsic(es.ObjectPrototype))
+		obj := es.OrdinaryObjectCreate(frm.agent, frm.agent.Realm().Intrinsic(es.ObjectPrototype))
 		for _, p := range props {
 			p(frm, obj)
 		}
@@ -86,9 +86,9 @@ func (cp *compiler) prop(p *ir.Prop) func(frm *frame, obj *es.Object) {
 				Attrs: es.AttrEnumerable | es.AttrConfigurable, Has: es.HasEnumerable | es.HasConfigurable,
 			}
 			if getter {
-				desc.Get, desc.Has = f, desc.Has|es.HasGet
+				desc.Getter, desc.Has = f, desc.Has|es.HasGetter
 			} else {
-				desc.Set, desc.Has = f, desc.Has|es.HasSet
+				desc.Setter, desc.Has = f, desc.Has|es.HasSetter
 			}
 			es.DefinePropertyOrThrow(frm.agent, obj, k, desc)
 		}

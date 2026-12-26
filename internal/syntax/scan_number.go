@@ -152,7 +152,7 @@ func (s *scanner) finishNumber(kind tokenKind, start, end int) {
 	if end < len(s.text) {
 		c := s.text[end]
 		r, _ := utf8.DecodeRuneInString(s.text[end:])
-		if isDecimalDigit(c) || c == '\\' || isIDStart(r) {
+		if isDecimalDigit(c) || c == '\\' || isIdentifierStartChar(r) {
 			s.fail(end, "an identifier starts right after a numeric literal")
 		}
 	}

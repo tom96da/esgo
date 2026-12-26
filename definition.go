@@ -17,10 +17,10 @@ type Property[T any] = es.PropertyBase[T, *Agent, Value]
 type PropertyAttrs = es.PropertyAttrs
 
 const (
-	DefaultAttrs      = es.DefaultAttrs     // Writable and configurable, or configurable for an accessor.
-	ConstantAttrs     = es.ConstantAttrs    // None.
-	ConfigurableAttrs = es.ConfigurableOnly // Configurable.
-	AllAttrs          = es.AllAttrs         // Writable, enumerable and configurable.
+	DefaultAttrs      = es.DefaultAttrs      // Writable and configurable, or configurable for an accessor.
+	ConstantAttrs     = es.ConstantAttrs     // None.
+	ConfigurableAttrs = es.ConfigurableAttrs // Configurable.
+	AllAttrs          = es.AllAttrs          // Writable, enumerable and configurable.
 )
 
 // BuiltinObject defines properties for an object. The methods it defines take a receiver of type T.

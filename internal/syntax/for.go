@@ -31,7 +31,7 @@ func (p *parser) parseFor() Stmt {
 			return p.finishForInOfDeclaration(start, isAwait, decl)
 		}
 		for _, d := range decl.List {
-			p.checkInitializer(decl.Kind, d)
+			p.checkMissingInitializer(decl.Kind, d)
 		}
 		init = decl
 	}
@@ -117,7 +117,7 @@ func (p *parser) finishForInOfDeclaration(start Pos, isAwait bool, decl *VarDecl
 		p.fail(decl.Start, "a for-in or for-of head declares only one binding")
 	}
 	d := decl.List[0]
-	if d.Init != nil {
+	if d.Initializer != nil {
 		// Non-strict code allows an initializer in for (var name = init in object) (B.3.5).
 		_, simple := d.Target.(*Identifier)
 		if isOf || decl.Kind != DeclVar || p.g.strict || !simple {

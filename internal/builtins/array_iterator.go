@@ -43,7 +43,7 @@ var arrayIteratorPrototypeBuiltin = es.BuiltinObject[*arrayIteratorObject]{
 	What:      "an Array Iterator",
 	Properties: []es.Property[*arrayIteratorObject]{
 		{Name: "next", Method: (*arrayIteratorObject).next},
-		{Symbol: value.SymbolToStringTag, Value: "Array Iterator", Attrs: es.ConfigurableOnly},
+		{Symbol: value.SymbolToStringTag, Value: "Array Iterator", Attrs: es.ConfigurableAttrs},
 	},
 }
 
@@ -70,7 +70,7 @@ func (iter *arrayIteratorObject) next(a *es.Agent, _ []value.Value) value.Value 
 // sourceLength throws TypeError for a TypedArray that is out of bounds.
 func (iter *arrayIteratorObject) sourceLength(a *es.Agent) float64 {
 	if iter.ofTypedArray {
-		return float64(typedArray{es.As[es.TypedArray](iter.source)}.validate(a))
+		return float64(typedArrayPrototype{es.As[es.TypedArray](iter.source)}.validateTypedArrayBounds(a))
 	}
 	return es.LengthOfArrayLike(a, iter.source)
 }

@@ -23,11 +23,11 @@ var generatorPrototypeBuiltin = es.BuiltinObject[generatorPrototype]{
 	Proto:     es.IteratorPrototype,
 	This:      asGeneratorPrototype,
 	Properties: []es.Property[generatorPrototype]{
-		{Name: "constructor", Value: es.GeneratorFunctionPrototype, Attrs: es.ConfigurableOnly},
+		{Name: "constructor", Value: es.GeneratorFunctionPrototype, Attrs: es.ConfigurableAttrs},
 		{Name: "next", Length: 1, Method: generatorPrototype.next},
 		{Name: "return", Length: 1, Method: generatorPrototype.returnValue},
 		{Name: "throw", Length: 1, Method: generatorPrototype.throw},
-		{Symbol: value.SymbolToStringTag, Value: "Generator", Attrs: es.ConfigurableOnly},
+		{Symbol: value.SymbolToStringTag, Value: "Generator", Attrs: es.ConfigurableAttrs},
 	},
 }
 
@@ -58,17 +58,17 @@ var asyncGeneratorPrototypeBuiltin = es.BuiltinObject[asyncGeneratorPrototype]{
 	Proto:     es.AsyncIteratorPrototype,
 	This:      asAsyncGeneratorPrototype,
 	Properties: []es.Property[asyncGeneratorPrototype]{
-		{Name: "constructor", Value: es.AsyncGeneratorFunctionPrototype, Attrs: es.ConfigurableOnly},
+		{Name: "constructor", Value: es.AsyncGeneratorFunctionPrototype, Attrs: es.ConfigurableAttrs},
 		{Name: "next", Length: 1, Method: asyncGeneratorPrototype.next},
 		{Name: "return", Length: 1, Method: asyncGeneratorPrototype.returnValue},
 		{Name: "throw", Length: 1, Method: asyncGeneratorPrototype.throw},
-		{Symbol: value.SymbolToStringTag, Value: "AsyncGenerator", Attrs: es.ConfigurableOnly},
+		{Symbol: value.SymbolToStringTag, Value: "AsyncGenerator", Attrs: es.ConfigurableAttrs},
 	},
 }
 
 func (recv asyncGeneratorPrototype) next(a *es.Agent, args []value.Value) value.Value {
 	capability := es.NewPromiseCapabilityIntrinsic(a)
-	gen, ok := recv.validate(a, capability)
+	gen, ok := recv.asyncGeneratorValidate(a, capability)
 	if !ok {
 		return capability.Promise.Value()
 	}
@@ -87,7 +87,7 @@ func (recv asyncGeneratorPrototype) next(a *es.Agent, args []value.Value) value.
 
 func (recv asyncGeneratorPrototype) returnValue(a *es.Agent, args []value.Value) value.Value {
 	capability := es.NewPromiseCapabilityIntrinsic(a)
-	gen, ok := recv.validate(a, capability)
+	gen, ok := recv.asyncGeneratorValidate(a, capability)
 	if !ok {
 		return capability.Promise.Value()
 	}
@@ -106,7 +106,7 @@ func (recv asyncGeneratorPrototype) returnValue(a *es.Agent, args []value.Value)
 
 func (recv asyncGeneratorPrototype) throw(a *es.Agent, args []value.Value) value.Value {
 	capability := es.NewPromiseCapabilityIntrinsic(a)
-	gen, ok := recv.validate(a, capability)
+	gen, ok := recv.asyncGeneratorValidate(a, capability)
 	if !ok {
 		return capability.Promise.Value()
 	}
@@ -125,8 +125,11 @@ func (recv asyncGeneratorPrototype) throw(a *es.Agent, args []value.Value) value
 	return capability.Promise.Value()
 }
 
-// validate is AsyncGeneratorValidate with IfAbruptRejectPromise, and reports whether the this value is right.
-func (recv asyncGeneratorPrototype) validate(a *es.Agent, capability *es.PromiseCapability) (*es.Generator, bool) {
+// asyncGeneratorValidate is AsyncGeneratorValidate with IfAbruptRejectPromise, and reports whether the this value is
+// right.
+func (recv asyncGeneratorPrototype) asyncGeneratorValidate(
+	a *es.Agent, capability *es.PromiseCapability,
+) (*es.Generator, bool) {
 	var gen *es.Generator
 	ok := es.IfAbruptRejectPromise(a, capability, func() { gen = es.AsyncGeneratorValidate(a, recv.this, "") })
 	return gen, ok

@@ -26,7 +26,7 @@ type Codes struct {
 	slots map[*ir.Function]*es.Code
 	// Stub fills a new code slot with its first entries, which compile the function on its first call and replace
 	// themselves.
-	Stub func(fn *ir.Function, code *es.Code)
+	Stub func(function *ir.Function, code *es.Code)
 }
 
 // Of returns the code slot of function, creating it on first need.

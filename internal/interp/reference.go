@@ -42,7 +42,7 @@ func (cp *compiler) reference(target ir.Expr) func(frm *frame) reference {
 	case *ir.Ident:
 		b := cp.binding(node.Ref)
 		return func(frm *frame) reference {
-			return reference{kind: refBinding, strict: strict, b: b, place: b.resolve(frm)}
+			return reference{kind: refBinding, strict: strict, b: b, place: b.resolveBinding(frm)}
 		}
 	case *ir.Member:
 		obj, source := cp.expr(node.Obj), node.SourceName
@@ -81,7 +81,7 @@ func (cp *compiler) reference(target ir.Expr) func(frm *frame) reference {
 // superReference evaluates a super property and is MakeSuperPropertyReference, whose key ToPropertyKey converts
 // only at GetValue or PutValue.
 func (cp *compiler) superReference(node *ir.SuperMember) func(frm *frame) reference {
-	this, home := cp.binding(node.This), cp.binding(node.Home)
+	this, home := cp.binding(node.This), cp.binding(node.HomeObject)
 	this.check = true
 	key := cp.expr(node.Key)
 	k, static := propertyKey(node.Key)
@@ -109,7 +109,7 @@ func (r *reference) thisValue() value.Value {
 	case refSuper:
 		return r.this
 	case refBinding:
-		return thisAt(r.place)
+		return withBaseObject(r.place)
 	case refProperty, refPrivate:
 	}
 	return r.base

@@ -57,21 +57,6 @@ func sortStable[T any](items []T, compare func(x, y T) int) {
 	}
 }
 
-// mergePower returns the depth, in a balanced tree of merges over n items, of the merge of the run from start to middle
-// with the run from middle to end.
-func mergePower(start, middle, end, n int) int {
-	left, right := start+middle, middle+end // Twice the middles of the runs.
-	for power := 1; ; power++ {
-		switch {
-		case left >= n:
-			left, right = left-n, right-n
-		case right >= n:
-			return power
-		}
-		left, right = 2*left, 2*right
-	}
-}
-
 // sortRun puts the first items in order, at least minLength of them unless there are fewer, and returns how many.
 func sortRun[T any](items []T, minLength int, compare func(x, y T) int) int {
 	end, descending := sortedPrefix(items, compare)
@@ -117,6 +102,21 @@ func sortedPrefix[T any](items []T, compare func(x, y T) int) (int, bool) {
 		slices.Reverse(items[:end])
 	}
 	return end, descending
+}
+
+// mergePower returns the depth, in a balanced tree of merges over n items, of the merge of the run from start to middle
+// with the run from middle to end.
+func mergePower(start, middle, end, n int) int {
+	left, right := start+middle, middle+end // Twice the middles of the runs.
+	for power := 1; ; power++ {
+		switch {
+		case left >= n:
+			left, right = left-n, right-n
+		case right >= n:
+			return power
+		}
+		left, right = 2*left, 2*right
+	}
 }
 
 // merger is what one merge leaves to the next. Keeps compare out, which would move it to the heap.

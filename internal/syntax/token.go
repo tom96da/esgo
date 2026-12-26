@@ -23,7 +23,7 @@ const (
 	tokenTemplateTail
 	tokenRegExp
 
-	tokenOptionalChain
+	tokenOptionalChainingPunctuator
 	tokenLeftBrace
 	tokenLeftParen
 	tokenRightParen
@@ -216,7 +216,7 @@ type binaryOperator struct {
 
 //nolint:gochecknoglobals // a fixed table of the binary operators, read for every operator the parser meets
 var binaryOperators = [tokenKindCount]binaryOperator{
-	tokenQuestionQuestion:   {precedence: precedenceCoalesce, logical: true, logicalOp: LogicalNullish},
+	tokenQuestionQuestion:   {precedence: precedenceCoalesce, logical: true, logicalOp: LogicalCoalesce},
 	tokenBarBar:             {precedence: precedenceLogicalOr, logical: true, logicalOp: LogicalOr},
 	tokenAmpersandAmpersand: {precedence: precedenceLogicalAnd, logical: true, logicalOp: LogicalAnd},
 	tokenBar:                {precedence: precedenceBitwiseOr, binary: BinaryBitOr},
@@ -239,7 +239,7 @@ var binaryOperators = [tokenKindCount]binaryOperator{
 	tokenMinus:              {precedence: precedenceAdditive, binary: BinarySub},
 	tokenStar:               {precedence: precedenceMultiplicative, binary: BinaryMul},
 	tokenSlash:              {precedence: precedenceMultiplicative, binary: BinaryDiv},
-	tokenPercent:            {precedence: precedenceMultiplicative, binary: BinaryMod},
+	tokenPercent:            {precedence: precedenceMultiplicative, binary: BinaryRemainder},
 	tokenStarStar:           {precedence: precedenceExponentiation, binary: BinaryExp},
 }
 
@@ -255,7 +255,7 @@ var assignOperators = [tokenKindCount]assignOperator{
 	tokenAssign:                   {ok: true, op: AssignSet},
 	tokenStarAssign:               {ok: true, op: AssignCompound, binary: BinaryMul},
 	tokenSlashAssign:              {ok: true, op: AssignCompound, binary: BinaryDiv},
-	tokenPercentAssign:            {ok: true, op: AssignCompound, binary: BinaryMod},
+	tokenPercentAssign:            {ok: true, op: AssignCompound, binary: BinaryRemainder},
 	tokenPlusAssign:               {ok: true, op: AssignCompound, binary: BinaryAdd},
 	tokenMinusAssign:              {ok: true, op: AssignCompound, binary: BinarySub},
 	tokenShiftLeftAssign:          {ok: true, op: AssignCompound, binary: BinaryShl},
@@ -267,16 +267,16 @@ var assignOperators = [tokenKindCount]assignOperator{
 	tokenStarStarAssign:           {ok: true, op: AssignCompound, binary: BinaryExp},
 	tokenAmpersandAmpersandAssign: {ok: true, op: AssignAnd},
 	tokenBarBarAssign:             {ok: true, op: AssignOr},
-	tokenQuestionQuestionAssign:   {ok: true, op: AssignNullish},
+	tokenQuestionQuestionAssign:   {ok: true, op: AssignCoalesce},
 }
 
 func (k tokenKind) isAssign() bool { return assignOperators[k].ok }
 
-//nolint:gochecknoglobals // a fixed table of the spelling of punctuators, for error messages
+//nolint:gochecknoglobals // a table that nothing writes to
 var punctuatorTexts = [tokenKindCount]string{
-	tokenOptionalChain: "?.", tokenLeftBrace: "{", tokenLeftParen: "(", tokenRightParen: ")", tokenLeftBracket: "[",
-	tokenRightBracket: "]", tokenDot: ".", tokenEllipsis: "...", tokenSemicolon: ";", tokenComma: ",",
-	tokenColon: ":", tokenArrow: "=>", tokenRightBrace: "}", tokenAssign: "=",
+	tokenOptionalChainingPunctuator: "?.", tokenLeftBrace: "{", tokenLeftParen: "(", tokenRightParen: ")",
+	tokenLeftBracket: "[", tokenRightBracket: "]", tokenDot: ".", tokenEllipsis: "...", tokenSemicolon: ";",
+	tokenComma: ",", tokenColon: ":", tokenArrow: "=>", tokenRightBrace: "}", tokenAssign: "=",
 }
 
 // describe names a token kind in an error message.
