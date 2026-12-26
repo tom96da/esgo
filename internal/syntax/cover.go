@@ -58,10 +58,11 @@ func (p *parser) endExpressionCover(c *arrowCover) {
 
 // coverList is a parenthesized list that may become arrow parameters.
 type coverList struct {
-	exprs         []Expr
-	rest          Node // A binding target after ..., which only arrow parameters allow.
-	restPos       Pos
-	trailingComma bool
+	exprs            []Expr
+	rest             Node // A binding target after ..., which only arrow parameters allow.
+	restPos          Pos
+	trailingComma    bool
+	trailingCommaPos Pos
 }
 
 // parseParenthesizedOrArrow parses CoverParenthesizedExpressionAndArrowParameterList as a parenthesized expression
@@ -90,7 +91,7 @@ func (p *parser) parseParenthesizedOrArrow() Expr {
 	case len(list.exprs) == 0:
 		p.fail(start, "empty parentheses")
 	case list.trailingComma:
-		p.fail(p.prevEnd-Pos(len(",)")), "unexpected trailing comma")
+		p.fail(list.trailingCommaPos, "unexpected trailing comma")
 	}
 	p.endExpressionCover(&cover)
 	x := list.exprs[0]
@@ -118,8 +119,9 @@ func (p *parser) parseCoverList() coverList {
 		}
 		list.exprs = append(list.exprs, p.parseAssignment(true))
 		if !p.at(tokenRightParen) {
+			comma := p.tok.start
 			p.expect(tokenComma)
-			list.trailingComma = p.at(tokenRightParen)
+			list.trailingComma, list.trailingCommaPos = p.at(tokenRightParen), comma
 		}
 	}
 	return list

@@ -52,12 +52,12 @@ func (p *parser) parseFunctionExpression(start Pos, async bool) Expr {
 	function := &Function{Span: Span{Start: start}, Kind: FuncNormal, Async: async, Generator: p.eat(tokenStar)}
 	if !p.at(tokenLeftParen) {
 		// The name of an expression is in the function's own [Yield] and [Await].
-		saved := p.g
+		saved, awaitIdent := p.g, p.f.lastAwaitIdent
 		p.g.yield = function.Generator
 		p.g.await = async
 		p.g.awaitReserved = p.opts.Module
 		function.Name = p.parseBindingIdentifier()
-		p.g = saved
+		p.g, p.f.lastAwaitIdent = saved, awaitIdent
 	}
 	p.parseFunctionRest(function)
 	return function

@@ -106,8 +106,12 @@ func (p *parser) usingStartsDeclaration(inFor bool) bool {
 // awaitUsingStartsDeclaration reports whether await starts an AwaitUsingDeclaration, which it does as await using with
 // no line terminator before using or the BindingIdentifier after it.
 func (p *parser) awaitUsingStartsDeclaration() bool {
-	next, second := p.peek2()
-	return next.isWord("using") && !next.newline && second.kind == tokenIdentifier && !second.newline
+	// Keeps a regular expression after await from being read as a division, which a look two tokens ahead would do.
+	if next := p.peek(); !next.isWord("using") || next.newline {
+		return false
+	}
+	_, second := p.peek2()
+	return second.kind == tokenIdentifier && !second.newline
 }
 
 // parseLexicalDeclaration parses a declaration of kind as a statement, from its first keyword.

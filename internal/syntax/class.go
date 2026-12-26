@@ -156,7 +156,7 @@ func (p *parser) parseField(scope *privateScope, element *ClassElement, prefix m
 		saved := p.enterFunction(initializer)
 		p.g = grammar{
 			strict:        true,
-			awaitReserved: p.opts.Module,
+			awaitReserved: p.opts.Module || p.g.await || p.g.awaitReserved,
 			inFieldInit:   true,
 			superProperty: true,
 			newTarget:     true,
@@ -164,7 +164,11 @@ func (p *parser) parseField(scope *privateScope, element *ClassElement, prefix m
 		}
 		initializer.ExprBody = p.parseAssignment(false)
 		initializer.End = p.prevEnd
+		awaitIdent := p.f.lastAwaitIdent
 		p.leaveFunction(saved)
+		if awaitIdent != 0 { // An initializer has [?Await], so arrow parameters that turn out to be async reject it.
+			p.f.lastAwaitIdent = awaitIdent
+		}
 		element.Value = initializer
 	}
 	p.semicolon()

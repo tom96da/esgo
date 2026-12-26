@@ -100,7 +100,7 @@ func (l *lowerer) expr(node syntax.Expr) ir.Expr {
 	case *syntax.SuperProperty:
 		return l.superMember(node)
 	case *syntax.OptionalExpr:
-		return l.chain(node.X, func(x ir.Expr) ir.Expr { return x })
+		return l.chain(node.X, nil, func(x ir.Expr) ir.Expr { return x })
 	case *syntax.YieldExpr:
 		y := &ir.Yield{Meta: ir.Meta{P: p}, Delegate: node.Delegate}
 		if node.X != nil {
@@ -306,7 +306,7 @@ func (l *lowerer) unary(e *syntax.UnaryExpr) ir.Expr {
 	p := pos(e)
 	x := syntax.Unparen(e.X)
 	if chain, ok := x.(*syntax.OptionalExpr); ok && e.Op == syntax.UnaryDelete {
-		return l.chain(chain.X, func(ref ir.Expr) ir.Expr {
+		return l.chain(chain.X, boolean, func(ref ir.Expr) ir.Expr {
 			return &ir.Unary{Meta: ir.Meta{P: p}, Op: ir.UnaryDelete, X: ref}
 		})
 	}

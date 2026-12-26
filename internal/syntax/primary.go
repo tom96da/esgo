@@ -65,13 +65,20 @@ func (p *parser) parseLiteral() Expr {
 		p.fail(t.start, "legacy octal literals are not allowed in strict mode")
 	case t.kind == tokenNumeric:
 		lit = p.nodes.numeric(NumericLit{Span: span, Raw: t.value})
-	case t.flags&flagOctalEscape != 0 && p.g.strict:
-		p.fail(t.start, "octal escape sequences are not allowed in strict mode")
 	default:
+		p.checkOctalEscape()
 		lit = p.nodes.string(StringLit{Span: span, Value: t.value})
 	}
 	p.next()
 	return lit
+}
+
+// checkOctalEscape fails for a string token with a LegacyOctalEscapeSequence or a NonOctalDecimalEscapeSequence in
+// strict mode code.
+func (p *parser) checkOctalEscape() {
+	if p.tok.flags&flagOctalEscape != 0 && p.g.strict {
+		p.fail(p.tok.start, "octal escape sequences are not allowed in strict mode")
+	}
 }
 
 // parseIdentifierPrimary parses an IdentifierReference, an arrow function with one parameter, or what starts with

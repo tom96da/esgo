@@ -183,32 +183,26 @@ func isClassExpr(e syntax.Expr) bool {
 	return ok
 }
 
-// classInitArguments returns the arguments object of the class initializer, which a direct eval in a static block
-// reads as the arguments object of the block. The initializer is called with no arguments, as a static block is.
-func (l *lowerer) classInitArguments() *ir.Local {
-	f := l.fn.f
-	if f.Arguments == nil {
-		f.Arguments = f.NewLocal(f.ParamScope, "arguments", ir.LocalArguments, f.P)
-		f.Arguments.Boxed = true
-	}
-	return f.Arguments
-}
-
-// staticBlock lowers a static block as a block of the static initializer, with its declarations in its scope.
+// staticBlock lowers a static block as a block of the static initializer, with its declarations in its scope. A
+// block that uses its arguments object makes its own, as each static block is a function of its own.
 func (l *lowerer) staticBlock(node *syntax.Function) ir.Stmt {
+	p := pos(node)
 	blockFn := l.info.Functions[node]
 	s := &ir.Scope{}
+	var list []ir.Stmt
 	for _, b := range blockFn.ParamScope.Decls {
 		switch {
 		case b.Kind != scope.BindArguments:
 			l.declare(s, b)
 		case blockFn.ArgsUsed:
-			l.locals[b] = l.classInitArguments()
+			args := l.declare(s, b)
+			args.Boxed = true
+			list = append(list, exprStmt(set(l.use(args, p), op(ir.OpCreateUnmappedArgumentsObject, p), p)))
 		}
 	}
 	for _, decl := range blockFn.VarScope.Funcs {
 		local := l.locals[blockFn.VarScope.Names[decl.Name.Name]]
 		s.Funcs = append(s.Funcs, ir.FuncInit{Target: ir.RefTo(l.fn.f, local), Fn: l.function(decl, "")})
 	}
-	return block(pos(node), s, l.stmtList(node.Body)...)
+	return block(p, s, append(list, l.stmtList(node.Body)...)...)
 }

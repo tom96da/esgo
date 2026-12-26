@@ -190,11 +190,7 @@ func (an *analyzer) tryStmt(s *syntax.TryStmt) {
 	if s.Catch != nil {
 		param := an.push(KindCatch, s)
 		if s.Param != nil {
-			_, param.SimpleCatch = s.Param.(*syntax.Identifier)
-			for _, id := range syntax.BoundNames(nil, s.Param) {
-				an.declare(param, id.Name, BindCatch, true, id, id.Start)
-			}
-			an.bindingPattern(s.Param, BindCatch)
+			an.catchParam(param, s.Param)
 		}
 		body := an.push(KindBlock, s.Catch)
 		an.lexicals(s.Catch.List, body, false)
@@ -210,6 +206,18 @@ func (an *analyzer) tryStmt(s *syntax.TryStmt) {
 	if s.Finally != nil {
 		an.block(s.Finally, s.Finally.List)
 	}
+}
+
+// catchParam declares the names of a CatchParameter, which a pattern leaves uninitialized until its element is bound.
+func (an *analyzer) catchParam(param *Scope, pattern syntax.Node) {
+	_, param.SimpleCatch = pattern.(*syntax.Identifier)
+	for _, id := range syntax.BoundNames(nil, pattern) {
+		b := an.declare(param, id.Name, BindCatch, true, id, id.Start)
+		if !param.SimpleCatch {
+			b.Uninit, b.InitEnd = true, pattern.GetSpan().End
+		}
+	}
+	an.bindingPattern(pattern, BindCatch)
 }
 
 func (an *analyzer) exportDefault(s *syntax.ExportDefault) {

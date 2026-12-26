@@ -99,10 +99,10 @@ func (l *lowerer) bindHead(left syntax.Node, value ir.Expr, out *[]ir.Stmt) {
 	if decl.Kind == syntax.DeclVar {
 		mode = bindVar
 	}
-	l.bindPattern(decl.List[0].Target, value, "", mode, out)
 	if decl.Kind == syntax.DeclUsing || decl.Kind == syntax.DeclAwaitUsing {
-		l.addResource(decl.Kind, decl.List[0].Target, out)
+		l.addDisposableResource(value, decl.Kind, decl.List[0].Target, out)
 	}
+	l.bindPattern(decl.List[0].Target, value, "", mode, out)
 }
 
 func (l *lowerer) forIn(s *syntax.ForInStmt, out *[]ir.Stmt) {

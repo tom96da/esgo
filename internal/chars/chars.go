@@ -5,6 +5,7 @@
 package chars
 
 import (
+	"cmp"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -88,6 +89,52 @@ func SurrogateAt(s string, i int) (uint16, bool) {
 		return 0, false
 	}
 	return leadMin | uint16(s[i+1]&continuationBits)<<continuationShift | uint16(s[i+2]&continuationBits), true
+}
+
+// CompareCodeUnits compares two WTF-8 texts by the order of their UTF-16 code units.
+func CompareCodeUnits(a, b string) int {
+	left, right := unitReader{s: a}, unitReader{s: b}
+	for {
+		lunit, lok := left.next()
+		runit, rok := right.next()
+		switch {
+		case !lok && !rok:
+			return 0
+		case !lok:
+			return -1
+		case !rok:
+			return 1
+		case lunit != runit:
+			return cmp.Compare(lunit, runit)
+		}
+	}
+}
+
+// unitReader reads the UTF-16 code units of WTF-8 text. Avoids a copy of the text in UTF-16.
+type unitReader struct {
+	s     string
+	i     int
+	units [2]uint16
+	n     int // The units of the last code point that are still to be read, from the end of units.
+}
+
+func (r *unitReader) next() (uint16, bool) {
+	if r.n > 0 {
+		r.n--
+		return r.units[1], true
+	}
+	if r.i >= len(r.s) {
+		return 0, false
+	}
+	if c, ok := SurrogateAt(r.s, r.i); ok {
+		r.i += SurrogateLen
+		return c, true
+	}
+	c, size := utf8.DecodeRuneInString(r.s[r.i:])
+	r.i += size
+	units := utf16.AppendRune(r.units[:0], c)
+	r.n = len(units) - 1
+	return units[0], true
 }
 
 // HasSurrogate reports whether WTF-8 text encodes a surrogate, which a well-formed string does not.

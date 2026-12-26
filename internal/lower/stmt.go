@@ -126,10 +126,13 @@ func (l *lowerer) varDecl(decl *syntax.VarDecl, out *[]ir.Stmt) {
 		if declarator.Init != nil {
 			value, name = l.named(declarator.Init, declarator.Target), sourceName(declarator.Init)
 		}
-		l.bindPattern(declarator.Target, value, name, bindInit, out)
 		if decl.Kind == syntax.DeclUsing || decl.Kind == syntax.DeclAwaitUsing {
-			l.addResource(decl.Kind, declarator.Target, out)
+			v := l.temp("%v", p)
+			*out = append(*out, exprStmt(set(l.use(v, p), value, p)))
+			l.addDisposableResource(l.use(v, p), decl.Kind, declarator.Target, out)
+			value = l.use(v, p)
 		}
+		l.bindPattern(declarator.Target, value, name, bindInit, out)
 	}
 }
 

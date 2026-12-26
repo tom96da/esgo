@@ -5,7 +5,6 @@ package syntax
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/tom96da/esgo/internal/chars"
 )
@@ -14,6 +13,7 @@ import (
 func (p *parser) parseModuleExportName() *ModuleExportName {
 	t := p.tok
 	if t.kind == tokenString {
+		p.checkOctalEscape()
 		if chars.HasSurrogate(t.value) {
 			p.fail(t.start, "a module export name must be well-formed Unicode")
 		}
@@ -29,6 +29,7 @@ func (p *parser) parseModuleSpecifier() *StringLit {
 	if !p.at(tokenString) {
 		p.failExpected("a module specifier")
 	}
+	p.checkOctalEscape()
 	s := p.nodes.string(StringLit{Span: Span{p.tok.start, p.tok.end}, Value: p.tok.value})
 	p.next()
 	return s
@@ -44,9 +45,7 @@ func (p *parser) parseFromClause() (*StringLit, []ImportAttribute) {
 	return specifier, p.parseWithClause()
 }
 
-// parseWithClause parses an optional with { key: "value", ... } and returns the attributes sorted by key. The order
-// of code points that the sort uses differs from the specification's order of code units only for keys that no
-// program can observe the order of.
+// parseWithClause parses an optional with { key: "value", ... } and returns the attributes sorted by key.
 func (p *parser) parseWithClause() []ImportAttribute {
 	if !p.eat(tokenWith) {
 		return nil
@@ -58,12 +57,14 @@ func (p *parser) parseWithClause() []ImportAttribute {
 		if !p.at(tokenString) && !p.tok.kind.isIdentifierName() {
 			p.failExpected("an attribute key")
 		}
+		p.checkOctalEscape()
 		key := p.tok.value
 		p.next()
 		p.expect(tokenColon)
 		if !p.at(tokenString) {
 			p.failExpected("an attribute value string")
 		}
+		p.checkOctalEscape()
 		value := p.tok.value
 		p.next()
 		for _, a := range attrs {
@@ -77,7 +78,7 @@ func (p *parser) parseWithClause() []ImportAttribute {
 		}
 	}
 	p.next()
-	slices.SortFunc(attrs, func(a, b ImportAttribute) int { return strings.Compare(a.Key, b.Key) })
+	slices.SortFunc(attrs, func(a, b ImportAttribute) int { return chars.CompareCodeUnits(a.Key, b.Key) })
 	return attrs
 }
 

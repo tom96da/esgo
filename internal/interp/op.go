@@ -110,7 +110,11 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 			return es.SuppressError(a, es.ToBoolean(args[0]), args[1], args[2])
 		}),
 		ir.OpIteratorToArray: internalOf(func(frm *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
-			return es.CreateArrayFromList(frm.agent, es.IteratorToList(frm.agent, x)).Value()
+			var list []value.Value
+			if !x.Done {
+				list = es.IteratorToList(frm.agent, x)
+			}
+			return es.CreateArrayFromList(frm.agent, list).Value()
 		}),
 		ir.OpNewDisposableResourceStack: func(*compiler, *ir.OpCall) expr {
 			return func(*frame) value.Value { return internal(&es.DisposeCapability{}) }
@@ -144,7 +148,8 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 		ir.OpIteratorObject: internalOf(func(_ *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
 			return x.Iterator.Value()
 		}),
-		ir.OpThrowError: compileThrowError,
+		ir.OpThrowError:                    compileThrowError,
+		ir.OpCreateUnmappedArgumentsObject: compileCreateUnmappedArgumentsObject,
 	}
 }
 
@@ -384,6 +389,11 @@ func compileRegExpCreate(_ *compiler, call *ir.OpCall) expr {
 // compileDebugger compiles debugger, which does nothing without a debugger attached.
 func compileDebugger(*compiler, *ir.OpCall) expr {
 	return func(*frame) value.Value { return value.Undefined() }
+}
+
+// compileCreateUnmappedArgumentsObject makes the arguments object of a call with no arguments.
+func compileCreateUnmappedArgumentsObject(*compiler, *ir.OpCall) expr {
+	return func(frm *frame) value.Value { return es.CreateUnmappedArgumentsObject(frm.agent, nil).Value() }
 }
 
 func compileThrowError(_ *compiler, call *ir.OpCall) expr {

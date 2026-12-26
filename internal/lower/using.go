@@ -99,8 +99,8 @@ func (l *lowerer) disposeAsync(stack, has, errValue *ir.Local, p ir.Pos) *ir.Blo
 		ifStmt(l.use(has, p), throw(l.use(errValue, p), p), p))
 }
 
-// addResource adds the value of the using binding target, which is a name, to the current resource stack.
-func (l *lowerer) addResource(kind syntax.DeclKind, target syntax.Node, out *[]ir.Stmt) {
+// addDisposableResource adds v to the current resource stack. A message names v by target, which is a name.
+func (l *lowerer) addDisposableResource(v ir.Expr, kind syntax.DeclKind, target syntax.Node, out *[]ir.Stmt) {
 	id, _ := target.(*syntax.Identifier)
 	p := pos(id)
 	hint := "sync-dispose"
@@ -108,7 +108,7 @@ func (l *lowerer) addResource(kind syntax.DeclKind, target syntax.Node, out *[]i
 		hint = "async-dispose"
 	}
 	stack := l.use(l.fn.dispose.stack, p)
-	add := op(ir.OpAddDisposableResource, p, stack, l.ident(id), str(hint, p))
+	add := op(ir.OpAddDisposableResource, p, stack, v, str(hint, p))
 	add.SourceName = id.Name
 	*out = append(*out, exprStmt(add))
 }

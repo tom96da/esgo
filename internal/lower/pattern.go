@@ -156,6 +156,11 @@ func (l *lowerer) objectPattern(t *syntax.ObjectPattern, value ir.Expr, name str
 	}, "", mode, out)
 }
 
+// stepUnlessDone gives the next value of the iterator in iter, and undefined without a step once it is done.
+func (l *lowerer) stepUnlessDone(iter *ir.Local, p ir.Pos) ir.Expr {
+	return cond(op(ir.OpIteratorDone, p, l.use(iter, p)), undefined(p), op(ir.OpIteratorStepValue, p, l.use(iter, p)), p)
+}
+
 // arrayPattern binds the elements of an array pattern from an iterator, which is closed when the pattern ends before
 // the iterator does, and closed for a throw when an element throws.
 func (l *lowerer) arrayPattern(t *syntax.ArrayPattern, value ir.Expr, name string, mode bindMode, out *[]ir.Stmt) {
@@ -167,11 +172,11 @@ func (l *lowerer) arrayPattern(t *syntax.ArrayPattern, value ir.Expr, name strin
 	var inner []ir.Stmt
 	for _, el := range t.Elements {
 		if el == nil {
-			inner = append(inner, exprStmt(op(ir.OpIteratorStepValue, p, l.use(iter, p))))
+			inner = append(inner, exprStmt(l.stepUnlessDone(iter, p)))
 			continue
 		}
 		ep := pos(el)
-		l.element(el, func() ir.Expr { return op(ir.OpIteratorStepValue, ep, l.use(iter, ep)) }, "", mode, &inner)
+		l.element(el, func() ir.Expr { return l.stepUnlessDone(iter, ep) }, "", mode, &inner)
 	}
 	if t.Rest != nil {
 		rp := pos(t.Rest)

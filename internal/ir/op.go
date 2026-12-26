@@ -57,6 +57,7 @@ const (
 	OpIteratorDone
 	OpIteratorObject
 	OpThrowError
+	OpCreateUnmappedArgumentsObject
 	opCount
 )
 
@@ -253,5 +254,8 @@ var opTable = [opCount]OpInfo{
 	},
 	OpThrowError: {
 		"ThrowError", 2, 2, []ArgKind{ArgLitStr, ArgLitStr}, ResultNever, "",
+	},
+	OpCreateUnmappedArgumentsObject: {
+		"CreateUnmappedArgumentsObject", 0, 0, nil, ResultValue, "sec-createunmappedargumentsobject",
 	},
 }

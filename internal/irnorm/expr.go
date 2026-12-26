@@ -363,11 +363,16 @@ func (n *normer) class(c *ir.Class) ir.Expr {
 		ops = append(ops, operand{slot: &c.Heritage, wrap: wrapHeritage, name: c.HeritageName})
 	}
 	for i := range c.Elems {
-		el := &c.Elems[i]
-		if _, ok := el.Key.(*ir.Lit); ok || el.Key == nil {
+		element := &c.Elems[i]
+		if element.Key == nil {
 			continue
 		}
-		ops = append(ops, operand{slot: &el.Key, wrap: wrapKey})
+		static := element.Static && element.Kind != ir.ClassFieldKey
+		// A literal key is stored as it is, but the key "prototype" of a static method is checked in its place.
+		if lit, ok := element.Key.(*ir.Lit); ok && (!static || lit.Str != keyPrototype) {
+			continue
+		}
+		ops = append(ops, operand{slot: &element.Key, wrap: wrapKey, static: static})
 	}
 	last := -1
 	for i, o := range ops {
@@ -389,6 +394,8 @@ func (n *normer) class(c *ir.Class) ir.Expr {
 	n.emit(block)
 	return result
 }
+
+const keyPrototype = "prototype"
 
 // refersTo reports whether e refers to a local of the scope s, directly or through the captures of a function.
 func refersTo(e ir.Expr, s *ir.Scope) bool {

@@ -25,6 +25,7 @@ type operand struct {
 	spread *ir.Spread // For wrapSpread.
 	prop   *ir.Prop   // For wrapNamedClass.
 	name   string     // The source name of the operand for wrapSpread and wrapHeritage, which their checks report.
+	static bool       // For wrapKey, the key of a static method, getter or setter.
 }
 
 // list rewrites operands that are evaluated in order. The operands before the last that suspends are evaluated now
@@ -52,10 +53,14 @@ func (n *normer) early(opd operand, r ir.Expr) ir.Expr {
 	p := r.Pos()
 	switch opd.wrap {
 	case wrapKey:
-		if lit, ok := r.(*ir.Lit); ok && lit.Kind == ir.LitString {
-			return r
+		key := r
+		if lit, ok := r.(*ir.Lit); !ok || lit.Kind != ir.LitString {
+			key = n.store(op(ir.OpToPropertyKey, p, r))
 		}
-		return n.store(op(ir.OpToPropertyKey, p, r))
+		if opd.static {
+			n.checkStaticKey(key)
+		}
+		return key
 	case wrapSpread:
 		get := op(ir.OpGetIterator, p, r)
 		get.SourceName = opd.name
@@ -75,4 +80,22 @@ func (n *normer) early(opd operand, r ir.Expr) ir.Expr {
 	case wrapValue:
 	}
 	return n.spill(r)
+}
+
+// checkStaticKey throws as DefineMethodProperty does for a static method, getter or setter named "prototype", at the
+// place of its key, which the class defines only after a later key suspends.
+func (n *normer) checkStaticKey(key ir.Expr) {
+	p := key.Pos()
+	msg := `cannot redefine the property "` + keyPrototype + `"`
+	throw := &ir.ExprStmt{Meta: ir.Meta{P: p}, X: op(ir.OpThrowError, p, str("TypeError", p), str(msg, p))}
+	switch k := key.(type) {
+	case *ir.Lit:
+		if k.Str == keyPrototype {
+			n.emit(throw)
+		}
+	case *ir.Ident:
+		read := &ir.Ident{Meta: ir.Meta{P: p}, Ref: k.Ref}
+		test := &ir.Binary{Meta: ir.Meta{P: p}, Op: ir.BinaryStrictEq, L: read, R: str(keyPrototype, p)}
+		n.emit(&ir.If{Meta: ir.Meta{P: p}, Test: test, Then: throw})
+	}
 }

@@ -87,9 +87,10 @@ func (ctx *EvalContext) Options() (syntax.Options, scope.Options) {
 // outerUninit reports whether a binding of kind that eval code sees may be in its temporal dead zone.
 func outerUninit(kind ir.LocalKind) bool {
 	switch kind {
-	case ir.LocalLet, ir.LocalConst, ir.LocalClass, ir.LocalClassInner, ir.LocalUsing, ir.LocalParam, ir.LocalThis:
+	case ir.LocalLet, ir.LocalConst, ir.LocalClass, ir.LocalClassInner, ir.LocalUsing, ir.LocalParam, ir.LocalCatch,
+		ir.LocalThis:
 		return true
-	case ir.LocalVar, ir.LocalFuncName, ir.LocalCatch, ir.LocalTemp, ir.LocalNewTarget, ir.LocalHome,
+	case ir.LocalVar, ir.LocalFuncName, ir.LocalTemp, ir.LocalNewTarget, ir.LocalHome,
 		ir.LocalArguments, ir.LocalSelf, ir.LocalPrivateName, ir.LocalWithObject, ir.LocalEvalVars:
 	}
 	return false
