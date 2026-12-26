@@ -169,12 +169,12 @@ func (obj *setObject) difference(a *es.Agent, args []value.Value) value.Value {
 	result := obj.data.clone()
 	if float64(obj.data.size) <= other.size {
 		cursor := result.cursor()
+		defer cursor.close()
 		for entry := cursor.next(); entry != nil; entry = cursor.next() {
 			if v := entry.key; other.callHas(a, v) {
 				result.remove(v)
 			}
 		}
-		result.forgetPlaces()
 	} else {
 		es.EachIteratorValue(a, other.callKeys(a), func(k value.Value, _ float64) bool {
 			result.remove(k)
@@ -191,6 +191,7 @@ func (obj *setObject) entries(a *es.Agent, _ []value.Value) value.Value {
 func (obj *setObject) forEach(a *es.Agent, args []value.Value) value.Value {
 	callback := callable(a, es.Argument(args, 0), "the callback of Set.prototype.forEach").Value()
 	cursor := obj.data.cursor()
+	defer cursor.close()
 	for {
 		a.Safepoint()
 		entry := cursor.next()
@@ -210,6 +211,7 @@ func (obj *setObject) intersection(a *es.Agent, args []value.Value) value.Value 
 	var result setData
 	if float64(obj.data.size) <= other.size {
 		cursor := obj.data.cursor()
+		defer cursor.close()
 		for entry := cursor.next(); entry != nil; entry = cursor.next() {
 			if v := entry.key; other.callHas(a, v) {
 				result.set(v, noValue{})
@@ -230,6 +232,7 @@ func (obj *setObject) isDisjointFrom(a *es.Agent, args []value.Value) value.Valu
 	other := getSetRecord(a, es.Argument(args, 0), "Set.prototype.isDisjointFrom")
 	if float64(obj.data.size) <= other.size {
 		cursor := obj.data.cursor()
+		defer cursor.close()
 		for entry := cursor.next(); entry != nil; entry = cursor.next() {
 			if other.callHas(a, entry.key) {
 				return value.False()
@@ -247,6 +250,7 @@ func (obj *setObject) isSubsetOf(a *es.Agent, args []value.Value) value.Value {
 		return value.False()
 	}
 	cursor := obj.data.cursor()
+	defer cursor.close()
 	for entry := cursor.next(); entry != nil; entry = cursor.next() {
 		if !other.callHas(a, entry.key) {
 			return value.False()
@@ -339,7 +343,6 @@ func (iter *setIteratorObject) next(a *es.Agent, _ []value.Value) value.Value {
 		entry = iter.cursor.next()
 	}
 	if entry == nil {
-		iter.cursor.data = nil
 		return es.CreateIteratorResultObject(a, value.Undefined(), true).Value()
 	}
 	if iter.realm == a.Realm() { // Avoids counting a call at each step in the realm where the iterator was made.

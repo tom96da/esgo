@@ -129,6 +129,7 @@ func (obj *mapObject) entries(a *es.Agent, _ []value.Value) value.Value {
 func (obj *mapObject) forEach(a *es.Agent, args []value.Value) value.Value {
 	callback := callable(a, es.Argument(args, 0), "the callback of Map.prototype.forEach").Value()
 	cursor := obj.data.cursor()
+	defer cursor.close()
 	for {
 		a.Safepoint()
 		entry := cursor.next()
@@ -229,7 +230,6 @@ func (iter *mapIteratorObject) next(a *es.Agent, _ []value.Value) value.Value {
 		entry = iter.cursor.next()
 	}
 	if entry == nil {
-		iter.cursor.data = nil
 		return es.CreateIteratorResultObject(a, value.Undefined(), true).Value()
 	}
 	if iter.realm == a.Realm() { // Avoids counting a call at each step in the realm where the iterator was made.

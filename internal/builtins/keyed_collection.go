@@ -24,8 +24,8 @@ type keyedCollection[V any] struct {
 	// while the entries are the last ones of that List.
 	places    []int
 	nextPlace int
-	removals  int  // How many times empty entries were removed, which moves the others.
-	iterated  bool // Whether a cursor may need the places.
+	removals  int // How many times empty entries were removed, which moves the others.
+	cursors   int // The cursors that may still need the places.
 }
 
 type keyedEntry[V any] struct {
@@ -101,7 +101,7 @@ func (data *keyedCollection[V]) remove(k value.Value) bool {
 
 // clear empties all entries.
 func (data *keyedCollection[V]) clear() {
-	*data = keyedCollection[V]{nextPlace: data.nextPlace, removals: data.removals + 1, iterated: data.iterated}
+	*data = keyedCollection[V]{nextPlace: data.nextPlace, removals: data.removals + 1, cursors: data.cursors}
 }
 
 // clone returns a copy without the empty entries.
@@ -118,9 +118,6 @@ func (data *keyedCollection[V]) clone() keyedCollection[V] {
 	return copied
 }
 
-// forgetPlaces ends the upkeep of the places once no cursor is left.
-func (data *keyedCollection[V]) forgetPlaces() { data.places, data.iterated = nil, false }
-
 // rebuild removes the empty entries and gives the collection n buckets, which is enough for the others.
 func (data *keyedCollection[V]) rebuild(n int) {
 	old := data.entries
@@ -133,7 +130,7 @@ func (data *keyedCollection[V]) rebuild(n int) {
 	}
 	moves := data.size < len(old)
 	var places []int
-	if moves && data.iterated && data.size > 0 {
+	if moves && data.cursors > 0 && data.size > 0 {
 		places = make([]int, 0, n)
 	}
 	for i := range old {
@@ -173,11 +170,25 @@ type keyedCursor[V any] struct {
 }
 
 func (data *keyedCollection[V]) cursor() keyedCursor[V] {
-	data.iterated = true
+	data.cursors++
 	return keyedCursor[V]{data: data, removals: data.removals}
 }
 
-// next returns the next entry that is not empty, or nil at the end. The entry is valid until the collection changes.
+// close ends the cursor, which has no data afterwards. The collection forgets the places once no cursor is left.
+func (cursor *keyedCursor[V]) close() {
+	data := cursor.data
+	if data == nil {
+		return
+	}
+	cursor.data = nil
+	data.cursors--
+	if data.cursors == 0 {
+		data.places = nil
+	}
+}
+
+// next returns the next entry that is not empty, or nil at the end, where it closes the cursor. The entry is valid
+// until the collection changes.
 func (cursor *keyedCursor[V]) next() *keyedEntry[V] {
 	data := cursor.data
 	if cursor.removals != data.removals {
@@ -190,7 +201,7 @@ func (cursor *keyedCursor[V]) next() *keyedEntry[V] {
 			return entry
 		}
 	}
-	cursor.index, cursor.place = len(data.entries), data.nextPlace
+	cursor.close()
 	return nil
 }
 
