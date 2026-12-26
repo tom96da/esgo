@@ -85,7 +85,11 @@ func (numberConstructor) construct(a *es.Agent, args []value.Value, newTarget *e
 	if len(args) > 0 {
 		n = es.ToNumeric(a, args[0])
 		if n.IsBigInt() {
-			f, _ := new(big.Float).SetInt(n.BigInt()).Float64()
+			b := n.BigInt()
+			f := math.Inf(b.Sign())
+			if b.BitLen() <= value.MaxIntegerBits { // Avoids copying every bit of a BigInt that no finite number reaches.
+				f, _ = new(big.Float).SetInt(b).Float64()
+			}
 			n = value.Number(f)
 		}
 	}

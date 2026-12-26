@@ -238,8 +238,8 @@ func legacyOctal(literal string) bool {
 	return true
 }
 
-// maxIntegerBits is how many bits the largest finite number has.
-const maxIntegerBits = 1024
+// MaxIntegerBits is how many bits the largest finite number has.
+const MaxIntegerBits = 1024
 
 // parseRadix parses unsigned digits in a radix from 2 to 36, rounding correctly beyond 2^53.
 func parseRadix(digits string, radix int) float64 {
@@ -252,7 +252,7 @@ func parseRadix(digits string, radix int) float64 {
 	switch {
 	case digits == "":
 		return 0
-	case len(digits) > maxIntegerBits:
+	case len(digits) > MaxIntegerBits:
 		return math.Inf(1) // Avoids reading more digits than a finite number can have in any radix.
 	}
 	if u, err := strconv.ParseUint(digits, radix, float64Bits); err == nil {
