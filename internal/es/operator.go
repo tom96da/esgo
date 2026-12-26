@@ -359,6 +359,9 @@ func compareBigIntNumber(b *big.Int, f float64) int {
 	if math.IsInf(f, -1) {
 		return 1
 	}
+	if b.BitLen() > value.MaxIntegerBits { // Avoids copying every bit of a BigInt that no finite number reaches.
+		return b.Sign()
+	}
 	return new(big.Float).SetInt(b).Cmp(big.NewFloat(f))
 }
 
