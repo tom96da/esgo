@@ -396,9 +396,15 @@ func prepare[T any](t *contents, object string, props []Property[T], this func(*
 	shared := methodCode[T]{Code: Code{CallN: callMethod[T]}, self: self, this: this, object: object, what: what}
 	for i := range props {
 		p := &props[i]
-		shared.key = value.AtomKey(p.Symbol.Symbol())
-		if p.Name != "" {
+		switch {
+		case p.Name != "":
 			shared.key = value.KeyFromGo(p.Name)
+		case p.Symbol != 0:
+			shared.key = value.AtomKey(p.Symbol.Symbol())
+		case object != "":
+			definitionMistake("a property of " + object + " has neither Name nor Symbol")
+		default:
+			definitionMistake("a property has neither Name nor Symbol")
 		}
 		var has content
 		if p.Method != nil || p.Getter != nil || p.Setter != nil {

@@ -300,8 +300,9 @@ func (obj *setObject) values(a *es.Agent, _ []value.Value) value.Value {
 
 // createSetIterator is CreateSetIterator.
 func createSetIterator(a *es.Agent, obj *setObject, kind iterationKind) value.Value {
-	proto := a.Realm().Intrinsic(es.SetIteratorPrototype)
-	return es.Create(a, proto, setIteratorKind, &setIteratorObject{cursor: obj.data.cursor(), kind: kind}).Value()
+	r := a.Realm()
+	iter := &setIteratorObject{cursor: obj.data.cursor(), kind: kind, realm: r}
+	return es.Create(a, r.Intrinsic(es.SetIteratorPrototype), setIteratorKind, iter).Value()
 }
 
 // setIteratorObject is a Set Iterator, whose cursor has no data once it is done.
@@ -310,6 +311,7 @@ type setIteratorObject struct {
 
 	cursor keyedCursor[noValue]
 	kind   iterationKind
+	realm  *es.Realm
 }
 
 var setIteratorKind = &es.ObjectKind{Name: "Set Iterator"}
@@ -340,6 +342,16 @@ func (iter *setIteratorObject) next(a *es.Agent, _ []value.Value) value.Value {
 		iter.cursor.data = nil
 		return es.CreateIteratorResultObject(a, value.Undefined(), true).Value()
 	}
+	if iter.realm == a.Realm() { // Avoids counting a call at each step in the realm where the iterator was made.
+		return iter.step(a, entry)
+	}
+	saved := a.Enter(iter.realm, 1)
+	step := iter.step(a, entry)
+	a.Leave(saved, 1)
+	return step
+}
+
+func (iter *setIteratorObject) step(a *es.Agent, entry *keyedEntry[noValue]) value.Value {
 	result := entry.key
 	if iter.kind == iterateEntries {
 		result = es.CreateArrayFromList(a, []value.Value{entry.key, entry.key}).Value()

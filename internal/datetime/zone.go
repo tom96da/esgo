@@ -42,8 +42,12 @@ func LocalTime(tv float64) float64 {
 }
 
 func UTC(t float64) float64 {
-	if !isFinite(t) || math.Abs(t) > maxTimeValue+millisecondsPerDay {
+	if !isFinite(t) {
 		return math.NaN()
+	}
+	if math.Abs(t) > maxTimeValue+millisecondsPerDay {
+		// The rules of a zone do not reach so far, so those at the nearest end of the range of time values stand for them.
+		return t - offsetAt(math.Copysign(maxTimeValue, t))
 	}
 	before := offsetAt(t - millisecondsPerDay)
 	atBefore := offsetAt(t - before)

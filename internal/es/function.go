@@ -170,17 +170,30 @@ func defineLengthAndName(a *Agent, o *Object, name value.Value, length int) {
 // GetFunctionRealm returns the realm of a function object, and the current realm for a function object that has
 // none of its own. It throws TypeError for a proxy that was revoked.
 func GetFunctionRealm(a *Agent, function *Object) *Realm {
+	realm, revoked := functionRealm(a, function)
+	if revoked != nil {
+		validateNonRevokedProxy(a, revoked)
+	}
+	return realm
+}
+
+// functionRealm is GetFunctionRealm, which returns the proxy that was revoked instead of throwing.
+func functionRealm(a *Agent, function *Object) (*Realm, *Object) {
 	for {
 		switch kind := function.shape.kind; {
 		case kind.bound:
 			function = As[boundFunction](function).target
 		case kind.proxy:
-			function = validateNonRevokedProxy(a, function).target
+			target := As[proxy](function).target
+			if target == nil {
+				return nil, function
+			}
+			function = target
 		default:
 			if f := FunctionOf(function); f != nil {
-				return f.Realm
+				return f.Realm, nil
 			}
-			return a.realm
+			return a.realm, nil
 		}
 	}
 }

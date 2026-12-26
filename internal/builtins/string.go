@@ -405,21 +405,20 @@ func (s stringValue) valueOf(_ *es.Agent, _ []value.Value) value.Value {
 }
 
 func (s stringPrototype) iterator(a *es.Agent, _ []value.Value) value.Value {
-	proto := a.Realm().Intrinsic(es.StringIteratorPrototype)
-	iter := es.Create(a, proto, stringIteratorKind, &stringIteratorObject{
-		source: s.String,
-	})
-	return iter.Value()
+	r := a.Realm()
+	iter := &stringIteratorObject{source: s.String, realm: r}
+	return es.Create(a, r.Intrinsic(es.StringIteratorPrototype), stringIteratorKind, iter).Value()
 }
 
 // String Iterator Objects (22.1.5).
 
-// stringIteratorObject is a String Iterator with the string it iterates and the position of the next code point.
+// stringIteratorObject is a String Iterator. Its index is the position of the next code point.
 type stringIteratorObject struct {
 	es.Object
 
 	source value.String
 	index  int
+	realm  *es.Realm
 }
 
 var stringIteratorKind = &es.ObjectKind{Name: "String Iterator"}
@@ -451,5 +450,11 @@ func (iter *stringIteratorObject) next(a *es.Agent, _ []value.Value) value.Value
 	}
 	result := iter.source.Sub(iter.index, iter.index+n)
 	iter.index += n
-	return es.CreateIteratorResultObject(a, result.Value(), false).Value()
+	if iter.realm == a.Realm() { // Avoids counting a call at each step in the realm where the iterator was made.
+		return es.CreateIteratorResultObject(a, result.Value(), false).Value()
+	}
+	saved := a.Enter(iter.realm, 1)
+	step := es.CreateIteratorResultObject(a, result.Value(), false)
+	a.Leave(saved, 1)
+	return step.Value()
 }

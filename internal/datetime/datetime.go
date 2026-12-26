@@ -138,9 +138,8 @@ func MakeDay(year, month, date float64) float64 {
 	if !isFinite(year) || !isFinite(month) || !isFinite(date) {
 		return math.NaN()
 	}
-	month = math.Trunc(month)
-	balancedMonth := monthWithinYear(month)
-	balancedYear := math.Trunc(year) + (month-balancedMonth)/monthsPerYear
+	years, balancedMonth := divideMonths(math.Trunc(month))
+	balancedYear := math.Trunc(year) + years
 	day := dayFromYear(balancedYear) + float64(firstDayOfMonth(int(balancedMonth), isLeapYear(balancedYear)))
 	// Every day up to the bound has a time value, which keeps the exact count out of the common case.
 	if math.Abs(day) > maxExactInteger/millisecondsPerDay {
@@ -197,18 +196,17 @@ func exactIsLeapYear(year *big.Int) bool {
 	return mod(4) == 0 && (mod(100) != 0 || mod(400) == 0)
 }
 
-// monthWithinYear is a month modulo 12.
-func monthWithinYear(month float64) float64 {
+// divideMonths returns floor(month / 12) as a Number, rounded once, and month modulo 12.
+func divideMonths(month float64) (float64, float64) {
 	if math.Abs(month) >= 1<<62 {
-		within := math.Mod(month, monthsPerYear)
-		if within < 0 {
-			within += monthsPerYear
-		}
-		return within
+		m, _ := new(big.Float).SetFloat64(month).Int(nil)
+		years, within := new(big.Int).DivMod(m, big.NewInt(monthsPerYear), new(big.Int))
+		rounded, _ := new(big.Float).SetInt(years).Float64()
+		return rounded, float64(within.Int64())
 	}
 	// An integer avoids the slow remainder of floating point numbers.
-	_, within := divide(int64(month), monthsPerYear)
-	return float64(within)
+	years, within := divide(int64(month), monthsPerYear)
+	return float64(years), float64(within)
 }
 
 func MakeDate(day, time float64) float64 {

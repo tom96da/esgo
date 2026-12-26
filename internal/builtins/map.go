@@ -190,8 +190,9 @@ func (obj *mapObject) values(a *es.Agent, _ []value.Value) value.Value {
 
 // createMapIterator is CreateMapIterator.
 func createMapIterator(a *es.Agent, obj *mapObject, kind iterationKind) value.Value {
-	proto := a.Realm().Intrinsic(es.MapIteratorPrototype)
-	return es.Create(a, proto, mapIteratorKind, &mapIteratorObject{cursor: obj.data.cursor(), kind: kind}).Value()
+	r := a.Realm()
+	iter := &mapIteratorObject{cursor: obj.data.cursor(), kind: kind, realm: r}
+	return es.Create(a, r.Intrinsic(es.MapIteratorPrototype), mapIteratorKind, iter).Value()
 }
 
 // mapIteratorObject is a Map Iterator, whose cursor has no data once it is done.
@@ -200,6 +201,7 @@ type mapIteratorObject struct {
 
 	cursor keyedCursor[value.Value]
 	kind   iterationKind
+	realm  *es.Realm
 }
 
 var mapIteratorKind = &es.ObjectKind{Name: "Map Iterator"}
@@ -230,6 +232,16 @@ func (iter *mapIteratorObject) next(a *es.Agent, _ []value.Value) value.Value {
 		iter.cursor.data = nil
 		return es.CreateIteratorResultObject(a, value.Undefined(), true).Value()
 	}
+	if iter.realm == a.Realm() { // Avoids counting a call at each step in the realm where the iterator was made.
+		return iter.step(a, entry)
+	}
+	saved := a.Enter(iter.realm, 1)
+	step := iter.step(a, entry)
+	a.Leave(saved, 1)
+	return step
+}
+
+func (iter *mapIteratorObject) step(a *es.Agent, entry *keyedEntry[value.Value]) value.Value {
 	var result value.Value
 	switch iter.kind {
 	case iterateKeys:

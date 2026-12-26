@@ -204,7 +204,7 @@ func NewPromiseReactionJob(a *Agent, reaction *PromiseReaction, arg value.Value)
 	if reaction.Handler.IsUndefined() {
 		return job, nil
 	}
-	return job, GetFunctionRealm(a, ObjectOf(reaction.Handler))
+	return job, promiseJobRealm(a, ObjectOf(reaction.Handler))
 }
 
 // NewPromiseResolveThenableJob returns the job that resolves promise through the then method of thenable, and the
@@ -216,7 +216,15 @@ func NewPromiseResolveThenableJob(a *Agent, promise *Object, thenable, then valu
 			Call(a, reject.Value(), value.Undefined(), thrown.Value)
 		}
 	}
-	return job, GetFunctionRealm(a, ObjectOf(then))
+	return job, promiseJobRealm(a, ObjectOf(then))
+}
+
+// promiseJobRealm is the realm of callback for a promise job, and the current realm when callback is a revoked proxy.
+func promiseJobRealm(a *Agent, callback *Object) *Realm {
+	if realm, revoked := functionRealm(a, callback); revoked == nil {
+		return realm
+	}
+	return a.realm
 }
 
 // enqueuePromiseJob is HostEnqueuePromiseJob. The job runs with realm as the current realm, or the current one at

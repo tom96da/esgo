@@ -76,7 +76,6 @@ var promiseBuiltin = es.BuiltinClass{
 		Properties: []es.Property[promisePrototype]{
 			{Name: "catch", Length: 1, Method: promisePrototype.catch},
 			{Name: "constructor", Value: es.PromiseConstructor},
-			{Symbol: value.SymbolToStringTag, Value: "Promise", Attrs: es.ConfigurableOnly},
 		},
 		Also: &es.Methods[anyObject]{
 			This: asAnyObject,
@@ -89,6 +88,7 @@ var promiseBuiltin = es.BuiltinClass{
 				What: "a promise",
 				Properties: []es.Property[promiseInstance]{
 					{Name: "then", Length: 2, Method: promiseInstance.then},
+					{Symbol: value.SymbolToStringTag, Value: "Promise", Attrs: es.ConfigurableOnly},
 				},
 			},
 		},

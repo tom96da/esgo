@@ -335,7 +335,7 @@ func atomString(s String) String {
 type WellKnown uint8
 
 const (
-	SymbolAsyncDispose WellKnown = iota
+	SymbolAsyncDispose WellKnown = iota + 1
 	SymbolAsyncIterator
 	SymbolDispose
 	SymbolHasInstance
@@ -358,13 +358,13 @@ var wellKnown = makeWellKnown()
 
 func makeWellKnown() *[wellKnownCount]*Atom {
 	names := [wellKnownCount]string{
-		"asyncDispose", "asyncIterator", "dispose", "hasInstance", "isConcatSpreadable", "iterator", "match",
+		"", "asyncDispose", "asyncIterator", "dispose", "hasInstance", "isConcatSpreadable", "iterator", "match",
 		"matchAll", "replace", "search", "species", "split", "toPrimitive", "toStringTag", "unscopables",
 	}
 	var t [wellKnownCount]*Atom
-	for i, name := range names {
+	for i, name := range names[SymbolAsyncDispose:] {
 		desc, _ := FromGo("Symbol." + name)
-		t[i] = NewSymbol(desc.Value())
+		t[SymbolAsyncDispose+WellKnown(i)] = NewSymbol(desc.Value())
 	}
 	return &t
 }
