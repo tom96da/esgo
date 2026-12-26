@@ -28,7 +28,10 @@ func asArrayConstructor(_ *es.Agent, v value.Value) (arrayConstructor, bool) {
 type arrayPrototype struct{ *es.Object }
 
 func asArrayPrototype(a *es.Agent, v value.Value) (arrayPrototype, bool) {
-	return arrayPrototype{es.ToObject(a, v)}, true
+	if v.IsNullish() {
+		return arrayPrototype{}, false
+	}
+	return arrayPrototype{es.ToObject(a, v, "")}, true
 }
 
 var arrayBuiltin = es.BuiltinClass{
@@ -51,6 +54,7 @@ var arrayBuiltin = es.BuiltinClass{
 		Intrinsic: es.ArrayPrototype,
 		New:       newArrayPrototype,
 		This:      asArrayPrototype,
+		What:      "a value that converts to an object",
 		Properties: []es.Property[arrayPrototype]{
 			{Name: "at", Length: 1, Method: arrayPrototype.at},
 			{Name: "concat", Length: 1, Method: arrayPrototype.concat},
@@ -127,6 +131,7 @@ var arrayPrototypeToStringBuiltin = es.BuiltinFunction[arrayPrototype]{
 	Intrinsic: es.ArrayPrototypeToString,
 	Name:      "toString",
 	This:      asArrayPrototype,
+	What:      "a value that converts to an object",
 	Method:    arrayPrototype.toString,
 }
 
@@ -135,6 +140,7 @@ var arrayPrototypeValuesBuiltin = es.BuiltinFunction[arrayPrototype]{
 	Intrinsic: es.ArrayPrototypeValues,
 	Name:      "values",
 	This:      asArrayPrototype,
+	What:      "a value that converts to an object",
 	Method:    arrayPrototype.values,
 }
 
@@ -170,7 +176,7 @@ func (arrayConstructor) construct(a *es.Agent, args []value.Value, newTarget *es
 func (ctor arrayConstructor) from(a *es.Agent, args []value.Value) value.Value {
 	items, mapper, thisArg := es.Argument(args, 0), es.Argument(args, 1), es.Argument(args, 2)
 	if !mapper.IsUndefined() {
-		callable(a, mapper, "the mapping function of Array.from")
+		callable(a, mapper, "the mapper of Array.from")
 	}
 	mapped := func(v value.Value, k float64) value.Value {
 		if mapper.IsUndefined() {
@@ -178,11 +184,11 @@ func (ctor arrayConstructor) from(a *es.Agent, args []value.Value) value.Value {
 		}
 		return es.Call(a, mapper, thisArg, v, value.Number(k))
 	}
-	if method := es.GetMethod(a, items, keyIterator); !method.IsUndefined() {
+	if method := es.GetMethod(a, items, keyIterator, "", "the items of Array.from", nil); !method.IsUndefined() {
 		array := constructOrArray(a, ctor.this, nil)
 		return arrayFromIterator(a, array, es.GetIteratorFromMethod(a, items, method), mapped)
 	}
-	arrayLike := es.ToObject(a, items)
+	arrayLike := es.ToObject(a, items, "")
 	length := es.LengthOfArrayLike(a, arrayLike)
 	array := constructOrArray(a, ctor.this, []value.Value{value.Number(length)})
 	for k := float64(0); k < length; k++ {
@@ -228,17 +234,21 @@ func (ctor arrayConstructor) fromAsync(a *es.Agent, args []value.Value) value.Va
 	run := &arrayFromAsync{capability: es.NewPromiseCapabilityIntrinsic(a), mapper: mapper, thisArg: es.Argument(args, 2)}
 	es.IfAbruptRejectPromise(a, run.capability, func() {
 		if !mapper.IsUndefined() {
-			callable(a, mapper, "the mapping function of Array.fromAsync")
+			callable(a, mapper, "the mapper of Array.fromAsync")
 		}
-		if asyncMethod := es.GetMethod(a, items, keyAsyncIterator); !asyncMethod.IsUndefined() {
+		asyncMethod := es.GetMethod(a, items, keyAsyncIterator, "", "the items of Array.fromAsync", nil)
+		if !asyncMethod.IsUndefined() {
 			run.rec = es.GetIteratorFromMethod(a, items, asyncMethod)
-		} else if method := es.GetMethod(a, items, keyIterator); !method.IsUndefined() {
-			run.rec = es.CreateAsyncFromSyncIterator(a, es.GetIteratorFromMethod(a, items, method))
+		} else {
+			method := es.GetMethod(a, items, keyIterator, "", "the items of Array.fromAsync", nil)
+			if !method.IsUndefined() {
+				run.rec = es.CreateAsyncFromSyncIterator(a, es.GetIteratorFromMethod(a, items, method))
+			}
 		}
 		if run.rec != nil {
 			run.array = constructOrArray(a, ctor.this, nil)
 		} else {
-			run.arrayLike = es.ToObject(a, items)
+			run.arrayLike = es.ToObject(a, items, "")
 			run.length = es.LengthOfArrayLike(a, run.arrayLike)
 			run.array = constructOrArray(a, ctor.this, []value.Value{value.Number(run.length)})
 		}
@@ -332,7 +342,7 @@ func (run *arrayFromAsync) abandon(a *es.Agent, reason value.Value) {
 	closed := func(a *es.Agent, _ value.Value) { run.reject(a, reason) }
 	thrown := a.Catch(func() {
 		iterator := run.rec.Iterator.Value()
-		method := es.GetMethod(a, iterator, keyReturn)
+		method := es.GetMethod(a, iterator, keyReturn, "", "", nil)
 		if method.IsUndefined() {
 			run.reject(a, reason)
 			return

@@ -32,13 +32,13 @@ var proxyBuiltin = es.BuiltinClass{
 
 func (proxyConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget == nil {
-		a.ThrowTypeError(es.QuoteName("Proxy") + " cannot be called without new")
+		es.ThrowConstructorCall(a, "Proxy")
 	}
-	return es.ProxyCreate(a, es.Argument(args, 0), es.Argument(args, 1)).Value()
+	return es.ProxyCreate(a, es.Argument(args, 0), es.Argument(args, 1), "Proxy").Value()
 }
 
 func (proxyConstructor) revocable(a *es.Agent, args []value.Value) value.Value {
-	proxy := es.ProxyCreate(a, es.Argument(args, 0), es.Argument(args, 1))
+	proxy := es.ProxyCreate(a, es.Argument(args, 0), es.Argument(args, 1), "Proxy.revocable")
 	revocable := proxy
 	revoker := newAnonymousFunction(a, 0, func(*es.Agent, value.Value, []value.Value) value.Value {
 		if revocable != nil {

@@ -36,28 +36,31 @@ var reflectBuiltin = es.BuiltinObject[reflectFunctions]{
 
 func (reflectFunctions) apply(a *es.Agent, args []value.Value) value.Value {
 	target := callable(a, es.Argument(args, 0), "the target of Reflect.apply")
-	return es.Call(a, target.Value(), es.Argument(args, 1), es.CreateListFromArrayLike(a, es.Argument(args, 2))...)
+	argList := es.CreateListFromArrayLike(a, es.Argument(args, 2), "the args of Reflect.apply")
+	return es.Call(a, target.Value(), es.Argument(args, 1), argList...)
 }
 
 func (reflectFunctions) construct(a *es.Agent, args []value.Value) value.Value {
 	target := es.ObjectOf(es.Argument(args, 0))
 	if target == nil || !target.IsConstructor() {
-		es.ThrowNotConstructor(a, "", es.Argument(args, 0))
+		es.ThrowNotConstructor(a, "", "the target of Reflect.construct", es.Argument(args, 0))
 	}
 	newTarget := target
 	if len(args) > 2 {
 		newTarget = es.ObjectOf(args[2])
 		if newTarget == nil || !newTarget.IsConstructor() {
-			a.ThrowTypeError(es.NotA("the new target", args[2], "a constructor"))
+			a.ThrowTypeError(es.NotA("the new target of Reflect.construct", args[2], "a constructor"))
 		}
 	}
-	return es.Construct(a, target, es.CreateListFromArrayLike(a, es.Argument(args, 1)), newTarget)
+	argList := es.CreateListFromArrayLike(a, es.Argument(args, 1), "the args of Reflect.construct")
+	return es.Construct(a, target, argList, newTarget)
 }
 
 func (reflectFunctions) defineProperty(a *es.Agent, args []value.Value) value.Value {
 	target := requireObject(a, es.Argument(args, 0), "the target of Reflect.defineProperty")
 	k := es.ToPropertyKey(a, es.Argument(args, 1))
-	return value.Bool(target.DefineOwnProperty(a, k, es.ToPropertyDescriptor(a, es.Argument(args, 2))))
+	desc := es.ToPropertyDescriptor(a, es.Argument(args, 2), "the attrs of Reflect.defineProperty", nil)
+	return value.Bool(target.DefineOwnProperty(a, k, desc))
 }
 
 func (reflectFunctions) deleteProperty(a *es.Agent, args []value.Value) value.Value {

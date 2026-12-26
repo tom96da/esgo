@@ -17,7 +17,7 @@ func GetV(a *Agent, val value.Value, k value.Key, name string) value.Value {
 	if val.IsNullish() {
 		throwReadNullish(a, k, val, name)
 	}
-	return ToObject(a, val).Get(a, k, val)
+	return ToObject(a, val, "").Get(a, k, val)
 }
 
 func throwReadNullish(a *Agent, k value.Key, val value.Value, name string) {
@@ -68,14 +68,21 @@ func DeletePropertyOrThrow(a *Agent, o *Object, k value.Key) {
 }
 
 // GetMethod returns the method k of val, undefined when it is undefined or null, and throws TypeError if it is not
-// callable.
-func GetMethod(a *Agent, val value.Value, k value.Key) value.Value {
-	f := GetV(a, val, k, "")
+// callable. A message names val by its source name, else by role, or as the property key of what role names.
+func GetMethod(a *Agent, val value.Value, k value.Key, name, role string, key *value.Key) value.Value {
+	if name == "" && role != "" && val.IsNullish() {
+		RequireObjectCoercible(a, val, "", propertyOr(key, role))
+	}
+	f := GetV(a, val, k, name)
 	if f.IsNullish() {
 		return value.Undefined()
 	}
 	if !IsCallable(f) {
-		ThrowNotCallable(a, "", f)
+		subject := "the property " + QuoteKey(k)
+		if owner := NameOr(name, propertyOr(key, role)); owner != "" {
+			subject += " of " + owner
+		}
+		ThrowNotCallable(a, "", subject, f)
 	}
 	return f
 }
@@ -156,10 +163,10 @@ func LengthOfArrayLike(a *Agent, obj *Object) float64 {
 
 // CreateListFromArrayLike returns the elements of an array-like object, and throws TypeError if obj is not an
 // object.
-func CreateListFromArrayLike(a *Agent, obj value.Value) []value.Value {
+func CreateListFromArrayLike(a *Agent, obj value.Value, role string) []value.Value {
 	o := ObjectOf(obj)
 	if o == nil {
-		a.ThrowTypeError(NotA("the list of arguments", obj, "an object"))
+		a.ThrowTypeError(NotA(role, obj, "an object"))
 	}
 	n := LengthOfArrayLike(a, o)
 	list := o.NewElementList(n)
@@ -186,7 +193,8 @@ func OrdinaryHasInstance(a *Agent, ctor, val value.Value, name string) bool {
 	// Go stack.
 	for bound := boundOf(cobj); bound != nil; bound = boundOf(cobj) {
 		cobj, ctor = bound.target, bound.target.Value()
-		if handler := GetMethod(a, ctor, keyHasInstance); !handler.IsUndefined() && !isOrdinaryHasInstance(a, handler) {
+		handler := GetMethod(a, ctor, keyHasInstance, "", "", nil)
+		if !handler.IsUndefined() && !isOrdinaryHasInstance(a, handler) {
 			return ToBoolean(Call(a, handler, ctor, val))
 		}
 	}
@@ -258,7 +266,7 @@ func CopyDataProperties(a *Agent, target *Object, source value.Value, excluded [
 	if source.IsNullish() {
 		return
 	}
-	from := ToObject(a, source)
+	from := ToObject(a, source, "")
 	for _, k := range from.OwnPropertyKeys(a) {
 		if slices.Contains(excluded, k) {
 			continue
@@ -269,13 +277,13 @@ func CopyDataProperties(a *Agent, target *Object, source value.Value, excluded [
 	}
 }
 
-// GroupBy gives add each item with the key that callback returns for it. The function called name does the grouping.
-func GroupBy(a *Agent, items, callback value.Value, name string, add func(key, item value.Value)) {
-	RequireObjectCoercible(a, items, "")
+// GroupBy calls add with each item and the key that callback returns for it.
+func GroupBy(a *Agent, items, callback value.Value, add func(key, item value.Value), itemsRole, callbackRole string) {
+	RequireObjectCoercible(a, items, "", itemsRole)
 	if !IsCallable(callback) {
-		a.ThrowTypeError(NotA("the callback of "+name, callback, "a function"))
+		a.ThrowTypeError(NotA(callbackRole, callback, "a function"))
 	}
-	rec := GetIterator(a, items, IteratorSync, "")
+	rec := GetIterator(a, items, IteratorSync, "", itemsRole)
 	EachIteratorValue(a, rec, func(item value.Value, k float64) bool {
 		add(Call(a, callback, value.Undefined(), item, value.Number(k)), item)
 		if k+1 >= value.MaxSafeInteger {
@@ -285,21 +293,20 @@ func GroupBy(a *Agent, items, callback value.Value, name string, add func(key, i
 	})
 }
 
-// GetOptionsObject throws TypeError for options that are neither undefined nor an object.
-func GetOptionsObject(a *Agent, options value.Value) *Object {
+func GetOptionsObject(a *Agent, options value.Value, name string) *Object {
 	if options.IsUndefined() {
 		return NewObject(a, nil)
 	}
 	obj := ObjectOf(options)
 	if obj == nil {
-		a.ThrowTypeError(NotA("the options argument", options, "an object"))
+		a.ThrowTypeError(NotA("the options of "+name, options, "an object"))
 	}
 	return obj
 }
 
-// GetStringOption returns the option k, which must be one of the allowed strings or undefined, where the first one
-// stands for undefined. It throws TypeError for another value.
-func GetStringOption(a *Agent, options *Object, k value.Key, allowed ...string) string {
+// GetStringOption returns the option k as one of the allowed strings, the first one for undefined. It throws TypeError
+// for another value.
+func GetStringOption(a *Agent, options *Object, k value.Key, allowed []string, name string) string {
 	option := options.Get(a, k, options.Value())
 	if option.IsUndefined() {
 		return allowed[0]
@@ -309,6 +316,7 @@ func GetStringOption(a *Agent, options *Object, k value.Key, allowed ...string) 
 			return text
 		}
 	}
-	a.ThrowTypeError("the option " + QuoteKey(k) + " must be one of " + strings.Join(allowed, ", "))
+	subject := "the " + k.Value().Str().ToGo() + " option of " + name
+	a.ThrowTypeError(subject + " must be one of " + strings.Join(allowed, ", "))
 	return ""
 }

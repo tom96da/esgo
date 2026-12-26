@@ -86,12 +86,11 @@ func FromPropertyDescriptor(a *Agent, desc PropertyDescriptor) *Object {
 	return obj
 }
 
-// ToPropertyDescriptor reads a property descriptor from the fields of val, and throws TypeError if val is not an
-// object or has the fields of both a data and an accessor descriptor.
-func ToPropertyDescriptor(a *Agent, val value.Value) PropertyDescriptor {
+// ToPropertyDescriptor names val in a message by role, or as the property key of what role names when key is not nil.
+func ToPropertyDescriptor(a *Agent, val value.Value, role string, key *value.Key) PropertyDescriptor {
 	obj := ObjectOf(val)
 	if obj == nil {
-		a.ThrowTypeError(NotA("the property descriptor", val, "an object"))
+		a.ThrowTypeError(NotA(propertyOr(key, role), val, "an object"))
 	}
 	var desc PropertyDescriptor
 	readFlag := func(k value.Key, has, attr uint8) {
@@ -102,14 +101,14 @@ func ToPropertyDescriptor(a *Agent, val value.Value) PropertyDescriptor {
 			}
 		}
 	}
-	readFunction := func(k value.Key, has uint8, role string) value.Value {
+	readFunction := func(k value.Key, has uint8) value.Value {
 		if !obj.HasProperty(a, k) {
 			return value.Undefined()
 		}
 		desc.Has |= has
 		f := obj.Get(a, k, val)
 		if !f.IsUndefined() && !IsCallable(f) {
-			a.ThrowTypeError(NotA(role, f, "a function"))
+			a.ThrowTypeError(NotA("the property "+QuoteKey(k)+" of "+propertyOr(key, role), f, "a function"))
 		}
 		return f
 	}
@@ -120,10 +119,10 @@ func ToPropertyDescriptor(a *Agent, val value.Value) PropertyDescriptor {
 		desc.Value = obj.Get(a, keyValue, val)
 	}
 	readFlag(keyWritable, HasWritable, AttrWritable)
-	desc.Get = readFunction(keyGet, HasGet, "the getter")
-	desc.Set = readFunction(keySet, HasSet, "the setter")
+	desc.Get = readFunction(keyGet, HasGet)
+	desc.Set = readFunction(keySet, HasSet)
 	if desc.IsAccessor() && desc.IsData() {
-		a.ThrowTypeError("a property descriptor cannot have both a value or writable and a getter or setter")
+		a.ThrowTypeError(propertyOr(key, role) + " cannot have both a value or writable and a getter or setter")
 	}
 	return desc
 }

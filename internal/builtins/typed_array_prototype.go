@@ -69,13 +69,13 @@ func (ta typedArray) entries(a *es.Agent, _ []value.Value) value.Value {
 }
 
 func (ta typedArray) every(a *es.Agent, args []value.Value) value.Value {
-	return value.Bool(!ta.anyElement(a, args, false, "every"))
+	return value.Bool(!ta.anyElement(a, args, false, "the callback of %TypedArray%.prototype.every"))
 }
 
 // anyElement reports whether the callback gives result for an element. It is called until then.
-func (ta typedArray) anyElement(a *es.Agent, args []value.Value, result bool, name string) bool {
+func (ta typedArray) anyElement(a *es.Agent, args []value.Value, result bool, role string) bool {
 	length := ta.validate(a)
-	callback := ta.callback(a, args, name)
+	callback := ta.callback(a, args, role)
 	for k := range length {
 		a.Safepoint()
 		if es.ToBoolean(ta.callWith(a, callback, es.Argument(args, 1), k, ta.Element(k))) == result {
@@ -86,8 +86,8 @@ func (ta typedArray) anyElement(a *es.Agent, args []value.Value, result bool, na
 }
 
 // callback returns the first argument of the method name, and throws TypeError when it is not callable.
-func (typedArray) callback(a *es.Agent, args []value.Value, name string) value.Value {
-	return callable(a, es.Argument(args, 0), "the callback of TypedArray.prototype."+name).Value()
+func (typedArray) callback(a *es.Agent, args []value.Value, role string) value.Value {
+	return callable(a, es.Argument(args, 0), role).Value()
 }
 
 // callWith calls the callback of a method with the element v of index k.
@@ -116,7 +116,7 @@ func (ta typedArray) fill(a *es.Agent, args []value.Value) value.Value {
 
 func (ta typedArray) filter(a *es.Agent, args []value.Value) value.Value {
 	length := ta.validate(a)
-	callback := ta.callback(a, args, "filter")
+	callback := ta.callback(a, args, "the callback of %TypedArray%.prototype.filter")
 	var kept []value.Value
 	for k := range length {
 		a.Safepoint()
@@ -133,22 +133,22 @@ func (ta typedArray) filter(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (ta typedArray) find(a *es.Agent, args []value.Value) value.Value {
-	_, v := ta.findViaPredicate(a, args, ascending, "find")
+	_, v := ta.findViaPredicate(a, args, ascending, "the predicate of %TypedArray%.prototype.find")
 	return v
 }
 
 func (ta typedArray) findIndex(a *es.Agent, args []value.Value) value.Value {
-	k, _ := ta.findViaPredicate(a, args, ascending, "findIndex")
+	k, _ := ta.findViaPredicate(a, args, ascending, "the predicate of %TypedArray%.prototype.findIndex")
 	return k
 }
 
 func (ta typedArray) findLast(a *es.Agent, args []value.Value) value.Value {
-	_, v := ta.findViaPredicate(a, args, descending, "findLast")
+	_, v := ta.findViaPredicate(a, args, descending, "the predicate of %TypedArray%.prototype.findLast")
 	return v
 }
 
 func (ta typedArray) findLastIndex(a *es.Agent, args []value.Value) value.Value {
-	k, _ := ta.findViaPredicate(a, args, descending, "findLastIndex")
+	k, _ := ta.findViaPredicate(a, args, descending, "the predicate of %TypedArray%.prototype.findLastIndex")
 	return k
 }
 
@@ -156,15 +156,15 @@ func (ta typedArray) findLastIndex(a *es.Agent, args []value.Value) value.Value 
 func (ta typedArray) generic() arrayPrototype { return arrayPrototype{&ta.Object} }
 
 func (ta typedArray) findViaPredicate(a *es.Agent, args []value.Value, direction float64,
-	name string,
+	role string,
 ) (value.Value, value.Value) {
 	length := float64(ta.validate(a))
-	return ta.generic().findViaPredicate(a, args, length, direction, "TypedArray.prototype."+name)
+	return ta.generic().findViaPredicate(a, args, length, direction, role)
 }
 
 func (ta typedArray) forEach(a *es.Agent, args []value.Value) value.Value {
 	length := ta.validate(a)
-	callback := ta.callback(a, args, "forEach")
+	callback := ta.callback(a, args, "the callback of %TypedArray%.prototype.forEach")
 	for k := range length {
 		a.Safepoint()
 		ta.callWith(a, callback, es.Argument(args, 1), k, ta.Element(k))
@@ -261,7 +261,7 @@ func (ta typedArray) length(*es.Agent) value.Value {
 // mapElements is the map method.
 func (ta typedArray) mapElements(a *es.Agent, args []value.Value) value.Value {
 	length := ta.validate(a)
-	callback := ta.callback(a, args, "map")
+	callback := ta.callback(a, args, "the callback of %TypedArray%.prototype.map")
 	result := ta.speciesCreate(a, value.Number(float64(length)))
 	for k := range length {
 		a.Safepoint()
@@ -271,17 +271,17 @@ func (ta typedArray) mapElements(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (ta typedArray) reduce(a *es.Agent, args []value.Value) value.Value {
-	return ta.reduceElements(a, args, ascending, "reduce")
+	return ta.reduceElements(a, args, ascending, "the callback of %TypedArray%.prototype.reduce")
 }
 
 func (ta typedArray) reduceRight(a *es.Agent, args []value.Value) value.Value {
-	return ta.reduceElements(a, args, descending, "reduceRight")
+	return ta.reduceElements(a, args, descending, "the callback of %TypedArray%.prototype.reduceRight")
 }
 
 // reduceElements is the method called name, which reduces the elements in direction.
-func (ta typedArray) reduceElements(a *es.Agent, args []value.Value, direction int, name string) value.Value {
+func (ta typedArray) reduceElements(a *es.Agent, args []value.Value, direction int, role string) value.Value {
 	length := ta.validate(a)
-	callback := ta.callback(a, args, name)
+	callback := ta.callback(a, args, role)
 	k := int(firstIndex(float64(length), float64(direction)))
 	accumulator := es.Argument(args, 1)
 	if len(args) <= 1 {
@@ -321,7 +321,7 @@ func reverseElements(a *es.Agent, t es.ElementType, target, source []byte) {
 func (ta typedArray) set(a *es.Agent, args []value.Value) value.Value {
 	offset := es.ToIntegerOrInfinity(a, es.Argument(args, 1))
 	if offset < 0 {
-		a.ThrowRangeError("the offset must not be negative")
+		a.ThrowRangeError("the offset of %TypedArray%.prototype.set must not be negative")
 	}
 	if source, ok := es.AsTypedArray(a, es.Argument(args, 0)); ok {
 		ta.setFromTypedArray(a, offset, typedArray{source})
@@ -334,7 +334,7 @@ func (ta typedArray) set(a *es.Agent, args []value.Value) value.Value {
 // setFromArrayLike is SetTypedArrayFromArrayLike.
 func (ta typedArray) setFromArrayLike(a *es.Agent, offset float64, source value.Value) {
 	length := ta.validate(a)
-	arrayLike := es.ToObject(a, source)
+	arrayLike := es.ToObject(a, source, "the source of %TypedArray%.prototype.set")
 	elements := sourceElements{arrayLike: arrayLike, length: es.LengthOfArrayLike(a, arrayLike)}
 	requireRoom(a, offset, elements.length, length)
 	for k := 0; float64(k) < elements.length; k++ {
@@ -346,7 +346,7 @@ func (ta typedArray) setFromArrayLike(a *es.Agent, offset float64, source value.
 // requireRoom throws RangeError when count elements from offset on do not fit in length elements.
 func requireRoom(a *es.Agent, offset, count float64, length int) {
 	if offset+count > float64(length) {
-		a.ThrowRangeError("the source does not fit in the TypedArray at the offset")
+		a.ThrowRangeError("the source of %TypedArray%.prototype.set does not fit in the TypedArray at the offset")
 	}
 }
 
@@ -395,11 +395,11 @@ func (ta typedArray) slice(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (ta typedArray) some(a *es.Agent, args []value.Value) value.Value {
-	return value.Bool(ta.anyElement(a, args, true, "some"))
+	return value.Bool(ta.anyElement(a, args, true, "the callback of %TypedArray%.prototype.some"))
 }
 
 func (ta typedArray) sort(a *es.Agent, args []value.Value) value.Value {
-	comparator := ta.comparator(a, args, "sort")
+	comparator := ta.comparator(a, args, "the comparator of %TypedArray%.prototype.sort")
 	ta.validate(a)
 	ta.sortInto(a, ta, comparator)
 	return ta.Value()
@@ -407,10 +407,10 @@ func (ta typedArray) sort(a *es.Agent, args []value.Value) value.Value {
 
 // comparator returns the first argument of the method name, and throws TypeError when it is neither undefined nor
 // callable.
-func (typedArray) comparator(a *es.Agent, args []value.Value, name string) value.Value {
+func (typedArray) comparator(a *es.Agent, args []value.Value, role string) value.Value {
 	comparator := es.Argument(args, 0)
 	if !comparator.IsUndefined() {
-		callable(a, comparator, "the comparison function of TypedArray.prototype."+name)
+		callable(a, comparator, role)
 	}
 	return comparator
 }
@@ -459,7 +459,7 @@ func (ta typedArray) toReversed(a *es.Agent, _ []value.Value) value.Value {
 }
 
 func (ta typedArray) toSorted(a *es.Agent, args []value.Value) value.Value {
-	comparator := ta.comparator(a, args, "toSorted")
+	comparator := ta.comparator(a, args, "the comparator of %TypedArray%.prototype.toSorted")
 	result := ta.createSameType(a, ta.validate(a))
 	ta.sortInto(a, result, comparator)
 	return result.Value()
@@ -475,7 +475,7 @@ func (ta typedArray) with(a *es.Agent, args []value.Value) value.Value {
 	index := es.ToAbsoluteIndex(a, es.Argument(args, 0), float64(length))
 	numericValue := ta.ElementType().Convert(a, es.Argument(args, 1))
 	if current, _ := ta.Length(); index < 0 || index >= float64(current) {
-		a.ThrowRangeError("the index of TypedArray.prototype.with is outside the TypedArray")
+		a.ThrowRangeError("the index of %TypedArray%.prototype.with is outside the TypedArray")
 	}
 	result := ta.createSameType(a, length)
 	source, _ := ta.Elements()

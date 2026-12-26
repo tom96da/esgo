@@ -61,7 +61,7 @@ const (
 )
 
 type BuiltinObjectBase[T, A, V any] struct {
-	Name      string // How messages name the object. A prototype takes it from its class.
+	Name      string // How messages name the object. A prototype without one takes it from its class.
 	Intrinsic Intrinsic
 	Proto     Intrinsic // Its [[Prototype]], NoIntrinsic for %Object.prototype%, or NullProto.
 	// New makes the object when it is not an ordinary one.
@@ -179,6 +179,9 @@ func (b *BuiltinFunction[T]) Create(a *Agent, r *Realm) {
 // createPrototype makes the object of the realm r, unless the realm has it already, and leaves its properties to the
 // first operation that observes them.
 func (b *BuiltinObject[T]) createPrototype(a *Agent, r *Realm, name string) {
+	if b.Name != "" {
+		name = b.Name
+	}
 	obj, proto := r.Intrinsic(b.Intrinsic), b.proto(r)
 	switch {
 	case obj == nil && b.New != nil:

@@ -82,7 +82,7 @@ func (symbolConstructor) forKey(a *es.Agent, args []value.Value) value.Value {
 func (symbolConstructor) keyFor(a *es.Agent, args []value.Value) value.Value {
 	sym := es.Argument(args, 0)
 	if !sym.IsSymbol() {
-		a.ThrowTypeError(es.NotA("the argument of Symbol.keyFor", sym, "a Symbol"))
+		a.ThrowTypeError(es.NotA("the symbol of Symbol.keyFor", sym, "a Symbol"))
 	}
 	return es.KeyForSymbol(a, sym.Symbol())
 }

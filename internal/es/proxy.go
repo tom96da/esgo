@@ -77,7 +77,7 @@ func enterProxy(a *Agent, obj *Object, name value.Key) proxyOperation {
 		a.Safepoint()
 		p := validateNonRevokedProxy(a, obj)
 		call := proxyOperation{target: p.target, handler: p.handler}
-		call.trap = GetMethod(a, call.handler.Value(), name)
+		call.trap = GetMethod(a, call.handler.Value(), name, "", "the handler of the proxy", nil)
 		if !call.trap.IsUndefined() || !call.target.shape.kind.proxy {
 			return call
 		}
@@ -112,7 +112,7 @@ func proxyGetPrototypeOf(a *Agent, o *Object) *Object {
 		a.ThrowTypeError(NotA("the result of the getPrototypeOf trap", result, "an object or null"))
 	}
 	if !call.target.IsExtensible(a) && call.target.GetPrototypeOf(a) != proto {
-		a.ThrowTypeError("the getPrototypeOf trap must return the prototype of the target, which is not extensible")
+		a.ThrowTypeError("the getPrototypeOf trap must return the prototype of a target that is not extensible")
 	}
 	call.leave(a)
 	return proto
@@ -131,7 +131,7 @@ func proxySetPrototypeOf(a *Agent, o, proto *Object) bool {
 	}
 	ok := ToBoolean(call.run(a, v))
 	if ok && !call.target.IsExtensible(a) && call.target.GetPrototypeOf(a) != proto {
-		a.ThrowTypeError("the setPrototypeOf trap cannot report a new prototype of the target, which is not extensible")
+		a.ThrowTypeError("the setPrototypeOf trap cannot report a new prototype of a target that is not extensible")
 	}
 	call.leave(a)
 	return ok
@@ -185,7 +185,7 @@ func proxyGetOwnProperty(a *Agent, o *Object, k value.Key) (PropertyDescriptor, 
 	}
 	current, found := call.target.GetOwnProperty(a, k)
 	extensible := call.target.IsExtensible(a)
-	desc := completed(ToPropertyDescriptor(a, result))
+	desc := completed(ToPropertyDescriptor(a, result, "the result of the getOwnPropertyDescriptor trap", nil))
 	if !isCompatiblePropertyDescriptor(extensible, desc, current, found) {
 		throwIncompatible(a, "getOwnPropertyDescriptor", k)
 	}
@@ -207,9 +207,9 @@ func checkDenied(a *Agent, target *Object, k value.Key, trap string) {
 	}
 }
 
-// throwDenied throws TypeError for a trap that denies the property k, which the target still has and must show.
+// throwDenied throws TypeError for a trap that denies the property k that the target still has and must show.
 func throwDenied(a *Agent, trap string, k value.Key) {
-	a.ThrowTypeError("the " + trap + " trap cannot deny the property " + QuoteKey(k) + ", which the target still has")
+	a.ThrowTypeError("the " + trap + " trap cannot deny the property " + QuoteKey(k) + " that the target still has")
 }
 
 // throwIncompatible throws TypeError for a trap that describes the property k as the target cannot have it.
@@ -321,7 +321,7 @@ func proxySet(a *Agent, o *Object, k value.Key, val, receiver value.Value) bool 
 			isConstant := current.IsData() && current.Attrs&AttrWritable == 0
 			if isConstant && !value.SameValue(val, current.Value) || current.IsAccessor() && current.Set.IsUndefined() {
 				a.ThrowTypeError("the set trap cannot report a new value of the property " + QuoteKey(k) +
-					", which the target cannot change")
+					" that the target cannot change")
 			}
 		}
 	}
@@ -407,7 +407,7 @@ func checkOwnKeys(a *Agent, target *Object, keys []value.Key) {
 		delete(unchecked, k)
 	}
 	if !extensible && len(unchecked) > 0 {
-		a.ThrowTypeError("the ownKeys trap cannot add a key to those of the target, which is not extensible")
+		a.ThrowTypeError("the ownKeys trap cannot add a key to those of a target that is not extensible")
 	}
 }
 
@@ -450,12 +450,12 @@ func validateNonRevokedProxy(a *Agent, o *Object) *proxy {
 }
 
 // ProxyCreate is ProxyCreate.
-func ProxyCreate(a *Agent, target, handler value.Value) *Object {
+func ProxyCreate(a *Agent, target, handler value.Value, name string) *Object {
 	if !target.IsObject() {
-		a.ThrowTypeError(NotA("the target of the proxy", target, "an object"))
+		a.ThrowTypeError(NotA("the target of "+name, target, "an object"))
 	}
 	if !handler.IsObject() {
-		a.ThrowTypeError(NotA("the handler of the proxy", handler, "an object"))
+		a.ThrowTypeError(NotA("the handler of "+name, handler, "an object"))
 	}
 	p := &proxy{target: ObjectOf(target), handler: ObjectOf(handler)}
 	kind := proxyKind

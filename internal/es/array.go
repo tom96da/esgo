@@ -83,7 +83,7 @@ func ArraySpeciesCreate(a *Agent, originalArray *Object, length float64) *Object
 	}
 	o := ObjectOf(ctor)
 	if o == nil || !o.IsConstructor() {
-		ThrowNotConstructor(a, "", ctor)
+		ThrowNotConstructor(a, "", "the constructor for the new array", ctor)
 	}
 	return ObjectOf(Construct(a, o, []value.Value{value.Number(length)}, nil))
 }

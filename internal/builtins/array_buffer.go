@@ -62,9 +62,9 @@ var arrayBufferBuiltin = es.BuiltinClass{
 
 func (arrayBufferConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget == nil {
-		a.ThrowTypeError(es.QuoteName("ArrayBuffer") + " cannot be called without new")
+		es.ThrowConstructorCall(a, "ArrayBuffer")
 	}
-	byteLength := es.ToIndex(a, es.Argument(args, 0), "the length of the ArrayBuffer")
+	byteLength := es.ToIndex(a, es.Argument(args, 0), "the length of ArrayBuffer")
 	maxByteLength := maxByteLengthOption(a, es.Argument(args, 1))
 	return es.AllocateArrayBuffer(a, newTarget, byteLength, maxByteLength).Value()
 }
@@ -79,7 +79,7 @@ func maxByteLengthOption(a *es.Agent, options value.Value) float64 {
 	if maxByteLength.IsUndefined() {
 		return es.FixedLength
 	}
-	return es.ToIndex(a, maxByteLength, "the maxByteLength option")
+	return es.ToIndex(a, maxByteLength, "the maxByteLength option of ArrayBuffer")
 }
 
 func (arrayBufferConstructor) isView(_ *es.Agent, args []value.Value) value.Value {
@@ -114,10 +114,11 @@ func (buf arrayBuffer) resize(a *es.Agent, args []value.Value) value.Value {
 	if buf.IsFixedLength() {
 		a.ThrowTypeError("the ArrayBuffer is not resizable")
 	}
-	byteLength := es.ToIndex(a, es.Argument(args, 0), "the new length")
+	byteLength := es.ToIndex(a, es.Argument(args, 0), "the new length of ArrayBuffer.prototype.resize")
 	requireAttached(a, buf.ArrayBuffer)
 	if byteLength > buf.MaxByteLength() {
-		a.ThrowRangeError("the new length is greater than the maximum length of the ArrayBuffer")
+		a.ThrowRangeError(
+			"the new length of ArrayBuffer.prototype.resize is greater than the maximum length of the ArrayBuffer")
 	}
 	buf.Resize(a, byteLength)
 	return value.Undefined()
@@ -149,17 +150,19 @@ func (buf arrayBuffer) slice(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (buf arrayBuffer) transfer(a *es.Agent, args []value.Value) value.Value {
-	return buf.copyAndDetach(a, args, buf.MaxByteLength())
+	return buf.copyAndDetach(a, args, buf.MaxByteLength(), "the new length of ArrayBuffer.prototype.transfer")
 }
 
 func (buf arrayBuffer) transferToFixedLength(a *es.Agent, args []value.Value) value.Value {
-	return buf.copyAndDetach(a, args, es.FixedLength)
+	return buf.copyAndDetach(a, args, es.FixedLength, "the new length of ArrayBuffer.prototype.transferToFixedLength")
 }
 
-func (buf arrayBuffer) copyAndDetach(a *es.Agent, args []value.Value, maxByteLength float64) value.Value {
+func (buf arrayBuffer) copyAndDetach(
+	a *es.Agent, args []value.Value, maxByteLength float64, role string,
+) value.Value {
 	byteLength := float64(len(buf.Bytes()))
 	if newLength := es.Argument(args, 0); !newLength.IsUndefined() {
-		byteLength = es.ToIndex(a, newLength, "the new length")
+		byteLength = es.ToIndex(a, newLength, role)
 	}
 	requireAttached(a, buf.ArrayBuffer)
 	return buf.CopyAndDetach(a, byteLength, maxByteLength).Value()

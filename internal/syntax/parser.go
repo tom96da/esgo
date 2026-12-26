@@ -233,10 +233,13 @@ func (p *parser) unexpected() {
 }
 
 func (p *parser) describeToken() string {
-	switch {
-	case p.tok.kind == tokenString:
+	switch p.tok.kind { //nolint:exhaustive // the other kinds are quoted from the source
+	case tokenString:
 		return "string"
-	case p.tok.end == p.tok.start:
+	case tokenNoSubstitutionTemplate, tokenTemplateHead, tokenTemplateMiddle, tokenTemplateTail:
+		return "template" // Keeps a line break of the source out of the message.
+	}
+	if p.tok.end == p.tok.start {
 		return p.tok.kind.describe()
 	}
 	return chars.Quote(p.s.text[p.tok.start:p.tok.end])

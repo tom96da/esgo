@@ -128,7 +128,7 @@ func (args *argList) withHoles(frm *frame) *es.Object {
 		case elem == nil:
 			index++
 		case args.spread[i] == spreadIterate:
-			rec := es.GetIterator(a, elem(frm), es.IteratorSync, args.names[i])
+			rec := es.GetIterator(a, elem(frm), es.IteratorSync, args.names[i], "")
 			for {
 				v, ok := es.IteratorStepValue(a, rec)
 				if !ok {

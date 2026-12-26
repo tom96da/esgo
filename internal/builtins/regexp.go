@@ -289,7 +289,7 @@ func isRegExp(a *es.Agent, v value.Value) bool {
 func (regExpConstructor) escape(a *es.Agent, args []value.Value) value.Value {
 	v := es.Argument(args, 0)
 	if !v.IsString() {
-		a.ThrowTypeError(es.NotA("the argument of RegExp.escape", v, "a string"))
+		a.ThrowTypeError(es.NotA("the string of RegExp.escape", v, "a string"))
 	}
 	s, ok := value.FromUTF16(re7es.EscapeUTF16(v.Str().ToUTF16()))
 	if !ok {
@@ -543,7 +543,7 @@ func (obj *regExpObject) compile(a *es.Agent, args []value.Value) value.Value {
 		return regExpInitialize(a, obj, es.Argument(args, 0), es.Argument(args, 1)).Value()
 	}
 	if flags := es.Argument(args, 1); !flags.IsUndefined() {
-		a.ThrowTypeError(es.NotA("the flags for a regular expression that has its own", flags, "undefined"))
+		a.ThrowTypeError(es.NotA("the flags of RegExp.prototype.compile with a RegExp", flags, "undefined"))
 	}
 	obj.initialize(a, from.text, func(re7es.Flag) (*re7es.Regexp, error) { return from.matcher.Clone() })
 	return obj.Value()

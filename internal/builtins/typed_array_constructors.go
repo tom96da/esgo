@@ -32,6 +32,21 @@ var typedArrayConstructors = [es.ElementTypeCount]struct {
 	es.Float64:      {"Float64Array", es.Float64ArrayConstructor, es.Float64ArrayPrototype},
 }
 
+type argumentRoles struct{ firstArgument, byteOffset, length string }
+
+// Avoids joining a role at each construction.
+var typedArrayRoles = func() [es.ElementTypeCount]argumentRoles {
+	var roles [es.ElementTypeCount]argumentRoles
+	for t, c := range typedArrayConstructors {
+		roles[t] = argumentRoles{
+			firstArgument: "the first argument of " + c.name,
+			byteOffset:    "the byte offset of " + c.name,
+			length:        "the length of " + c.name,
+		}
+	}
+	return roles
+}()
+
 var int8ArrayBuiltin = es.BuiltinClass{
 	Name: "Int8Array",
 	Constructor: &es.BuiltinConstructor[typedArrayConstructor]{
@@ -314,11 +329,11 @@ var float64ArrayBuiltin = es.BuiltinClass{
 func (ctor typedArrayConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	t := ctor.elementType
 	if newTarget == nil {
-		a.ThrowTypeError(es.QuoteName(typedArrayConstructors[t].name) + " cannot be called without new")
+		es.ThrowConstructorCall(a, typedArrayConstructors[t].name)
 	}
 	first := es.Argument(args, 0)
 	if !first.IsObject() {
-		length := es.ToIndex(a, first, "the length of the TypedArray")
+		length := es.ToIndex(a, first, typedArrayRoles[t].firstArgument)
 		return allocateTypedArray(a, ctor.prototype(a, newTarget), t, length).Value()
 	}
 	proto := ctor.prototype(a, newTarget)
@@ -328,7 +343,7 @@ func (ctor typedArrayConstructor) construct(a *es.Agent, args []value.Value, new
 	if buffer, ok := es.AsArrayBuffer(a, first); ok {
 		return typedArrayFromArrayBuffer(a, proto, t, buffer, es.Argument(args, 1), es.Argument(args, 2)).Value()
 	}
-	elements := elementsOf(a, first)
+	elements := elementsOf(a, first, typedArrayRoles[t].firstArgument)
 	ta := allocateTypedArray(a, proto, t, elements.length)
 	for k := 0; float64(k) < elements.length; k++ {
 		a.Safepoint()
@@ -377,11 +392,11 @@ func typedArrayFromArrayBuffer(a *es.Agent, proto *es.Object, t es.ElementType, 
 	byteOffset, length value.Value,
 ) *es.TypedArray {
 	size := float64(t.Size())
-	offset := es.ToIndex(a, byteOffset, "the byte offset")
-	requireAligned(a, t, offset, "the byte offset")
+	offset := es.ToIndex(a, byteOffset, typedArrayRoles[t].byteOffset)
+	requireAligned(a, t, offset, typedArrayRoles[t].byteOffset)
 	newLength := float64(es.AutoLength)
 	if !length.IsUndefined() {
-		newLength = es.ToIndex(a, length, "the length of the TypedArray")
+		newLength = es.ToIndex(a, length, typedArrayRoles[t].length)
 	}
 	requireAttached(a, buffer)
 	bufferByteLength := float64(len(buffer.Bytes()))

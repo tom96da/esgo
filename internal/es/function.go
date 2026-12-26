@@ -211,21 +211,25 @@ func IsCallable(v value.Value) bool {
 func Call(a *Agent, f, this value.Value, args ...value.Value) value.Value {
 	o := ObjectOf(f)
 	if o == nil || !o.IsCallable() {
-		ThrowNotCallable(a, "", f)
+		ThrowNotCallable(a, "", "", f)
 	}
 	return o.shape.kind.Call(a, o, this, args)
 }
 
-// ThrowNotCallable throws TypeError for a callee f that is not callable, which the source names name unless it is
-// empty.
-func ThrowNotCallable(a *Agent, name string, f value.Value) {
-	a.ThrowTypeError(NotA(NameOr(name, ""), f, "a function"))
+// ThrowNotCallable throws TypeError for a callee f that is not callable. A message names f by its source name, or by
+// its role when the source gives it none.
+func ThrowNotCallable(a *Agent, name, role string, f value.Value) {
+	a.ThrowTypeError(NotA(NameOr(name, role), f, "a function"))
 }
 
-// ThrowNotConstructor throws TypeError for a callee f that is not a constructor, which the source names name unless
-// it is empty.
-func ThrowNotConstructor(a *Agent, name string, f value.Value) {
-	a.ThrowTypeError(NotA(NameOr(name, ""), f, "a constructor"))
+// ThrowNotConstructor throws TypeError for a callee f that is not a constructor. A message names f by its source name,
+// or by its role when the source gives it none.
+func ThrowNotConstructor(a *Agent, name, role string, f value.Value) {
+	a.ThrowTypeError(NotA(NameOr(name, role), f, "a constructor"))
+}
+
+func ThrowConstructorCall(a *Agent, name string) {
+	a.ThrowTypeError(QuoteName(name) + " cannot be called without new")
 }
 
 // Construct requires that f is a constructor, and takes f itself as the new target when newTarget is nil.

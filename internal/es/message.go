@@ -65,6 +65,14 @@ func NameOr(name, role string) string {
 	return QuoteName(name)
 }
 
+// propertyOr returns role, or the property key of what role names when key is not nil.
+func propertyOr(key *value.Key, role string) string {
+	if key == nil {
+		return role
+	}
+	return "the property " + QuoteKey(*key) + " of " + role
+}
+
 // Described names v in the object of a message, after its source name when it has one.
 func Described(name string, v value.Value) string {
 	if name == "" {
@@ -92,9 +100,10 @@ func QuoteName(name string) string {
 	return Quote(s)
 }
 
-// quotedPart returns s as Go text, without the code units that a quote would cut anyway.
+// quotedPart returns s in WTF-8 without the code units that a quote would cut anyway. A lone surrogate stays for the
+// quote to escape.
 func quotedPart(s value.String) string {
-	return s.Sub(0, min(s.Len(), chars.MaxQuotedUnits+1)).ToGo()
+	return s.Sub(0, min(s.Len(), chars.MaxQuotedUnits+1)).ToWTF8()
 }
 
 func describeSymbol(atom *value.Atom) string {
@@ -102,8 +111,9 @@ func describeSymbol(atom *value.Atom) string {
 	if description.IsUndefined() {
 		return "Symbol()"
 	}
-	if kept, cut := chars.Cut(quotedPart(description.Str())); cut {
+	kept, cut := chars.Cut(quotedPart(description.Str()))
+	if cut {
 		return "Symbol(" + kept + "...)"
 	}
-	return "Symbol(" + description.Str().ToGo() + ")"
+	return "Symbol(" + kept + ")"
 }

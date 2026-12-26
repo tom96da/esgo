@@ -94,7 +94,7 @@ func NewPromiseCapability(a *Agent, ctor value.Value) *PromiseCapability {
 		return NewPromiseCapabilityIntrinsic(a) // Avoids an executor, which no program would see.
 	}
 	if ctorObject == nil || !ctorObject.IsConstructor() {
-		ThrowNotConstructor(a, "", ctor)
+		ThrowNotConstructor(a, "", "the constructor of the new promise", ctor)
 	}
 	resolve, reject := value.Undefined(), value.Undefined()
 	executor := NewNative(a, a.realm, value.Empty().Value(), executorLength, executorSteps(&resolve, &reject))

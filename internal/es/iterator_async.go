@@ -67,7 +67,7 @@ func (iter *asyncFromSyncIterator) next(a *Agent, args []value.Value) value.Valu
 func (iter *asyncFromSyncIterator) returnValue(a *Agent, args []value.Value) value.Value {
 	return settle(a, func(capability *PromiseCapability) {
 		iterator := iter.sync.Iterator.Value()
-		ret := GetMethod(a, iterator, keyReturn)
+		ret := GetMethod(a, iterator, keyReturn, "", "", nil)
 		if ret.IsUndefined() {
 			result := CreateIteratorResultObject(a, Argument(args, 0), true)
 			Call(a, capability.Resolve, value.Undefined(), result.Value())
@@ -82,7 +82,7 @@ func (iter *asyncFromSyncIterator) returnValue(a *Agent, args []value.Value) val
 func (iter *asyncFromSyncIterator) throw(a *Agent, args []value.Value) value.Value {
 	return settle(a, func(capability *PromiseCapability) {
 		iterator := iter.sync.Iterator.Value()
-		throw := GetMethod(a, iterator, keyThrow)
+		throw := GetMethod(a, iterator, keyThrow, "", "", nil)
 		if throw.IsUndefined() {
 			IteratorClose(a, iter.sync)
 			ThrowNoThrowMethod(a)

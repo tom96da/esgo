@@ -143,22 +143,26 @@ func (obj arrayPrototype) filter(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (obj arrayPrototype) find(a *es.Agent, args []value.Value) value.Value {
-	_, v := obj.findViaPredicate(a, args, es.LengthOfArrayLike(a, obj.Object), ascending, "Array.prototype.find")
+	_, v := obj.findViaPredicate(a, args, es.LengthOfArrayLike(a, obj.Object), ascending,
+		"the predicate of Array.prototype.find")
 	return v
 }
 
 func (obj arrayPrototype) findIndex(a *es.Agent, args []value.Value) value.Value {
-	k, _ := obj.findViaPredicate(a, args, es.LengthOfArrayLike(a, obj.Object), ascending, "Array.prototype.findIndex")
+	k, _ := obj.findViaPredicate(a, args, es.LengthOfArrayLike(a, obj.Object), ascending,
+		"the predicate of Array.prototype.findIndex")
 	return k
 }
 
 func (obj arrayPrototype) findLast(a *es.Agent, args []value.Value) value.Value {
-	_, v := obj.findViaPredicate(a, args, es.LengthOfArrayLike(a, obj.Object), descending, "Array.prototype.findLast")
+	_, v := obj.findViaPredicate(a, args, es.LengthOfArrayLike(a, obj.Object), descending,
+		"the predicate of Array.prototype.findLast")
 	return v
 }
 
 func (obj arrayPrototype) findLastIndex(a *es.Agent, args []value.Value) value.Value {
-	k, _ := obj.findViaPredicate(a, args, es.LengthOfArrayLike(a, obj.Object), descending, "Array.prototype.findLastIndex")
+	k, _ := obj.findViaPredicate(a, args, es.LengthOfArrayLike(a, obj.Object), descending,
+		"the predicate of Array.prototype.findLastIndex")
 	return k
 }
 
@@ -176,11 +180,11 @@ func firstIndex(length, direction float64) float64 {
 	return 0
 }
 
-// findViaPredicate is FindViaPredicate for the method name with args, which returns the index and the element.
+// findViaPredicate returns the [[Index]] and the [[Value]] of the record of the specification.
 func (obj arrayPrototype) findViaPredicate(a *es.Agent, args []value.Value, length, direction float64,
-	name string,
+	role string,
 ) (value.Value, value.Value) {
-	predicate := callable(a, es.Argument(args, 0), "the predicate of "+name).Value()
+	predicate := callable(a, es.Argument(args, 0), role).Value()
 	for k := firstIndex(length, direction); k >= 0 && k < length; k += direction {
 		a.Safepoint()
 		index, v := value.Number(k), obj.Get(a, value.KeyFromNumber(k), obj.Value())
@@ -235,7 +239,7 @@ func flattenIntoArray(a *es.Agent, target, source *es.Object, length, targetInde
 
 func (obj arrayPrototype) flatMap(a *es.Agent, args []value.Value) value.Value {
 	length := es.LengthOfArrayLike(a, obj.Object)
-	mapper := callable(a, es.Argument(args, 0), "the mapping function of Array.prototype.flatMap").Value()
+	mapper := callable(a, es.Argument(args, 0), "the mapper func of Array.prototype.flatMap").Value()
 	array := es.ArraySpeciesCreate(a, obj.Object, 0)
 	flattenIntoArray(a, array, obj.Object, length, 0, 1, func(v value.Value, k float64) value.Value {
 		return es.Call(a, mapper, es.Argument(args, 1), v, value.Number(k), obj.Value())
@@ -383,17 +387,17 @@ func (obj arrayPrototype) push(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (obj arrayPrototype) reduce(a *es.Agent, args []value.Value) value.Value {
-	return obj.reduceElements(a, args, ascending, "Array.prototype.reduce")
+	return obj.reduceElements(a, args, ascending, "the callback of Array.prototype.reduce")
 }
 
 func (obj arrayPrototype) reduceRight(a *es.Agent, args []value.Value) value.Value {
-	return obj.reduceElements(a, args, descending, "Array.prototype.reduceRight")
+	return obj.reduceElements(a, args, descending, "the callback of Array.prototype.reduceRight")
 }
 
 // reduceElements is the method called name, which reduces the elements in direction.
-func (obj arrayPrototype) reduceElements(a *es.Agent, args []value.Value, direction float64, name string) value.Value {
+func (obj arrayPrototype) reduceElements(a *es.Agent, args []value.Value, direction float64, role string) value.Value {
 	length := es.LengthOfArrayLike(a, obj.Object)
-	callback := callable(a, es.Argument(args, 0), "the callback of "+name).Value()
+	callback := callable(a, es.Argument(args, 0), role).Value()
 	accumulator, found := es.Argument(args, 1), len(args) > 1
 	for k := firstIndex(length, direction); k >= 0 && k < length; k += direction {
 		a.Safepoint()
@@ -499,7 +503,7 @@ func (obj arrayPrototype) some(a *es.Agent, args []value.Value) value.Value {
 func (obj arrayPrototype) sort(a *es.Agent, args []value.Value) value.Value {
 	comparator := es.Argument(args, 0)
 	if !comparator.IsUndefined() {
-		callable(a, comparator, "the comparison function of Array.prototype.sort")
+		callable(a, comparator, "the comparator of Array.prototype.sort")
 	}
 	length := es.LengthOfArrayLike(a, obj.Object)
 	items := obj.sortIndexedProperties(a, length, comparator, obj.HasProperty)
@@ -625,7 +629,7 @@ func (obj arrayPrototype) toReversed(a *es.Agent, _ []value.Value) value.Value {
 func (obj arrayPrototype) toSorted(a *es.Agent, args []value.Value) value.Value {
 	comparator := es.Argument(args, 0)
 	if !comparator.IsUndefined() {
-		callable(a, comparator, "the comparison function of Array.prototype.toSorted")
+		callable(a, comparator, "the comparator of Array.prototype.toSorted")
 	}
 	length := es.LengthOfArrayLike(a, obj.Object)
 	es.ArrayCreate(a, length, nil) // Throws for a length that no array can have before an element is read.

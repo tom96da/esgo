@@ -41,7 +41,7 @@ func (jsonFunctions) rawJSON(a *es.Agent, args []value.Value) value.Value {
 	text := es.ToString(a, es.Argument(args, 0))
 	// The text of an object or of an array, and white space around a text, start and end with other code units.
 	if !isRawJSONEdge(text.CharCodeAt(0)) && text.CharCodeAt(0) != '-' || !isRawJSONEdge(text.CharCodeAt(text.Len()-1)) {
-		a.ThrowSyntaxError(es.NotA("the argument of JSON.rawJSON", text.Value(), "the JSON text of a primitive value"))
+		a.ThrowSyntaxError(es.NotA("the text of JSON.rawJSON", text.Value(), "the JSON text of a primitive value"))
 	}
 	parseJSON(a, text, nil)
 	obj := es.Create(a, nil, rawJSONKind, new(es.Object))

@@ -44,23 +44,25 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 		}),
 		ir.OpToString: unaryOp(func(a *es.Agent, v value.Value) value.Value { return es.ToString(a, v).Value() }),
 		ir.OpToObject: namedOp(func(a *es.Agent, v value.Value, name string) value.Value {
-			return es.ToObject(a, es.RequireObjectCoercible(a, v, name)).Value()
+			return es.ToObject(a, es.RequireObjectCoercible(a, v, name, ""), "").Value()
 		}),
 		ir.OpToPropertyKey: unaryOp(func(a *es.Agent, v value.Value) value.Value {
 			return es.ToPropertyKey(a, v).Value()
 		}),
-		ir.OpRequireObjectCoercible: namedOp(es.RequireObjectCoercible),
-		ir.OpCopyDataProperties:     compileCopyDataProperties,
-		ir.OpPrivateFieldAdd:        compilePrivateFieldAdd,
+		ir.OpRequireObjectCoercible: namedOp(func(a *es.Agent, v value.Value, name string) value.Value {
+			return es.RequireObjectCoercible(a, v, name, "")
+		}),
+		ir.OpCopyDataProperties: compileCopyDataProperties,
+		ir.OpPrivateFieldAdd:    compilePrivateFieldAdd,
 		ir.OpDefineField: valueOp(func(a *es.Agent, args []value.Value) value.Value {
 			es.CreateDataPropertyOrThrow(a, es.ObjectOf(args[0]), es.ToPropertyKey(a, args[1]), args[2])
 			return value.Undefined()
 		}),
 		ir.OpGetAsyncIterator: namedOp(func(a *es.Agent, v value.Value, name string) value.Value {
-			return internal(es.GetIterator(a, v, es.IteratorAsync, name))
+			return internal(es.GetIterator(a, v, es.IteratorAsync, name, ""))
 		}),
 		ir.OpGetIterator: namedOp(func(a *es.Agent, v value.Value, name string) value.Value {
-			return internal(es.GetIterator(a, v, es.IteratorSync, name))
+			return internal(es.GetIterator(a, v, es.IteratorSync, name, ""))
 		}),
 		ir.OpIteratorCallNext: internalOf(iteratorCallNext),
 		ir.OpIteratorComplete: unaryOp(func(a *es.Agent, v value.Value) value.Value {
@@ -86,7 +88,7 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 			return value.Undefined()
 		}),
 		ir.OpIteratorReturnMethod: internalOf(func(frm *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
-			return es.GetMethod(frm.agent, x.Iterator.Value(), value.KeyFromGo("return"))
+			return es.GetMethod(frm.agent, x.Iterator.Value(), value.KeyFromGo("return"), "", "", nil)
 		}),
 		ir.OpIteratorToList: internalOf(func(frm *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
 			return internal(es.IteratorToList(frm.agent, x))
@@ -365,7 +367,7 @@ func compilePrivateIn(cp *compiler, call *ir.OpCall) expr {
 func forInStart(a *es.Agent, v value.Value) value.Value {
 	var o *es.Object
 	if !v.IsNullish() {
-		o = es.ToObject(a, v)
+		o = es.ToObject(a, v, "")
 	}
 	return internal(es.EnumerateObjectProperties(o))
 }

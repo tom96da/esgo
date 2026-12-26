@@ -56,7 +56,7 @@ func Numeric(a *Agent, op NumericOp, l, r value.Value) value.Value {
 func applyNumeric(a *Agent, op NumericOp, l, r value.Value) value.Value {
 	ln, rn := ToNumeric(a, l), ToNumeric(a, r)
 	if ln.IsBigInt() != rn.IsBigInt() {
-		a.ThrowTypeError("cannot mix BigInt and other types, use explicit conversions")
+		a.ThrowTypeError("cannot mix BigInt and other types without an explicit conversion")
 	}
 	if ln.IsBigInt() {
 		return bigIntOp(a, op, ln.BigInt(), rn.BigInt())
@@ -118,7 +118,7 @@ func bigIntOp(a *Agent, operator NumericOp, x, y *big.Int) value.Value {
 	case OpLeftShift, OpSignedRightShift:
 		return bigIntShift(a, operator, x, y)
 	case OpUnsignedRightShift:
-		a.ThrowTypeError("BigInts have no unsigned right shift, use >> instead")
+		a.ThrowTypeError("BigInts have no unsigned right shift")
 	case OpBitwiseAnd:
 		result = new(big.Int).And(x, y)
 	case OpBitwiseXor:
@@ -427,7 +427,7 @@ func InstanceofOperator(a *Agent, val, target value.Value, name string) bool {
 	if !target.IsObject() {
 		a.ThrowTypeError(NotA(NameOr(name, "the right-hand side of instanceof"), target, "an object"))
 	}
-	handler := GetMethod(a, target, keyHasInstance)
+	handler := GetMethod(a, target, keyHasInstance, name, "the right-hand side of instanceof", nil)
 	switch {
 	case isOrdinaryHasInstance(a, handler):
 		return OrdinaryHasInstance(a, target, val, name)

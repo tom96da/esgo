@@ -71,19 +71,19 @@ var dataViewBuiltin = es.BuiltinClass{
 
 func (dataViewConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget == nil {
-		a.ThrowTypeError(es.QuoteName("DataView") + " cannot be called without new")
+		es.ThrowConstructorCall(a, "DataView")
 	}
 	buffer, ok := es.AsArrayBuffer(a, es.Argument(args, 0))
 	if !ok {
-		a.ThrowTypeError(es.NotA("the argument of DataView", es.Argument(args, 0), "an ArrayBuffer"))
+		a.ThrowTypeError(es.NotA("the buffer of DataView", es.Argument(args, 0), "an ArrayBuffer"))
 	}
-	offset := es.ToIndex(a, es.Argument(args, 1), "the byte offset")
+	offset := es.ToIndex(a, es.Argument(args, 1), "the byte offset of DataView")
 	requireAttached(a, buffer)
 	bufferByteLength := float64(len(buffer.Bytes()))
 	requireInBounds(a, offset, bufferByteLength)
 	viewByteLength := float64(es.AutoLength)
 	if byteLength := es.Argument(args, 2); !byteLength.IsUndefined() {
-		viewByteLength = es.ToIndex(a, byteLength, "the length of the DataView")
+		viewByteLength = es.ToIndex(a, byteLength, "the byte length of DataView")
 		requireInBounds(a, offset+viewByteLength, bufferByteLength)
 	} else if buffer.IsFixedLength() {
 		viewByteLength = bufferByteLength - offset
@@ -119,32 +119,33 @@ func (view dataView) byteOffset(*es.Agent) value.Value {
 func (view dataView) validBytes(a *es.Agent) []byte {
 	b, ok := view.Bytes()
 	if !ok {
-		a.ThrowTypeError("the DataView is out of the bounds of its ArrayBuffer, or that is detached")
+		a.ThrowTypeError("the ArrayBuffer of the DataView is detached or too small for it")
 	}
 	return b
 }
 
 // getValue is GetViewValue with the arguments of a method.
-func (view dataView) getValue(a *es.Agent, args []value.Value, t es.ElementType) value.Value {
-	index := es.ToIndex(a, es.Argument(args, 0), "the byte offset")
-	element := view.element(a, index, t)
+func (view dataView) getValue(a *es.Agent, args []value.Value, t es.ElementType, role string) value.Value {
+	index := es.ToIndex(a, es.Argument(args, 0), role)
+	element := view.element(a, index, t, role)
 	return t.FromBits(inByteOrder(t.Bits(element), t, es.Argument(args, 1)))
 }
 
 // setValue is SetViewValue with the arguments of a method.
-func (view dataView) setValue(a *es.Agent, args []value.Value, t es.ElementType) value.Value {
-	index := es.ToIndex(a, es.Argument(args, 0), "the byte offset")
+func (view dataView) setValue(a *es.Agent, args []value.Value, t es.ElementType, role string) value.Value {
+	index := es.ToIndex(a, es.Argument(args, 0), role)
 	v := t.Convert(a, es.Argument(args, 1))
-	element := view.element(a, index, t)
+	element := view.element(a, index, t, role)
 	t.PutBits(element, inByteOrder(t.ToBits(v), t, es.Argument(args, 2)))
 	return value.Undefined()
 }
 
-// element returns the bytes of an element of type t at index, and throws when the view does not have them.
-func (view dataView) element(a *es.Agent, index float64, t es.ElementType) []byte {
+// element returns the bytes of an element of type t at index, and throws when the view does not have them. A message
+// names index by role.
+func (view dataView) element(a *es.Agent, index float64, t es.ElementType, role string) []byte {
 	b := view.validBytes(a)
 	if index+float64(t.Size()) > float64(len(b)) {
-		a.ThrowRangeError("the byte offset is outside the bounds of the DataView")
+		a.ThrowRangeError(role + " is outside the bounds of the DataView")
 	}
 	return b[int(index):]
 }
@@ -159,89 +160,89 @@ func inByteOrder(element uint64, t es.ElementType, littleEndian value.Value) uin
 }
 
 func (view dataView) getBigInt64(a *es.Agent, args []value.Value) value.Value {
-	return view.getValue(a, args, es.BigInt64)
+	return view.getValue(a, args, es.BigInt64, "the byte offset of DataView.prototype.getBigInt64")
 }
 
 func (view dataView) getBigUint64(a *es.Agent, args []value.Value) value.Value {
-	return view.getValue(a, args, es.BigUint64)
+	return view.getValue(a, args, es.BigUint64, "the byte offset of DataView.prototype.getBigUint64")
 }
 
 func (view dataView) getFloat16(a *es.Agent, args []value.Value) value.Value {
-	return view.getValue(a, args, es.Float16)
+	return view.getValue(a, args, es.Float16, "the byte offset of DataView.prototype.getFloat16")
 }
 
 func (view dataView) getFloat32(a *es.Agent, args []value.Value) value.Value {
-	return view.getValue(a, args, es.Float32)
+	return view.getValue(a, args, es.Float32, "the byte offset of DataView.prototype.getFloat32")
 }
 
 func (view dataView) getFloat64(a *es.Agent, args []value.Value) value.Value {
-	return view.getValue(a, args, es.Float64)
+	return view.getValue(a, args, es.Float64, "the byte offset of DataView.prototype.getFloat64")
 }
 
 func (view dataView) getInt8(a *es.Agent, args []value.Value) value.Value {
-	return view.getValue(a, args, es.Int8)
+	return view.getValue(a, args, es.Int8, "the byte offset of DataView.prototype.getInt8")
 }
 
 func (view dataView) getInt16(a *es.Agent, args []value.Value) value.Value {
-	return view.getValue(a, args, es.Int16)
+	return view.getValue(a, args, es.Int16, "the byte offset of DataView.prototype.getInt16")
 }
 
 func (view dataView) getInt32(a *es.Agent, args []value.Value) value.Value {
-	return view.getValue(a, args, es.Int32)
+	return view.getValue(a, args, es.Int32, "the byte offset of DataView.prototype.getInt32")
 }
 
 func (view dataView) getUint8(a *es.Agent, args []value.Value) value.Value {
-	return view.getValue(a, args, es.Uint8)
+	return view.getValue(a, args, es.Uint8, "the byte offset of DataView.prototype.getUint8")
 }
 
 func (view dataView) getUint16(a *es.Agent, args []value.Value) value.Value {
-	return view.getValue(a, args, es.Uint16)
+	return view.getValue(a, args, es.Uint16, "the byte offset of DataView.prototype.getUint16")
 }
 
 func (view dataView) getUint32(a *es.Agent, args []value.Value) value.Value {
-	return view.getValue(a, args, es.Uint32)
+	return view.getValue(a, args, es.Uint32, "the byte offset of DataView.prototype.getUint32")
 }
 
 func (view dataView) setBigInt64(a *es.Agent, args []value.Value) value.Value {
-	return view.setValue(a, args, es.BigInt64)
+	return view.setValue(a, args, es.BigInt64, "the byte offset of DataView.prototype.setBigInt64")
 }
 
 func (view dataView) setBigUint64(a *es.Agent, args []value.Value) value.Value {
-	return view.setValue(a, args, es.BigUint64)
+	return view.setValue(a, args, es.BigUint64, "the byte offset of DataView.prototype.setBigUint64")
 }
 
 func (view dataView) setFloat16(a *es.Agent, args []value.Value) value.Value {
-	return view.setValue(a, args, es.Float16)
+	return view.setValue(a, args, es.Float16, "the byte offset of DataView.prototype.setFloat16")
 }
 
 func (view dataView) setFloat32(a *es.Agent, args []value.Value) value.Value {
-	return view.setValue(a, args, es.Float32)
+	return view.setValue(a, args, es.Float32, "the byte offset of DataView.prototype.setFloat32")
 }
 
 func (view dataView) setFloat64(a *es.Agent, args []value.Value) value.Value {
-	return view.setValue(a, args, es.Float64)
+	return view.setValue(a, args, es.Float64, "the byte offset of DataView.prototype.setFloat64")
 }
 
 func (view dataView) setInt8(a *es.Agent, args []value.Value) value.Value {
-	return view.setValue(a, args, es.Int8)
+	return view.setValue(a, args, es.Int8, "the byte offset of DataView.prototype.setInt8")
 }
 
 func (view dataView) setInt16(a *es.Agent, args []value.Value) value.Value {
-	return view.setValue(a, args, es.Int16)
+	return view.setValue(a, args, es.Int16, "the byte offset of DataView.prototype.setInt16")
 }
 
 func (view dataView) setInt32(a *es.Agent, args []value.Value) value.Value {
-	return view.setValue(a, args, es.Int32)
+	return view.setValue(a, args, es.Int32, "the byte offset of DataView.prototype.setInt32")
 }
 
 func (view dataView) setUint8(a *es.Agent, args []value.Value) value.Value {
-	return view.setValue(a, args, es.Uint8)
+	return view.setValue(a, args, es.Uint8, "the byte offset of DataView.prototype.setUint8")
 }
 
 func (view dataView) setUint16(a *es.Agent, args []value.Value) value.Value {
-	return view.setValue(a, args, es.Uint16)
+	return view.setValue(a, args, es.Uint16, "the byte offset of DataView.prototype.setUint16")
 }
 
 func (view dataView) setUint32(a *es.Agent, args []value.Value) value.Value {
-	return view.setValue(a, args, es.Uint32)
+	return view.setValue(a, args, es.Uint32, "the byte offset of DataView.prototype.setUint32")
 }

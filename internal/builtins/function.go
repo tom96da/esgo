@@ -104,7 +104,8 @@ func (obj functionPrototype) apply(a *es.Agent, args []value.Value) value.Value 
 	if argArray.IsNullish() {
 		return es.Call(a, obj.Value(), es.Argument(args, 0))
 	}
-	return es.Call(a, obj.Value(), es.Argument(args, 0), es.CreateListFromArrayLike(a, argArray)...)
+	argList := es.CreateListFromArrayLike(a, argArray, "the arg array of Function.prototype.apply")
+	return es.Call(a, obj.Value(), es.Argument(args, 0), argList...)
 }
 
 func (obj functionPrototype) bind(a *es.Agent, args []value.Value) value.Value {

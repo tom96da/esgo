@@ -55,7 +55,7 @@ var weakMapBuiltin = es.BuiltinClass{
 
 func (weakMapConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget == nil {
-		a.ThrowTypeError(es.QuoteName("WeakMap") + " cannot be called without new")
+		es.ThrowConstructorCall(a, "WeakMap")
 	}
 	proto := es.GetPrototypeFromConstructor(a, newTarget, es.WeakMapPrototype)
 	obj := es.Create(a, proto, weakMapKind, &weakMapObject{})
@@ -63,8 +63,10 @@ func (weakMapConstructor) construct(a *es.Agent, args []value.Value, newTarget *
 	if iterable.IsNullish() {
 		return obj.Value()
 	}
-	adder := callable(a, obj.Get(a, keySet, obj.Value()), "the set method of the WeakMap")
-	addEntriesFromIterable(a, iterable, func(k, v value.Value) { es.Call(a, adder.Value(), obj.Value(), k, v) })
+	adder := callable(a, obj.Get(a, keySet, obj.Value()), `the property "set" of the WeakMap`)
+	addEntriesFromIterable(a, iterable, func(k, v value.Value) {
+		es.Call(a, adder.Value(), obj.Value(), k, v)
+	}, "the iterable of WeakMap", "an element of the iterable of WeakMap")
 	return obj.Value()
 }
 

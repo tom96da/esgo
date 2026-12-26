@@ -71,7 +71,8 @@ func (host *testHost) createRealm(a *es.Agent, _ []value.Value) value.Value {
 func (*testHost) detachArrayBuffer(a *es.Agent, args []value.Value) value.Value {
 	buf, ok := es.AsArrayBuffer(a, es.Argument(args, 0))
 	if !ok {
-		a.ThrowTypeError(es.NotA("the argument", es.Argument(args, 0), "an ArrayBuffer"))
+		a.ThrowTypeError(es.NotA("the array buffer of $262.detachArrayBuffer", es.Argument(args, 0),
+			"an ArrayBuffer"))
 	}
 	buf.Detach()
 	return value.Null()

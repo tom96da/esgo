@@ -71,7 +71,7 @@ var mapBuiltin = es.BuiltinClass{
 
 func (mapConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget == nil {
-		a.ThrowTypeError(es.QuoteName("Map") + " cannot be called without new")
+		es.ThrowConstructorCall(a, "Map")
 	}
 	proto := es.GetPrototypeFromConstructor(a, newTarget, es.MapPrototype)
 	obj := es.Create(a, proto, mapKind, &mapObject{})
@@ -79,16 +79,18 @@ func (mapConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.O
 	if iterable.IsNullish() {
 		return obj.Value()
 	}
-	adder := callable(a, obj.Get(a, keySet, obj.Value()), "the set method of the Map")
-	addEntriesFromIterable(a, iterable, func(k, v value.Value) { es.Call(a, adder.Value(), obj.Value(), k, v) })
+	adder := callable(a, obj.Get(a, keySet, obj.Value()), `the property "set" of the Map`)
+	addEntriesFromIterable(a, iterable, func(k, v value.Value) {
+		es.Call(a, adder.Value(), obj.Value(), k, v)
+	}, "the iterable of Map", "an element of the iterable of Map")
 	return obj.Value()
 }
 
 // addEntriesFromIterable is AddEntriesFromIterable, which gives each key with its value to add.
-func addEntriesFromIterable(a *es.Agent, iterable value.Value, add func(k, v value.Value)) {
-	rec := es.GetIterator(a, iterable, es.IteratorSync, "")
+func addEntriesFromIterable(a *es.Agent, iterable value.Value, add func(k, v value.Value), role, elementRole string) {
+	rec := es.GetIterator(a, iterable, es.IteratorSync, "", role)
 	es.EachIteratorValue(a, rec, func(next value.Value, _ float64) bool {
-		entry := requireObject(a, next, "the entry")
+		entry := requireObject(a, next, elementRole)
 		k := entry.Get(a, value.IndexKey(0), next)
 		add(k, entry.Get(a, value.IndexKey(1), next))
 		return true
@@ -97,13 +99,13 @@ func addEntriesFromIterable(a *es.Agent, iterable value.Value, add func(k, v val
 
 func (mapConstructor) groupBy(a *es.Agent, args []value.Value) value.Value {
 	var groups keyedCollection[[]value.Value]
-	es.GroupBy(a, es.Argument(args, 0), es.Argument(args, 1), "Map.groupBy", func(k, v value.Value) {
+	es.GroupBy(a, es.Argument(args, 0), es.Argument(args, 1), func(k, v value.Value) {
 		if i, hash := groups.find(k); i >= 0 {
 			groups.entries[i].value = append(groups.entries[i].value, v)
 		} else {
 			groups.add(k, hash, []value.Value{v})
 		}
-	})
+	}, "the items of Map.groupBy", "the callback of Map.groupBy")
 	obj := es.Create(a, a.Realm().Intrinsic(es.MapPrototype), mapKind, &mapObject{})
 	for _, group := range groups.entries {
 		obj.data.set(group.key, es.CreateArrayFromList(a, group.value).Value())

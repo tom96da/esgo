@@ -6,6 +6,9 @@ package chars
 
 import (
 	"cmp"
+	"fmt"
+	"strings"
+	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -193,28 +196,81 @@ func IsLineTerminator(r rune) bool {
 
 func IsStrWhiteSpaceChar(r rune) bool { return IsWhiteSpace(r) || IsLineTerminator(r) }
 
-// MaxQuotedUnits is how many UTF-16 code units of a name or a string a message keeps, so that a quoted value fits in
-// one line of a traditional terminal of 80 columns.
+// MaxQuotedUnits is how many UTF-16 code units a message keeps of a name or a string as a JavaScript string literal
+// writes it, so that a quoted value fits in one line of a traditional terminal of 80 columns.
 const MaxQuotedUnits = 75
 
-// Quote returns s in double quotes for a message, cut after MaxQuotedUnits UTF-16 code units, with "..." before the
-// closing quote.
+// Quote returns s in double quotes for a message, as a JavaScript string literal writes it, cut after MaxQuotedUnits
+// code units of that form, with "..." before the closing quote.
 func Quote(s string) string {
-	if kept, cut := Cut(s); cut {
+	kept, cut := Cut(s)
+	if cut {
 		return `"` + kept + `..."`
 	}
-	return `"` + s + `"`
+	return `"` + kept + `"`
 }
 
-// Cut returns the first MaxQuotedUnits UTF-16 code units of s, one fewer where the cut would split a surrogate pair,
-// and whether it cut any.
+// Cut returns s as a JavaScript string literal writes it, without the quotes, cut after MaxQuotedUnits code units of
+// that form where it splits neither an escape nor a surrogate pair, and whether it cut any. It escapes the controls and
+// the line and paragraph separators too. The text then stays on one line and cannot steer a terminal.
 func Cut(s string) (string, bool) {
-	units := 0
-	for i, r := range s {
-		units += utf16.RuneLen(r)
-		if units > MaxQuotedUnits {
-			return s[:i], true
-		}
+	plain := 0
+	for plain < len(s) && plain <= MaxQuotedUnits && isPlainASCII(s[plain]) { // Avoids building a plain ASCII name.
+		plain++
 	}
-	return s, false
+	if plain > MaxQuotedUnits {
+		return s[:MaxQuotedUnits], true
+	}
+	if plain == len(s) {
+		return s, false
+	}
+	var b strings.Builder
+	b.WriteString(s[:plain])
+	units := plain
+	for i := plain; i < len(s); {
+		written, size := literalAt(s, i)
+		n := 0
+		for _, r := range written {
+			n += utf16.RuneLen(r)
+		}
+		if units+n > MaxQuotedUnits {
+			return b.String(), true
+		}
+		b.WriteString(written)
+		units, i = units+n, i+size
+	}
+	return b.String(), false
+}
+
+// isPlainASCII reports whether a JavaScript string literal writes the byte c as it is, as one code unit.
+func isPlainASCII(c byte) bool { return c >= ' ' && c < utf8.RuneSelf-1 && c != '"' && c != '\\' }
+
+// literalAt returns how a JavaScript string literal writes the character of s at i, and its size in s.
+func literalAt(s string, i int) (string, int) {
+	if u, ok := SurrogateAt(s, i); ok {
+		return fmt.Sprintf(`\u%04x`, u), SurrogateLen
+	}
+	r, size := utf8.DecodeRuneInString(s[i:])
+	switch r {
+	case '"':
+		return `\"`, size
+	case '\\':
+		return `\\`, size
+	case '\b':
+		return `\b`, size
+	case '\t':
+		return `\t`, size
+	case '\n':
+		return `\n`, size
+	case '\v':
+		return `\v`, size
+	case '\f':
+		return `\f`, size
+	case '\r':
+		return `\r`, size
+	}
+	if unicode.IsControl(r) || r == lineSeparator || r == paragraphSeparator {
+		return fmt.Sprintf(`\u%04x`, r), size
+	}
+	return s[i : i+size], size
 }

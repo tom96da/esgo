@@ -93,7 +93,7 @@ func (site *directEvalSite) run(frm *frame) value.Value {
 	if eval := a.Realm().Intrinsic(es.Eval); eval == nil || !value.SameValue(callee, eval.Value()) {
 		o := es.ObjectOf(callee)
 		if o == nil || !o.IsCallable() {
-			es.ThrowNotCallable(a, "eval", callee)
+			es.ThrowNotCallable(a, "eval", "", callee)
 		}
 		result := es.Call(a, callee, this, list...)
 		a.Stack.Release(mark)

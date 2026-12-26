@@ -279,15 +279,15 @@ func (mathFunctions) sqrt(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (mathFunctions) sumPrecise(a *es.Agent, args []value.Value) value.Value {
-	items := es.RequireObjectCoercible(a, es.Argument(args, 0), "")
-	rec := es.GetIterator(a, items, es.IteratorSync, "")
+	items := es.RequireObjectCoercible(a, es.Argument(args, 0), "", "the items of Math.sumPrecise")
+	rec := es.GetIterator(a, items, es.IteratorSync, "", "the items of Math.sumPrecise")
 	var sum value.ExactSum
 	es.EachIteratorValue(a, rec, func(next value.Value, count float64) bool {
 		if count >= value.MaxSafeInteger {
 			a.ThrowRangeError("too many numbers to add")
 		}
 		if !next.IsNumber() {
-			a.ThrowTypeError(es.NotA("the item to add", next, "a Number"))
+			a.ThrowTypeError(es.NotA("an element of the items of Math.sumPrecise", next, "a Number"))
 		}
 		sum.Add(next.Float())
 		return true

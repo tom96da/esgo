@@ -72,7 +72,7 @@ func numberToBigInt(a *es.Agent, n float64) *big.Int {
 }
 
 func (bigIntConstructor) asIntN(a *es.Agent, args []value.Value) value.Value {
-	bits := es.ToIndex(a, es.Argument(args, 0), "the number of bits")
+	bits := es.ToIndex(a, es.Argument(args, 0), "the bits of BigInt.asIntN")
 	x := es.ToBigInt(a, es.Argument(args, 1))
 	if bits > float64(x.BitLen()) {
 		return value.FromBigInt(x)
@@ -99,7 +99,7 @@ func moduloPower(a *es.Agent, x *big.Int, bits float64) *big.Int {
 }
 
 func (bigIntConstructor) asUintN(a *es.Agent, args []value.Value) value.Value {
-	bits := es.ToIndex(a, es.Argument(args, 0), "the number of bits")
+	bits := es.ToIndex(a, es.Argument(args, 0), "the bits of BigInt.asUintN")
 	return value.FromBigInt(moduloPower(a, es.ToBigInt(a, es.Argument(args, 1)), bits))
 }
 
@@ -108,7 +108,8 @@ func (b bigIntValue) toLocaleString(a *es.Agent, _ []value.Value) value.Value {
 }
 
 func (b bigIntValue) toString(a *es.Agent, args []value.Value) value.Value {
-	return es.BigIntToString(a, b.BigInt(), toRadix(a, es.Argument(args, 0))).Value()
+	radix := toRadix(a, es.Argument(args, 0), "the radix of BigInt.prototype.toString")
+	return es.BigIntToString(a, b.BigInt(), radix).Value()
 }
 
 func (b bigIntValue) valueOf(_ *es.Agent, _ []value.Value) value.Value {

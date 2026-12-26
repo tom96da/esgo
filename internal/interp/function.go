@@ -163,7 +163,7 @@ func (fn *function) bindThis(a *es.Agent, this value.Value) value.Value {
 	case this.IsNullish():
 		return a.Realm().Global().Value()
 	}
-	return es.ToObject(a, this).Value()
+	return es.ToObject(a, this, "").Value()
 }
 
 func (fn *function) construct(a *es.Agent, fobj *es.Function, args []value.Value, newTarget *es.Object) value.Value {

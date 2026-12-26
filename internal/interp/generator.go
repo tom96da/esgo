@@ -211,7 +211,7 @@ func yieldStar(arg expr, name string, async bool) rexpr {
 			if async {
 				kind = es.IteratorAsync
 			}
-			d := &delegation{rec: es.GetIterator(frm.agent, arg(frm), kind, name), async: async, received: value.Undefined()}
+			d := &delegation{rec: es.GetIterator(frm.agent, arg(frm), kind, name, ""), async: async, received: value.Undefined()}
 			return d.call(frm)
 		}
 		act.resuming = false
@@ -264,13 +264,13 @@ func (d *delegation) call(frm *frame) (value.Value, ctl) {
 	case es.CompletionNormal:
 		inner = es.Call(a, d.rec.NextMethod, iterator, d.received)
 	case es.CompletionThrow:
-		throw := es.GetMethod(a, iterator, keyThrow)
+		throw := es.GetMethod(a, iterator, keyThrow, "", "", nil)
 		if throw.IsUndefined() {
 			return d.noThrow(frm)
 		}
 		inner = es.Call(a, throw, iterator, d.received)
 	case es.CompletionReturn:
-		ret := es.GetMethod(a, iterator, keyReturn)
+		ret := es.GetMethod(a, iterator, keyReturn, "", "", nil)
 		if ret.IsUndefined() {
 			if d.async {
 				return d.suspend(frm, delegateAwaitReturnValue, suspendAwait, d.received)
@@ -291,7 +291,7 @@ func (d *delegation) noThrow(frm *frame) (value.Value, ctl) {
 	a := frm.agent
 	if d.async {
 		iterator := d.rec.Iterator.Value()
-		if ret := es.GetMethod(a, iterator, keyReturn); !ret.IsUndefined() {
+		if ret := es.GetMethod(a, iterator, keyReturn, "", "", nil); !ret.IsUndefined() {
 			return d.suspend(frm, delegateAwaitClose, suspendAwait, es.Call(a, ret, iterator))
 		}
 	} else {

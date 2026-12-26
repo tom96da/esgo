@@ -67,12 +67,18 @@ var datePrototypeBuiltin = es.BuiltinObject[*dateObject]{
 		This: asAnyValue,
 		Properties: []es.Property[anyValue]{
 			{Name: "toJSON", Length: 1, Method: anyValue.dateToJSON},
-			{
-				Symbol: value.SymbolToPrimitive, Length: 1, Method: anyValue.dateToPrimitive,
-				Attrs: es.ConfigurableOnly,
-			},
 		},
-		Also: &dateAdditionalMethods,
+		Also: &es.Methods[anyObject]{
+			This: asAnyObject,
+			What: "an object",
+			Properties: []es.Property[anyObject]{
+				{
+					Symbol: value.SymbolToPrimitive, Length: 1, Method: anyObject.dateToPrimitive,
+					Attrs: es.ConfigurableOnly,
+				},
+			},
+			Also: &dateAdditionalMethods,
+		},
 	},
 }
 
@@ -300,7 +306,7 @@ func (date *dateObject) toISOString(a *es.Agent, _ []value.Value) value.Value {
 }
 
 func (v anyValue) dateToJSON(a *es.Agent, _ []value.Value) value.Value {
-	obj := es.ToObject(a, v.Value).Value()
+	obj := es.ToObject(a, v.Value, "the this value of Date.prototype.toJSON").Value()
 	if tv := es.ToPrimitive(a, obj, es.HintNumber); tv.IsNumber() && !isFinite(tv.Float()) {
 		return value.Null()
 	}
@@ -333,16 +339,15 @@ func (date *dateObject) valueOf(*es.Agent, []value.Value) value.Value {
 	return value.Number(date.value)
 }
 
-func (v anyValue) dateToPrimitive(a *es.Agent, args []value.Value) value.Value {
-	obj := requireObject(a, v.Value, "the this value of Date.prototype[Symbol.toPrimitive]")
+func (obj anyObject) dateToPrimitive(a *es.Agent, args []value.Value) value.Value {
 	hint := es.HintString
 	switch name := es.Argument(args, 0); {
 	case !name.IsString():
-		a.ThrowTypeError(es.NotA("the hint", name, "string, number or default"))
+		a.ThrowTypeError(es.NotA("the hint of Date.prototype[Symbol.toPrimitive]", name, "string, number or default"))
 	case name.Str().ToGo() == "number":
 		hint = es.HintNumber
 	case name.Str().ToGo() != "string" && name.Str().ToGo() != "default":
-		a.ThrowTypeError(es.NotA("the hint", name, "string, number or default"))
+		a.ThrowTypeError(es.NotA("the hint of Date.prototype[Symbol.toPrimitive]", name, "string, number or default"))
 	}
-	return es.OrdinaryToPrimitive(a, obj, hint)
+	return es.OrdinaryToPrimitive(a, obj.Object, hint)
 }

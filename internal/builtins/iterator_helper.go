@@ -94,10 +94,10 @@ func (iteratorConstructor) concat(a *es.Agent, args []value.Value) value.Value {
 	iterables := make([]iterableToOpen, len(args))
 	for i, item := range args {
 		a.Safepoint()
-		requireObject(a, item, "the argument of Iterator.concat")
-		method := es.GetMethod(a, item, keyIterator)
+		requireObject(a, item, "an element of the items of Iterator.concat")
+		method := es.GetMethod(a, item, keyIterator, "", "an element of the items of Iterator.concat", nil)
 		if method.IsUndefined() {
-			a.ThrowTypeError(es.NotA("the argument of Iterator.concat", item, "iterable"))
+			a.ThrowTypeError(es.NotA("an element of the items of Iterator.concat", item, "iterable"))
 		}
 		iterables[i] = iterableToOpen{method, item}
 	}
@@ -131,7 +131,7 @@ type chunksSteps struct {
 func (iter *anyIterator) chunks(a *es.Agent, args []value.Value) value.Value {
 	var size int
 	es.IfAbruptCloseIterator(a, &iter.IteratorRecord, func() {
-		size = requireSize(a, es.Argument(args, 0), "the size of a chunk")
+		size = requireSize(a, es.Argument(args, 0), "the chunk size of Iterator.prototype.chunks")
 	})
 	iter.readNextMethod(a)
 	return createIteratorHelper(a, &chunksSteps{iterated: &iter.IteratorRecord, chunkSize: size}, &iter.IteratorRecord)
@@ -163,7 +163,7 @@ type dropSteps struct {
 }
 
 func (iter *anyIterator) drop(a *es.Agent, args []value.Value) value.Value {
-	limit := iter.readLimit(a, args)
+	limit := iter.readLimit(a, args, "the limit of Iterator.prototype.drop")
 	return createIteratorHelper(a, &dropSteps{&iter.IteratorRecord, limit}, &iter.IteratorRecord)
 }
 
@@ -184,7 +184,7 @@ type filterSteps struct {
 }
 
 func (iter *anyIterator) filter(a *es.Agent, args []value.Value) value.Value {
-	predicate := iter.readCallback(a, args, "the callback of Iterator.prototype.filter")
+	predicate := iter.readCallback(a, args, "the predicate of Iterator.prototype.filter")
 	steps := &filterSteps{iterated: &iter.IteratorRecord, predicate: predicate}
 	return createIteratorHelper(a, steps, &iter.IteratorRecord)
 }
@@ -211,7 +211,7 @@ type flatMapSteps struct {
 }
 
 func (iter *anyIterator) flatMap(a *es.Agent, args []value.Value) value.Value {
-	mapper := iter.readCallback(a, args, "the callback of Iterator.prototype.flatMap")
+	mapper := iter.readCallback(a, args, "the mapper of Iterator.prototype.flatMap")
 	steps := &flatMapSteps{iterated: &iter.IteratorRecord, mapper: mapper}
 	return createIteratorHelper(a, steps, &iter.IteratorRecord)
 }
@@ -229,7 +229,8 @@ func (s *flatMapSteps) next(a *es.Agent, helper *iteratorHelper) (value.Value, b
 				}
 				mapped := es.Call(a, s.mapper, value.Undefined(), outer, value.Number(s.counter))
 				s.counter++
-				s.inner = es.GetIteratorFlattenable(a, mapped, es.RejectPrimitives)
+				s.inner = es.GetIteratorFlattenable(a, mapped, es.RejectPrimitives,
+					"the result of the mapper of Iterator.prototype.flatMap", nil)
 				helper.open = append(helper.open[:1], s.inner)
 			}
 			if result, ok = es.IteratorStepValue(a, s.inner); !ok {
@@ -248,7 +249,7 @@ type mapSteps struct {
 
 // mapValues is the map method.
 func (iter *anyIterator) mapValues(a *es.Agent, args []value.Value) value.Value {
-	mapper := iter.readCallback(a, args, "the callback of Iterator.prototype.map")
+	mapper := iter.readCallback(a, args, "the mapper of Iterator.prototype.map")
 	steps := &mapSteps{iterated: &iter.IteratorRecord, mapper: mapper}
 	return createIteratorHelper(a, steps, &iter.IteratorRecord)
 }
@@ -272,7 +273,7 @@ type takeSteps struct {
 }
 
 func (iter *anyIterator) take(a *es.Agent, args []value.Value) value.Value {
-	limit := iter.readLimit(a, args)
+	limit := iter.readLimit(a, args, "the limit of Iterator.prototype.take")
 	return createIteratorHelper(a, &takeSteps{&iter.IteratorRecord, limit}, &iter.IteratorRecord)
 }
 
@@ -295,7 +296,7 @@ type windowsSteps struct {
 func (iter *anyIterator) windows(a *es.Agent, args []value.Value) value.Value {
 	steps := &windowsSteps{iterated: &iter.IteratorRecord}
 	es.IfAbruptCloseIterator(a, &iter.IteratorRecord, func() {
-		steps.windowSize = requireSize(a, es.Argument(args, 0), "the size of a window")
+		steps.windowSize = requireSize(a, es.Argument(args, 0), "the window size of Iterator.prototype.windows")
 		undersized := es.Argument(args, 1)
 		if undersized.IsUndefined() {
 			return
@@ -306,7 +307,7 @@ func (iter *anyIterator) windows(a *es.Agent, args []value.Value) value.Value {
 		}
 		steps.allowPartial = text == "allow-partial"
 		if !steps.allowPartial && text != "only-full" {
-			a.ThrowTypeError("the second argument of Iterator.prototype.windows must be only-full or allow-partial")
+			a.ThrowTypeError("the undersized of Iterator.prototype.windows must be only-full or allow-partial")
 		}
 	})
 	iter.readNextMethod(a)

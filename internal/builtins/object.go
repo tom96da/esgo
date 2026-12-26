@@ -86,16 +86,16 @@ func (objectConstructor) construct(a *es.Agent, args []value.Value, newTarget *e
 	if v.IsNullish() {
 		return es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype)).Value()
 	}
-	return es.ToObject(a, v).Value()
+	return es.ToObject(a, v, "").Value()
 }
 
 func (objectConstructor) assign(a *es.Agent, args []value.Value) value.Value {
-	target := es.ToObject(a, es.Argument(args, 0))
+	target := es.ToObject(a, es.Argument(args, 0), "the target of Object.assign")
 	for _, source := range args[min(1, len(args)):] {
 		if source.IsNullish() {
 			continue
 		}
-		from := es.ToObject(a, source)
+		from := es.ToObject(a, source, "")
 		for _, k := range from.OwnPropertyKeys(a) {
 			a.Safepoint()
 			if desc, ok := from.GetOwnProperty(a, k); ok && desc.Attrs&es.AttrEnumerable != 0 {
@@ -111,21 +111,21 @@ func (objectConstructor) create(a *es.Agent, args []value.Value) value.Value {
 	requirePrototype(a, proto, "Object.create")
 	obj := es.NewObject(a, es.ObjectOf(proto))
 	if properties := es.Argument(args, 1); !properties.IsUndefined() {
-		objectDefineProperties(a, obj, properties)
+		objectDefineProperties(a, obj, properties, "the properties of Object.create")
 	}
 	return obj.Value()
 }
 
 func (objectConstructor) defineProperties(a *es.Agent, args []value.Value) value.Value {
-	obj := requireObject(a, es.Argument(args, 0), "the target of Object.defineProperties")
-	objectDefineProperties(a, obj, es.Argument(args, 1))
+	obj := requireObject(a, es.Argument(args, 0), "the obj of Object.defineProperties")
+	objectDefineProperties(a, obj, es.Argument(args, 1), "the properties of Object.defineProperties")
 	return obj.Value()
 }
 
 // objectDefineProperties is ObjectDefineProperties, which defines on obj the properties that the enumerable own
 // properties of properties describe.
-func objectDefineProperties(a *es.Agent, obj *es.Object, properties value.Value) {
-	props := es.ToObject(a, properties)
+func objectDefineProperties(a *es.Agent, obj *es.Object, properties value.Value, role string) {
+	props := es.ToObject(a, properties, role)
 	type definition struct {
 		key  value.Key
 		desc es.PropertyDescriptor
@@ -135,7 +135,7 @@ func objectDefineProperties(a *es.Agent, obj *es.Object, properties value.Value)
 		a.Safepoint()
 		if propDesc, ok := props.GetOwnProperty(a, k); ok && propDesc.Attrs&es.AttrEnumerable != 0 {
 			descObj := props.Get(a, k, props.Value())
-			descriptors = append(descriptors, definition{key: k, desc: es.ToPropertyDescriptor(a, descObj)})
+			descriptors = append(descriptors, definition{key: k, desc: es.ToPropertyDescriptor(a, descObj, role, &k)})
 		}
 	}
 	for _, d := range descriptors {
@@ -145,14 +145,15 @@ func objectDefineProperties(a *es.Agent, obj *es.Object, properties value.Value)
 }
 
 func (objectConstructor) defineProperty(a *es.Agent, args []value.Value) value.Value {
-	obj := requireObject(a, es.Argument(args, 0), "the target of Object.defineProperty")
+	obj := requireObject(a, es.Argument(args, 0), "the obj of Object.defineProperty")
 	k := es.ToPropertyKey(a, es.Argument(args, 1))
-	es.DefinePropertyOrThrow(a, obj, k, es.ToPropertyDescriptor(a, es.Argument(args, 2)))
+	desc := es.ToPropertyDescriptor(a, es.Argument(args, 2), "the attrs of Object.defineProperty", nil)
+	es.DefinePropertyOrThrow(a, obj, k, desc)
 	return obj.Value()
 }
 
 func (objectConstructor) entries(a *es.Agent, args []value.Value) value.Value {
-	keys, values := es.EnumerableOwnProperties(a, es.ToObject(a, es.Argument(args, 0)), true)
+	keys, values := es.EnumerableOwnProperties(a, es.ToObject(a, es.Argument(args, 0), "the obj of Object.entries"), true)
 	entries := make([]value.Value, len(keys))
 	for i, k := range keys {
 		entries[i] = es.CreateArrayFromList(a, []value.Value{k.Value(), values[i]}).Value()
@@ -177,16 +178,16 @@ func throwStillExtensible(a *es.Agent) {
 }
 
 func (objectConstructor) fromEntries(a *es.Agent, args []value.Value) value.Value {
-	iterable := es.RequireObjectCoercible(a, es.Argument(args, 0), "")
+	iterable := es.RequireObjectCoercible(a, es.Argument(args, 0), "", "the iterable of Object.fromEntries")
 	obj := es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype))
 	addEntriesFromIterable(a, iterable, func(k, v value.Value) {
 		es.CreateDataPropertyOrThrow(a, obj, es.ToPropertyKey(a, k), v)
-	})
+	}, "the iterable of Object.fromEntries", "an element of the iterable of Object.fromEntries")
 	return obj.Value()
 }
 
 func (objectConstructor) getOwnPropertyDescriptor(a *es.Agent, args []value.Value) value.Value {
-	obj := es.ToObject(a, es.Argument(args, 0))
+	obj := es.ToObject(a, es.Argument(args, 0), "the obj of Object.getOwnPropertyDescriptor")
 	k := es.ToPropertyKey(a, es.Argument(args, 1))
 	desc, ok := obj.GetOwnProperty(a, k)
 	if !ok {
@@ -196,7 +197,7 @@ func (objectConstructor) getOwnPropertyDescriptor(a *es.Agent, args []value.Valu
 }
 
 func (objectConstructor) getOwnPropertyDescriptors(a *es.Agent, args []value.Value) value.Value {
-	obj := es.ToObject(a, es.Argument(args, 0))
+	obj := es.ToObject(a, es.Argument(args, 0), "the obj of Object.getOwnPropertyDescriptors")
 	descriptors := es.NewObject(a, a.Realm().Intrinsic(es.ObjectPrototype))
 	for _, k := range obj.OwnPropertyKeys(a) {
 		a.Safepoint()
@@ -208,29 +209,29 @@ func (objectConstructor) getOwnPropertyDescriptors(a *es.Agent, args []value.Val
 }
 
 func (objectConstructor) getOwnPropertyNames(a *es.Agent, args []value.Value) value.Value {
-	keys := es.ToObject(a, es.Argument(args, 0)).OwnPropertyKeys(a)
+	keys := es.ToObject(a, es.Argument(args, 0), "the obj of Object.getOwnPropertyNames").OwnPropertyKeys(a)
 	return arrayOfKeys(a, slices.DeleteFunc(keys, value.Key.IsSymbol))
 }
 
 func (objectConstructor) getOwnPropertySymbols(a *es.Agent, args []value.Value) value.Value {
-	keys := es.ToObject(a, es.Argument(args, 0)).OwnPropertyKeys(a)
+	keys := es.ToObject(a, es.Argument(args, 0), "the obj of Object.getOwnPropertySymbols").OwnPropertyKeys(a)
 	return arrayOfKeys(a, slices.DeleteFunc(keys, func(k value.Key) bool { return !k.IsSymbol() }))
 }
 
 func (objectConstructor) getPrototypeOf(a *es.Agent, args []value.Value) value.Value {
-	return orNull(es.ToObject(a, es.Argument(args, 0)).GetPrototypeOf(a))
+	return orNull(es.ToObject(a, es.Argument(args, 0), "the obj of Object.getPrototypeOf").GetPrototypeOf(a))
 }
 
 func (objectConstructor) groupBy(a *es.Agent, args []value.Value) value.Value {
 	var keys []value.Key
 	groups := map[value.Key][]value.Value{}
-	es.GroupBy(a, es.Argument(args, 0), es.Argument(args, 1), "Object.groupBy", func(key, v value.Value) {
+	es.GroupBy(a, es.Argument(args, 0), es.Argument(args, 1), func(key, v value.Value) {
 		k := es.ToPropertyKey(a, key)
 		if _, ok := groups[k]; !ok {
 			keys = append(keys, k)
 		}
 		groups[k] = append(groups[k], v)
-	})
+	}, "the items of Object.groupBy", "the callback of Object.groupBy")
 	obj := es.NewObject(a, nil)
 	for _, k := range keys {
 		es.CreateDataPropertyOrThrow(a, obj, k, es.CreateArrayFromList(a, groups[k]).Value())
@@ -239,7 +240,7 @@ func (objectConstructor) groupBy(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (objectConstructor) hasOwn(a *es.Agent, args []value.Value) value.Value {
-	obj := es.ToObject(a, es.Argument(args, 0))
+	obj := es.ToObject(a, es.Argument(args, 0), "the obj of Object.hasOwn")
 	return value.Bool(es.HasOwnProperty(a, obj, es.ToPropertyKey(a, es.Argument(args, 1))))
 }
 
@@ -263,7 +264,7 @@ func (objectConstructor) isSealed(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (objectConstructor) keys(a *es.Agent, args []value.Value) value.Value {
-	keys, _ := es.EnumerableOwnProperties(a, es.ToObject(a, es.Argument(args, 0)), false)
+	keys, _ := es.EnumerableOwnProperties(a, es.ToObject(a, es.Argument(args, 0), "the obj of Object.keys"), false)
 	return arrayOfKeys(a, keys)
 }
 
@@ -280,7 +281,8 @@ func (objectConstructor) seal(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (objectConstructor) setPrototypeOf(a *es.Agent, args []value.Value) value.Value {
-	v, proto := es.RequireObjectCoercible(a, es.Argument(args, 0), ""), es.Argument(args, 1)
+	v := es.RequireObjectCoercible(a, es.Argument(args, 0), "", "the obj of Object.setPrototypeOf")
+	proto := es.Argument(args, 1)
 	requirePrototype(a, proto, "Object.setPrototypeOf")
 	if obj := es.ObjectOf(v); obj != nil && !obj.SetPrototypeOf(a, es.ObjectOf(proto)) {
 		throwFixedPrototype(a)
@@ -293,13 +295,14 @@ func throwFixedPrototype(a *es.Agent) {
 }
 
 func (objectConstructor) values(a *es.Agent, args []value.Value) value.Value {
-	_, values := es.EnumerableOwnProperties(a, es.ToObject(a, es.Argument(args, 0)), true)
+	_, values := es.EnumerableOwnProperties(a, es.ToObject(a, es.Argument(args, 0), "the obj of Object.values"), true)
 	return es.CreateArrayFromList(a, values).Value()
 }
 
 func (recv objectPrototype) hasOwnProperty(a *es.Agent, args []value.Value) value.Value {
 	k := es.ToPropertyKey(a, es.Argument(args, 0))
-	return value.Bool(es.HasOwnProperty(a, es.ToObject(a, recv.this), k))
+	obj := es.ToObject(a, recv.this, "the this value of Object.prototype.hasOwnProperty")
+	return value.Bool(es.HasOwnProperty(a, obj, k))
 }
 
 func (recv objectPrototype) isPrototypeOf(a *es.Agent, args []value.Value) value.Value {
@@ -307,7 +310,7 @@ func (recv objectPrototype) isPrototypeOf(a *es.Agent, args []value.Value) value
 	if target == nil {
 		return value.False()
 	}
-	obj := es.ToObject(a, recv.this)
+	obj := es.ToObject(a, recv.this, "the this value of Object.prototype.isPrototypeOf")
 	for {
 		a.Safepoint()
 		if target = target.GetPrototypeOf(a); target == nil {
@@ -321,7 +324,7 @@ func (recv objectPrototype) isPrototypeOf(a *es.Agent, args []value.Value) value
 
 func (recv objectPrototype) propertyIsEnumerable(a *es.Agent, args []value.Value) value.Value {
 	k := es.ToPropertyKey(a, es.Argument(args, 0))
-	desc, ok := es.ToObject(a, recv.this).GetOwnProperty(a, k)
+	desc, ok := es.ToObject(a, recv.this, "the this value of Object.prototype.propertyIsEnumerable").GetOwnProperty(a, k)
 	return value.Bool(ok && desc.Attrs&es.AttrEnumerable != 0)
 }
 
@@ -336,7 +339,7 @@ func (recv objectPrototype) toString(a *es.Agent, _ []value.Value) value.Value {
 	case recv.this.IsNull():
 		return goValue("[object Null]")
 	}
-	obj := es.ToObject(a, recv.this)
+	obj := es.ToObject(a, recv.this, "")
 	isArray := es.IsArray(a, obj.Value()) // Throws for a revoked proxy before the tag is read.
 	tag := obj.Get(a, keyToStringTag, obj.Value())
 	if !tag.IsString() {
@@ -370,12 +373,12 @@ func builtinTag(obj *es.Object, isArray bool) string {
 }
 
 func (recv objectPrototype) valueOf(a *es.Agent, _ []value.Value) value.Value {
-	return es.ToObject(a, recv.this).Value()
+	return es.ToObject(a, recv.this, "the this value of Object.prototype.valueOf").Value()
 }
 
 // getProto is the getter of __proto__.
 func (recv objectPrototype) getProto(a *es.Agent) value.Value {
-	return orNull(es.ToObject(a, recv.this).GetPrototypeOf(a))
+	return orNull(es.ToObject(a, recv.this, "the this value of Object.prototype.__proto__").GetPrototypeOf(a))
 }
 
 // setProto is the setter of __proto__.
@@ -395,7 +398,7 @@ func (recv objectPrototype) setProto(a *es.Agent, proto value.Value) {
 
 // defineGetter is __defineGetter__.
 func (recv objectPrototype) defineGetter(a *es.Agent, args []value.Value) value.Value {
-	obj := es.ToObject(a, recv.this)
+	obj := es.ToObject(a, recv.this, "the this value of Object.prototype.__defineGetter__")
 	getter := callable(a, es.Argument(args, 1), "the getter of Object.prototype.__defineGetter__")
 	es.DefinePropertyOrThrow(a, obj, es.ToPropertyKey(a, es.Argument(args, 0)), es.PropertyDescriptor{
 		Get: getter.Value(), Attrs: es.AttrEnumerable | es.AttrConfigurable,
@@ -406,7 +409,7 @@ func (recv objectPrototype) defineGetter(a *es.Agent, args []value.Value) value.
 
 // defineSetter is __defineSetter__.
 func (recv objectPrototype) defineSetter(a *es.Agent, args []value.Value) value.Value {
-	obj := es.ToObject(a, recv.this)
+	obj := es.ToObject(a, recv.this, "the this value of Object.prototype.__defineSetter__")
 	setter := callable(a, es.Argument(args, 1), "the setter of Object.prototype.__defineSetter__")
 	es.DefinePropertyOrThrow(a, obj, es.ToPropertyKey(a, es.Argument(args, 0)), es.PropertyDescriptor{
 		Set: setter.Value(), Attrs: es.AttrEnumerable | es.AttrConfigurable,
@@ -417,7 +420,8 @@ func (recv objectPrototype) defineSetter(a *es.Agent, args []value.Value) value.
 
 // lookupGetter is __lookupGetter__.
 func (recv objectPrototype) lookupGetter(a *es.Agent, args []value.Value) value.Value {
-	if desc, ok := recv.lookupProperty(a, es.Argument(args, 0)); ok && desc.IsAccessor() {
+	desc, ok := recv.lookupProperty(a, es.Argument(args, 0), "the this value of Object.prototype.__lookupGetter__")
+	if ok && desc.IsAccessor() {
 		return desc.Get
 	}
 	return value.Undefined()
@@ -425,15 +429,16 @@ func (recv objectPrototype) lookupGetter(a *es.Agent, args []value.Value) value.
 
 // lookupSetter is __lookupSetter__.
 func (recv objectPrototype) lookupSetter(a *es.Agent, args []value.Value) value.Value {
-	if desc, ok := recv.lookupProperty(a, es.Argument(args, 0)); ok && desc.IsAccessor() {
+	desc, ok := recv.lookupProperty(a, es.Argument(args, 0), "the this value of Object.prototype.__lookupSetter__")
+	if ok && desc.IsAccessor() {
 		return desc.Set
 	}
 	return value.Undefined()
 }
 
 // lookupProperty returns the property key of the this value, its own or the first that it inherits.
-func (recv objectPrototype) lookupProperty(a *es.Agent, key value.Value) (es.PropertyDescriptor, bool) {
-	obj := es.ToObject(a, recv.this)
+func (recv objectPrototype) lookupProperty(a *es.Agent, key value.Value, role string) (es.PropertyDescriptor, bool) {
+	obj := es.ToObject(a, recv.this, role)
 	k := es.ToPropertyKey(a, key)
 	for ; obj != nil; obj = obj.GetPrototypeOf(a) {
 		a.Safepoint()

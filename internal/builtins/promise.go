@@ -97,9 +97,9 @@ var promiseBuiltin = es.BuiltinClass{
 
 func (promiseConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget == nil {
-		a.ThrowTypeError(es.QuoteName("Promise") + " cannot be called without new")
+		es.ThrowConstructorCall(a, "Promise")
 	}
-	executor := callable(a, es.Argument(args, 0), "the executor of a promise")
+	executor := callable(a, es.Argument(args, 0), "the executor of Promise")
 	promise := es.NewPromise(a, es.GetPrototypeFromConstructor(a, newTarget, es.PromisePrototype))
 	resolve, reject := es.CreateResolvingFunctions(a, promise)
 	thrown := a.Catch(func() {
@@ -121,7 +121,7 @@ func (ctor promiseConstructor) all(a *es.Agent, args []value.Value) value.Value 
 			},
 			done: func() { elements.settle(a) },
 		}
-	})
+	}, "Promise.all")
 }
 
 func (ctor promiseConstructor) allSettled(a *es.Agent, args []value.Value) value.Value {
@@ -146,7 +146,7 @@ func (ctor promiseConstructor) allSettled(a *es.Agent, args []value.Value) value
 			},
 			done: func() { elements.settle(a) },
 		}
-	})
+	}, "Promise.allSettled")
 }
 
 func (ctor promiseConstructor) any(a *es.Agent, args []value.Value) value.Value {
@@ -163,7 +163,7 @@ func (ctor promiseConstructor) any(a *es.Agent, args []value.Value) value.Value 
 			},
 			done: func() { elements.settle(a) },
 		}
-	})
+	}, "Promise.any")
 }
 
 func (ctor promiseConstructor) race(a *es.Agent, args []value.Value) value.Value {
@@ -172,7 +172,7 @@ func (ctor promiseConstructor) race(a *es.Agent, args []value.Value) value.Value
 			each: func(promise value.Value) { es.Invoke(a, promise, keyThen, capability.Resolve, capability.Reject) },
 			done: func() {},
 		}
-	})
+	}, "Promise.race")
 }
 
 // promiseCombination is what is particular to one of the functions that combine promises. Of PerformPromiseAll,
@@ -186,12 +186,12 @@ type promiseCombination struct {
 // combine has the steps that the functions that combine promises share. They are those of the function itself, and the
 // loop over iterable of the abstract operation that it performs, for which start returns the rest.
 func (ctor promiseConstructor) combine(a *es.Agent, iterable value.Value,
-	start func(capability *es.PromiseCapability) promiseCombination,
+	start func(capability *es.PromiseCapability) promiseCombination, method string,
 ) value.Value {
 	capability := es.NewPromiseCapability(a, ctor.this)
 	es.IfAbruptRejectPromise(a, capability, func() {
-		promiseResolve := getPromiseResolve(a, es.ObjectOf(ctor.this))
-		rec := es.GetIterator(a, iterable, es.IteratorSync, "")
+		promiseResolve := getPromiseResolve(a, es.ObjectOf(ctor.this), method)
+		rec := es.GetIterator(a, iterable, es.IteratorSync, "", "the iterable of "+method)
 		combination := start(capability)
 		es.EachIteratorValue(a, rec, func(next value.Value, _ float64) bool {
 			combination.each(es.Call(a, promiseResolve, ctor.this, next))
@@ -203,8 +203,9 @@ func (ctor promiseConstructor) combine(a *es.Agent, iterable value.Value,
 }
 
 // getPromiseResolve is GetPromiseResolve.
-func getPromiseResolve(a *es.Agent, ctor *es.Object) value.Value {
-	return callable(a, ctor.Get(a, keyResolve, ctor.Value()), "the resolve method of the constructor").Value()
+func getPromiseResolve(a *es.Agent, ctor *es.Object, method string) value.Value {
+	return callable(a, ctor.Get(a, keyResolve, ctor.Value()),
+		`the property "resolve" of the this value of `+method).Value()
 }
 
 // resolveWith returns a function that resolves the promise of capability with an array.

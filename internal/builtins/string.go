@@ -145,7 +145,8 @@ func (stringConstructor) fromCodePoint(a *es.Agent, args []value.Value) value.Va
 		a.Safepoint()
 		codePoint := es.ToNumber(a, next)
 		if codePoint != math.Trunc(codePoint) || codePoint < 0 || codePoint > unicode.MaxRune {
-			a.ThrowRangeError(es.NotA("the code point", next, "an integer from 0 to 0x10FFFF"))
+			a.ThrowRangeError(
+				es.NotA("an element of the code points of String.fromCodePoint", next, "an integer from 0 to 0x10FFFF"))
 		}
 		builder.AddRune(rune(codePoint))
 	}
@@ -153,8 +154,8 @@ func (stringConstructor) fromCodePoint(a *es.Agent, args []value.Value) value.Va
 }
 
 func (stringConstructor) raw(a *es.Agent, args []value.Value) value.Value {
-	cooked := es.ToObject(a, es.Argument(args, 0))
-	literals := es.ToObject(a, cooked.Get(a, keyRaw, cooked.Value()))
+	cooked := es.ToObject(a, es.Argument(args, 0), "the template of String.raw")
+	literals := es.ToObject(a, cooked.Get(a, keyRaw, cooked.Value()), `the property "raw" of the template of String.raw`)
 	literalCount := es.LengthOfArrayLike(a, literals)
 	var builder value.Builder
 	for nextIndex := 0; float64(nextIndex) < literalCount; nextIndex++ {
@@ -211,7 +212,7 @@ func (s stringPrototype) concat(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (s stringPrototype) endsWith(a *es.Agent, args []value.Value) value.Value {
-	searchString := requireNoRegExp(a, es.Argument(args, 0))
+	searchString := requireNoRegExp(a, es.Argument(args, 0), "the search string of String.prototype.endsWith")
 	end := float64(s.Len())
 	if endPosition := es.Argument(args, 1); !endPosition.IsUndefined() {
 		end = clamp(es.ToIntegerOrInfinity(a, endPosition), end)
@@ -220,15 +221,15 @@ func (s stringPrototype) endsWith(a *es.Agent, args []value.Value) value.Value {
 }
 
 // requireNoRegExp returns the string of a search value, and throws TypeError for a regular expression.
-func requireNoRegExp(a *es.Agent, searchValue value.Value) value.String {
+func requireNoRegExp(a *es.Agent, searchValue value.Value, role string) value.String {
 	if isRegExp(a, searchValue) {
-		a.ThrowTypeError("the string to search for must not be a regular expression")
+		a.ThrowTypeError(role + " must not be a regular expression")
 	}
 	return es.ToString(a, searchValue)
 }
 
 func (s stringPrototype) includes(a *es.Agent, args []value.Value) value.Value {
-	searchString := requireNoRegExp(a, es.Argument(args, 0))
+	searchString := requireNoRegExp(a, es.Argument(args, 0), "the search string of String.prototype.includes")
 	start := clamp(es.ToIntegerOrInfinity(a, es.Argument(args, 1)), float64(s.Len()))
 	return value.Bool(s.IndexOf(searchString, int(start)) >= 0)
 }
@@ -272,7 +273,7 @@ func (s stringPrototype) normalize(a *es.Agent, args []value.Value) value.Value 
 		case "NFKD":
 			form = ucd.NFKD
 		default:
-			a.ThrowRangeError("the normalization form must be NFC, NFD, NFKC or NFKD")
+			a.ThrowRangeError("the form of String.prototype.normalize must be NFC, NFD, NFKC or NFKD")
 		}
 	}
 	return normalized(a, s.String, form).Value()
@@ -353,7 +354,7 @@ func (s stringPrototype) slice(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (s stringPrototype) startsWith(a *es.Agent, args []value.Value) value.Value {
-	searchString := requireNoRegExp(a, es.Argument(args, 0))
+	searchString := requireNoRegExp(a, es.Argument(args, 0), "the search string of String.prototype.startsWith")
 	start := clamp(es.ToIntegerOrInfinity(a, es.Argument(args, 1)), float64(s.Len()))
 	return value.Bool(s.HasAt(searchString, int(start)))
 }

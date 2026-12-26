@@ -67,7 +67,7 @@ func requireWeakKey(a *es.Agent, k value.Value, role string) {
 // prototype.
 func requirePrototype(a *es.Agent, proto value.Value, name string) {
 	if !proto.IsObject() && !proto.IsNull() {
-		a.ThrowTypeError(es.NotA("the prototype of "+name, proto, "an object or null"))
+		a.ThrowTypeError(es.NotA("the proto of "+name, proto, "an object or null"))
 	}
 }
 

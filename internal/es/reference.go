@@ -32,7 +32,7 @@ func ReferenceBaseObject(a *Agent, base, key value.Value, name string, use BaseU
 	if base.IsNullish() {
 		throwUseNullish(a, base, key, name, use)
 	}
-	return ToObject(a, base)
+	return ToObject(a, base, "")
 }
 
 func throwUseNullish(a *Agent, base, key value.Value, name string, use BaseUse) {

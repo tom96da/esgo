@@ -65,7 +65,7 @@ func (args *argList) eval(frm *frame) []value.Value {
 		case spreadNone:
 			values = append(values, v)
 		case spreadIterate:
-			rec := es.GetIterator(frm.agent, v, es.IteratorSync, args.names[i])
+			rec := es.GetIterator(frm.agent, v, es.IteratorSync, args.names[i], "")
 			values = append(values, es.IteratorToList(frm.agent, rec)...)
 		case spreadList:
 			values = append(values, internalList(v)...)
@@ -133,7 +133,7 @@ func callWith(frm *frame, f, this value.Value, args *argList, name string) value
 	list := args.eval(frm)
 	o := es.ObjectOf(f)
 	if o == nil || !o.IsCallable() {
-		es.ThrowNotCallable(a, name, f)
+		es.ThrowNotCallable(a, name, "", f)
 	}
 	var v value.Value
 	if fn := es.FunctionOf(o); fn != nil {
@@ -154,7 +154,7 @@ func (cp *compiler) newExpr(node *ir.New) expr {
 		list := args.eval(frm)
 		o := es.ObjectOf(f)
 		if o == nil || !o.IsConstructor() {
-			es.ThrowNotConstructor(a, name, f)
+			es.ThrowNotConstructor(a, name, "", f)
 		}
 		v := es.Construct(a, o, list, nil)
 		a.Stack.Release(mark)

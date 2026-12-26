@@ -42,8 +42,8 @@ var uint8ArrayMethods = es.Methods[uint8Array]{
 }
 
 func (typedArrayConstructor) fromBase64(a *es.Agent, args []value.Value) value.Value {
-	text := encodedText(a, args)
-	url, handling := base64Options(a, args)
+	text := encodedText(a, args, "Uint8Array.fromBase64")
+	url, handling := base64Options(a, args, "Uint8Array.fromBase64")
 	const bytesOfChunk = 3
 	into := es.CreateByteDataBlock(a, float64((text.Len()/digitsOfChunk+1)*bytesOfChunk))
 	result := fromBase64(a, text, url, handling, into[:0])
@@ -51,37 +51,37 @@ func (typedArrayConstructor) fromBase64(a *es.Agent, args []value.Value) value.V
 }
 
 func (typedArrayConstructor) fromHex(a *es.Agent, args []value.Value) value.Value {
-	text := encodedText(a, args)
+	text := encodedText(a, args, "Uint8Array.fromHex")
 	result := fromHex(a, text, es.CreateByteDataBlock(a, float64(text.Len()/hexOfByte))[:0])
 	return result.newUint8Array(a)
 }
 
 // encodedText returns the first argument, and throws TypeError when it is no string.
-func encodedText(a *es.Agent, args []value.Value) value.String {
+func encodedText(a *es.Agent, args []value.Value, name string) value.String {
 	text := es.Argument(args, 0)
 	if !text.IsString() {
-		a.ThrowTypeError(es.NotA("the argument", text, "a string"))
+		a.ThrowTypeError(es.NotA("the string of "+name, text, "a string"))
 	}
 	return text.Str()
 }
 
 // base64Options returns whether the alphabet is base64url and the handling of the last chunk, from the second argument.
-func base64Options(a *es.Agent, args []value.Value) (bool, lastChunkHandling) {
-	options := es.GetOptionsObject(a, es.Argument(args, 1))
-	url := alphabetOption(a, options)
+func base64Options(a *es.Agent, args []value.Value, name string) (bool, lastChunkHandling) {
+	options := es.GetOptionsObject(a, es.Argument(args, 1), name)
+	url := alphabetOption(a, options, name)
 	handling := es.GetStringOption(a, options, keyLastChunkHandling,
-		string(lastChunkLoose), string(lastChunkStrict), string(lastChunkStopBeforePartial))
+		[]string{string(lastChunkLoose), string(lastChunkStrict), string(lastChunkStopBeforePartial)}, name)
 	return url, lastChunkHandling(handling)
 }
 
 // alphabetOption reports whether the alphabet is base64url.
-func alphabetOption(a *es.Agent, options *es.Object) bool {
-	return es.GetStringOption(a, options, keyAlphabet, "base64", "base64url") == "base64url"
+func alphabetOption(a *es.Agent, options *es.Object, name string) bool {
+	return es.GetStringOption(a, options, keyAlphabet, []string{"base64", "base64url"}, name) == "base64url"
 }
 
 func (ta uint8Array) setFromBase64(a *es.Agent, args []value.Value) value.Value {
-	text := encodedText(a, args)
-	url, handling := base64Options(a, args)
+	text := encodedText(a, args, "Uint8Array.prototype.setFromBase64")
+	url, handling := base64Options(a, args, "Uint8Array.prototype.setFromBase64")
 	ta.validate(a)
 	elements, _ := ta.Elements()
 	result := fromBase64(a, text, url, handling, elements[:0:len(elements)])
@@ -89,7 +89,7 @@ func (ta uint8Array) setFromBase64(a *es.Agent, args []value.Value) value.Value 
 }
 
 func (ta uint8Array) setFromHex(a *es.Agent, args []value.Value) value.Value {
-	text := encodedText(a, args)
+	text := encodedText(a, args, "Uint8Array.prototype.setFromHex")
 	ta.validate(a)
 	elements, _ := ta.Elements()
 	result := fromHex(a, text, elements[:0:len(elements)])
@@ -97,9 +97,9 @@ func (ta uint8Array) setFromHex(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (ta uint8Array) toBase64(a *es.Agent, args []value.Value) value.Value {
-	options := es.GetOptionsObject(a, es.Argument(args, 0))
+	options := es.GetOptionsObject(a, es.Argument(args, 0), "Uint8Array.prototype.toBase64")
 	encoding := base64.StdEncoding
-	if alphabetOption(a, options) {
+	if alphabetOption(a, options, "Uint8Array.prototype.toBase64") {
 		encoding = base64.URLEncoding
 	}
 	if es.ToBoolean(options.Get(a, keyOmitPadding, options.Value())) {

@@ -54,7 +54,7 @@ func ToPrimitive(a *Agent, val value.Value, hint Hint) value.Value {
 	if obj == nil {
 		return val
 	}
-	exotic := GetMethod(a, val, value.AtomKey(value.SymbolToPrimitive.Symbol()))
+	exotic := GetMethod(a, val, value.AtomKey(value.SymbolToPrimitive.Symbol()), "", "", nil)
 	if exotic.IsUndefined() {
 		if hint == HintDefault {
 			hint = HintNumber
@@ -223,11 +223,12 @@ func ThrowInvalidStringLength(a *Agent) { a.ThrowRangeError("invalid string leng
 
 // ToObject returns the object of val, wrapping a primitive in the current realm, and throws TypeError for undefined
 // and null.
-func ToObject(a *Agent, val value.Value) *Object {
+// ToObject names val in a message by role.
+func ToObject(a *Agent, val value.Value, role string) *Object {
 	r := a.realm
 	switch val.Kind() {
 	case value.KindUndefined, value.KindNull:
-		a.ThrowTypeError(NotA("", val, "an object"))
+		a.ThrowTypeError(NotA(role, val, "a value that converts to an object"))
 	case value.KindBoolean:
 		return newWrapper(a, r.Intrinsic(BooleanPrototype), booleanKind, val)
 	case value.KindNumber:
@@ -290,11 +291,11 @@ func ToClampedIndex(a *Agent, val value.Value, length float64) float64 {
 	return min(max(ToAbsoluteIndex(a, val, length), 0), length)
 }
 
-// RequireObjectCoercible returns val, and throws TypeError if it is undefined or null. The source names val name
-// unless it is empty.
-func RequireObjectCoercible(a *Agent, val value.Value, name string) value.Value {
+// RequireObjectCoercible returns val, and throws TypeError if it is undefined or null. A message names val by its
+// source name, or by its role when the source gives it none.
+func RequireObjectCoercible(a *Agent, val value.Value, name, role string) value.Value {
 	if val.IsNullish() {
-		a.ThrowTypeError(NotA(NameOr(name, ""), val, "an object"))
+		a.ThrowTypeError(NotA(NameOr(name, role), val, "a value that converts to an object"))
 	}
 	return val
 }

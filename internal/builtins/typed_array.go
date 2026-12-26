@@ -95,11 +95,11 @@ func (typedArrayIntrinsic) construct(a *es.Agent, _ []value.Value, _ *es.Object)
 
 func (ctor typedArrayIntrinsic) from(a *es.Agent, args []value.Value) value.Value {
 	source, mapper, thisArg := es.Argument(args, 0), es.Argument(args, 1), es.Argument(args, 2)
-	newTarget := ctor.constructor(a)
+	newTarget := ctor.constructor(a, "%TypedArray%.from")
 	if !mapper.IsUndefined() {
-		callable(a, mapper, "the mapping function of TypedArray.from")
+		callable(a, mapper, "the mapper of %TypedArray%.from")
 	}
-	elements := elementsOf(a, source)
+	elements := elementsOf(a, source, "the source of %TypedArray%.from")
 	target := typedArrayCreateFromConstructor(a, newTarget, value.Number(elements.length))
 	for k := 0; float64(k) < elements.length; k++ {
 		a.Safepoint()
@@ -112,11 +112,11 @@ func (ctor typedArrayIntrinsic) from(a *es.Agent, args []value.Value) value.Valu
 	return target.Value()
 }
 
-// constructor throws TypeError when the this value is no constructor.
-func (ctor typedArrayIntrinsic) constructor(a *es.Agent) *es.Object {
+// constructor throws TypeError when the this value of the function called name is no constructor.
+func (ctor typedArrayIntrinsic) constructor(a *es.Agent, name string) *es.Object {
 	obj := es.ObjectOf(ctor.this)
 	if obj == nil || !obj.IsConstructor() {
-		es.ThrowNotConstructor(a, "", ctor.this)
+		es.ThrowNotConstructor(a, "", "the this value of "+name, ctor.this)
 	}
 	return obj
 }
@@ -129,13 +129,13 @@ type sourceElements struct {
 	length    float64
 }
 
-// elementsOf reads the whole list when source is iterable.
-func elementsOf(a *es.Agent, source value.Value) sourceElements {
-	if usingIterator := es.GetMethod(a, source, keyIterator); !usingIterator.IsUndefined() {
+// elementsOf reads the whole list when source is iterable. A message names source by role.
+func elementsOf(a *es.Agent, source value.Value, role string) sourceElements {
+	if usingIterator := es.GetMethod(a, source, keyIterator, "", role, nil); !usingIterator.IsUndefined() {
 		list := es.IteratorToList(a, es.GetIteratorFromMethod(a, source, usingIterator))
 		return sourceElements{list: list, length: float64(len(list))}
 	}
-	arrayLike := es.ToObject(a, source)
+	arrayLike := es.ToObject(a, source, "")
 	return sourceElements{arrayLike: arrayLike, length: es.LengthOfArrayLike(a, arrayLike)}
 }
 
@@ -147,7 +147,7 @@ func (e *sourceElements) get(a *es.Agent, k int) value.Value {
 }
 
 func (ctor typedArrayIntrinsic) of(a *es.Agent, args []value.Value) value.Value {
-	target := typedArrayCreateFromConstructor(a, ctor.constructor(a), value.Number(float64(len(args))))
+	target := typedArrayCreateFromConstructor(a, ctor.constructor(a, "%TypedArray%.of"), value.Number(float64(len(args))))
 	for k, v := range args {
 		a.Safepoint()
 		target.SetElement(a, k, v)
@@ -199,7 +199,7 @@ func requireSameContent(a *es.Agent, t, other es.ElementType) {
 func (ta typedArray) validate(a *es.Agent) int {
 	length, ok := ta.Length()
 	if !ok {
-		a.ThrowTypeError("the TypedArray is out of the bounds of its ArrayBuffer, or that is detached")
+		a.ThrowTypeError("the ArrayBuffer of the TypedArray is detached or too small for it")
 	}
 	return length
 }

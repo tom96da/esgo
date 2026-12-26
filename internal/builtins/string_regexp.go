@@ -21,12 +21,12 @@ func asStringCoercible(_ *es.Agent, v value.Value) (stringCoercible, bool) {
 }
 
 // callPattern calls the method k of pattern with args when pattern is an object that has one, and reports whether it
-// did.
-func callPattern(a *es.Agent, pattern value.Value, k value.Key, args ...value.Value) (value.Value, bool) {
+// did. A message names pattern by role.
+func callPattern(a *es.Agent, pattern value.Value, k value.Key, role string, args ...value.Value) (value.Value, bool) {
 	if !pattern.IsObject() {
 		return value.Undefined(), false
 	}
-	method := es.GetMethod(a, pattern, k)
+	method := es.GetMethod(a, pattern, k, "", role, nil)
 	if method.IsUndefined() {
 		return value.Undefined(), false
 	}
@@ -34,16 +34,14 @@ func callPattern(a *es.Agent, pattern value.Value, k value.Key, args ...value.Va
 }
 
 // requireGlobal throws TypeError when pattern is a regular expression without the g flag.
-func requireGlobal(a *es.Agent, pattern value.Value, method string) {
+func requireGlobal(a *es.Agent, pattern value.Value, role string) {
 	if !pattern.IsObject() || !isRegExp(a, pattern) {
 		return
 	}
 	flags := es.ObjectOf(pattern).Get(a, keyFlags, pattern)
-	if flags.IsNullish() {
-		a.ThrowTypeError(es.NotA("the flags of the regular expression", flags, "a string"))
-	}
+	es.RequireObjectCoercible(a, flags, "", `the property "flags" of `+role)
 	if !strings.Contains(es.ToString(a, flags).ToWTF8(), "g") {
-		a.ThrowTypeError("the regular expression of " + method + " has no g flag")
+		a.ThrowTypeError(role + " has no g flag")
 	}
 }
 
@@ -54,22 +52,27 @@ func invokeRegExp(a *es.Agent, k value.Key, s value.String, pattern, flags value
 }
 
 func (recv stringCoercible) match(a *es.Agent, args []value.Value) value.Value {
-	if v, ok := callPattern(a, es.Argument(args, 0), keyMatch, recv.this); ok {
+	v, ok := callPattern(a, es.Argument(args, 0), keyMatch, "the regexp or pattern of String.prototype.match", recv.this)
+	if ok {
 		return v
 	}
 	return invokeRegExp(a, keyMatch, es.ToString(a, recv.this), es.Argument(args, 0), value.Undefined())
 }
 
 func (recv stringCoercible) matchAll(a *es.Agent, args []value.Value) value.Value {
-	requireGlobal(a, es.Argument(args, 0), "String.prototype.matchAll")
-	if v, ok := callPattern(a, es.Argument(args, 0), keyMatchAll, recv.this); ok {
+	requireGlobal(a, es.Argument(args, 0), "the regexp or pattern of String.prototype.matchAll")
+	v, ok := callPattern(a, es.Argument(args, 0), keyMatchAll, "the regexp or pattern of String.prototype.matchAll",
+		recv.this)
+	if ok {
 		return v
 	}
 	return invokeRegExp(a, keyMatchAll, es.ToString(a, recv.this), es.Argument(args, 0), goValue("g"))
 }
 
 func (recv stringCoercible) replace(a *es.Agent, args []value.Value) value.Value {
-	if v, ok := callPattern(a, es.Argument(args, 0), keyReplace, recv.this, es.Argument(args, 1)); ok {
+	v, ok := callPattern(a, es.Argument(args, 0), keyReplace, "the search value of String.prototype.replace", recv.this,
+		es.Argument(args, 1))
+	if ok {
 		return v
 	}
 	s := es.ToString(a, recv.this)
@@ -89,8 +92,10 @@ func (recv stringCoercible) replace(a *es.Agent, args []value.Value) value.Value
 }
 
 func (recv stringCoercible) replaceAll(a *es.Agent, args []value.Value) value.Value {
-	requireGlobal(a, es.Argument(args, 0), "String.prototype.replaceAll")
-	if v, ok := callPattern(a, es.Argument(args, 0), keyReplace, recv.this, es.Argument(args, 1)); ok {
+	requireGlobal(a, es.Argument(args, 0), "the search value of String.prototype.replaceAll")
+	v, ok := callPattern(a, es.Argument(args, 0), keyReplace, "the search value of String.prototype.replaceAll",
+		recv.this, es.Argument(args, 1))
+	if ok {
 		return v
 	}
 	s := es.ToString(a, recv.this)
@@ -121,14 +126,17 @@ func (recv stringCoercible) replaceAll(a *es.Agent, args []value.Value) value.Va
 }
 
 func (recv stringCoercible) search(a *es.Agent, args []value.Value) value.Value {
-	if v, ok := callPattern(a, es.Argument(args, 0), keySearch, recv.this); ok {
+	v, ok := callPattern(a, es.Argument(args, 0), keySearch, "the regexp or pattern of String.prototype.search", recv.this)
+	if ok {
 		return v
 	}
 	return invokeRegExp(a, keySearch, es.ToString(a, recv.this), es.Argument(args, 0), value.Undefined())
 }
 
 func (recv stringCoercible) split(a *es.Agent, args []value.Value) value.Value {
-	if v, ok := callPattern(a, es.Argument(args, 0), keySplit, recv.this, es.Argument(args, 1)); ok {
+	v, ok := callPattern(a, es.Argument(args, 0), keySplit, "the separator of String.prototype.split", recv.this,
+		es.Argument(args, 1))
+	if ok {
 		return v
 	}
 	s := es.ToString(a, recv.this)
@@ -200,7 +208,7 @@ func (r *replacer) replacement(a *es.Agent, match *matchedText) value.String {
 	if r.function.IsUndefined() {
 		groups := match.groups
 		if !groups.IsUndefined() {
-			groups = es.ToObject(a, groups).Value()
+			groups = es.ToObject(a, groups, `the property "groups" of the result of the exec method`).Value()
 		}
 		return r.getSubstitution(a, match, es.ObjectOf(groups))
 	}

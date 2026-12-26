@@ -47,13 +47,13 @@ func (dc *DisposeCapability) AddDisposableResource(a *Agent, val value.Value, as
 	}
 	r := &DisposableResource{value: val, Async: async}
 	if async {
-		r.method = GetMethod(a, val, keyAsyncDispose)
+		r.method = GetMethod(a, val, keyAsyncDispose, name, "the value of using", nil)
 		if r.method.IsUndefined() {
-			r.method = GetMethod(a, val, keyDispose)
+			r.method = GetMethod(a, val, keyDispose, name, "the value of using", nil)
 			r.wrapSync = true
 		}
 	} else {
-		r.method = GetMethod(a, val, keyDispose)
+		r.method = GetMethod(a, val, keyDispose, name, "the value of using", nil)
 	}
 	if r.method.IsUndefined() {
 		a.ThrowTypeError(NameOr(name, "the value of using") + " has no dispose method")

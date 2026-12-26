@@ -52,7 +52,7 @@ var weakSetBuiltin = es.BuiltinClass{
 
 func (weakSetConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget == nil {
-		a.ThrowTypeError(es.QuoteName("WeakSet") + " cannot be called without new")
+		es.ThrowConstructorCall(a, "WeakSet")
 	}
 	proto := es.GetPrototypeFromConstructor(a, newTarget, es.WeakSetPrototype)
 	obj := es.Create(a, proto, weakSetKind, &weakSetObject{})
@@ -60,8 +60,10 @@ func (weakSetConstructor) construct(a *es.Agent, args []value.Value, newTarget *
 	if iterable.IsNullish() {
 		return obj.Value()
 	}
-	adder := callable(a, obj.Get(a, keyAdd, obj.Value()), "the add method of the WeakSet")
-	addValuesFromIterable(a, iterable, func(v value.Value) { es.Call(a, adder.Value(), obj.Value(), v) })
+	adder := callable(a, obj.Get(a, keyAdd, obj.Value()), `the property "add" of the WeakSet`)
+	addValuesFromIterable(a, iterable, "the iterable of WeakSet", func(v value.Value) {
+		es.Call(a, adder.Value(), obj.Value(), v)
+	})
 	return obj.Value()
 }
 

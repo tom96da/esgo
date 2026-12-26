@@ -30,14 +30,17 @@ type zipSteps struct {
 
 // zipOptions returns the iterables and the options of a zip, whose padding is undefined or an object.
 func zipOptions(a *es.Agent, args []value.Value, name string) (*es.Object, string, value.Value) {
-	iterables := requireObject(a, es.Argument(args, 0), "the argument of "+name)
-	options := es.GetOptionsObject(a, es.Argument(args, 1))
-	mode := es.GetStringOption(a, options, keyMode, zipShortest, zipLongest, zipStrict)
+	iterables := es.ObjectOf(es.Argument(args, 0))
+	if iterables == nil {
+		requireObject(a, es.Argument(args, 0), "the iterables of "+name) // Avoids joining a role for a check that passes.
+	}
+	options := es.GetOptionsObject(a, es.Argument(args, 1), name)
+	mode := es.GetStringOption(a, options, keyMode, []string{zipShortest, zipLongest, zipStrict}, name)
 	padding := value.Undefined()
 	if mode == zipLongest {
 		padding = options.Get(a, keyPadding, options.Value())
-		if !padding.IsUndefined() {
-			requireObject(a, padding, "the padding of "+name)
+		if !padding.IsUndefined() && !padding.IsObject() {
+			requireObject(a, padding, "the padding option of "+name) // Avoids joining a role for a check that passes.
 		}
 	}
 	return iterables, mode, padding
@@ -48,7 +51,7 @@ func (iteratorConstructor) zip(a *es.Agent, args []value.Value) value.Value {
 	steps := &zipSteps{mode: mode, finishResults: func(a *es.Agent, results []value.Value) value.Value {
 		return es.CreateArrayFromList(a, results).Value()
 	}}
-	inputIter := es.GetIterator(a, iterables.Value(), es.IteratorSync, "")
+	inputIter := es.GetIterator(a, iterables.Value(), es.IteratorSync, "", "the iterables of Iterator.zip")
 	open := []*es.IteratorRecord{inputIter}
 	thrown := a.Catch(func() {
 		for {
@@ -57,7 +60,8 @@ func (iteratorConstructor) zip(a *es.Agent, args []value.Value) value.Value {
 			if !ok {
 				break
 			}
-			open = append(open, es.GetIteratorFlattenable(a, next, es.RejectPrimitives))
+			iter := es.GetIteratorFlattenable(a, next, es.RejectPrimitives, "an element of the iterables of Iterator.zip", nil)
+			open = append(open, iter)
 		}
 		if mode == zipLongest {
 			steps.padding = paddingFromIterable(a, paddingOption, len(open)-1)
@@ -78,7 +82,7 @@ func paddingFromIterable(a *es.Agent, iterable value.Value, count int) []value.V
 	if iterable.IsUndefined() {
 		return padding
 	}
-	rec := es.GetIterator(a, iterable, es.IteratorSync, "")
+	rec := es.GetIterator(a, iterable, es.IteratorSync, "", "the padding option of Iterator.zip")
 	for i := range padding {
 		a.Safepoint()
 		next, ok := es.IteratorStepValue(a, rec)
@@ -114,7 +118,8 @@ func (iteratorConstructor) zipKeyed(a *es.Agent, args []value.Value) value.Value
 				continue
 			}
 			keys = append(keys, k)
-			open = append(open, es.GetIteratorFlattenable(a, v, es.RejectPrimitives))
+			iter := es.GetIteratorFlattenable(a, v, es.RejectPrimitives, "the iterables of Iterator.zipKeyed", &k)
+			open = append(open, iter)
 		}
 		if mode == zipLongest {
 			steps.padding = paddingFromObject(a, paddingOption, keys)

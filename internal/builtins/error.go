@@ -261,7 +261,8 @@ var aggregateErrorBuiltin = es.BuiltinClass{
 func (aggregateErrorConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	kind := errorConstructor{es.AggregateErrorConstructor, es.AggregateErrorPrototype}
 	obj := kind.create(a, es.Argument(args, 1), es.Argument(args, 2), newTarget)
-	errors := es.IteratorToList(a, es.GetIterator(a, es.Argument(args, 0), es.IteratorSync, ""))
+	rec := es.GetIterator(a, es.Argument(args, 0), es.IteratorSync, "", "the errors of AggregateError")
+	errors := es.IteratorToList(a, rec)
 	es.CreateNonEnumerableDataPropertyOrThrow(a, obj, keyErrors, es.CreateArrayFromList(a, errors).Value())
 	return obj.Value()
 }

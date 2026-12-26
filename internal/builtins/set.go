@@ -35,18 +35,27 @@ type setRecord struct {
 
 // getSetRecord is GetSetRecord for the argument of the method called name.
 func getSetRecord(a *es.Agent, arg value.Value, name string) setRecord {
-	obj := requireObject(a, arg, "the argument of "+name)
+	obj := es.ObjectOf(arg)
+	if obj == nil {
+		requireObject(a, arg, "the other of "+name) // Avoids joining a role for a check that passes.
+	}
 	size := es.ToNumber(a, obj.Get(a, keySize, arg))
 	if math.IsNaN(size) {
-		a.ThrowTypeError("the size of the argument of " + name + " is not a number")
+		a.ThrowTypeError(`the property "size" of the other of ` + name + " is not a number")
 	}
 	size = es.ToIntegerOrInfinity(a, value.Number(size))
 	if size < 0 {
-		a.ThrowRangeError("the size of the argument of " + name + " is negative")
+		a.ThrowRangeError(`the property "size" of the other of ` + name + " is negative")
 	}
-	has := callable(a, obj.Get(a, keyHas, arg), "the has method of the argument of "+name)
-	keys := callable(a, obj.Get(a, keyKeys, arg), "the keys method of the argument of "+name)
-	return setRecord{setObject: arg, size: size, has: has.Value(), keys: keys.Value()}
+	has := obj.Get(a, keyHas, arg)
+	if !es.IsCallable(has) {
+		callable(a, has, `the property "has" of the other of `+name) // Avoids joining a role for a check that passes.
+	}
+	keys := obj.Get(a, keyKeys, arg)
+	if !es.IsCallable(keys) {
+		callable(a, keys, `the property "keys" of the other of `+name) // Avoids joining a role for a check that passes.
+	}
+	return setRecord{setObject: arg, size: size, has: has, keys: keys}
 }
 
 // callHas returns what the has method says of v.
@@ -127,21 +136,23 @@ var setBuiltin = es.BuiltinClass{
 
 func (setConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
 	if newTarget == nil {
-		a.ThrowTypeError(es.QuoteName("Set") + " cannot be called without new")
+		es.ThrowConstructorCall(a, "Set")
 	}
 	obj := es.Create(a, es.GetPrototypeFromConstructor(a, newTarget, es.SetPrototype), setKind, &setObject{})
 	iterable := es.Argument(args, 0)
 	if iterable.IsNullish() {
 		return obj.Value()
 	}
-	adder := callable(a, obj.Get(a, keyAdd, obj.Value()), "the add method of the Set")
-	addValuesFromIterable(a, iterable, func(v value.Value) { es.Call(a, adder.Value(), obj.Value(), v) })
+	adder := callable(a, obj.Get(a, keyAdd, obj.Value()), `the property "add" of the Set`)
+	addValuesFromIterable(a, iterable, "the iterable of Set", func(v value.Value) {
+		es.Call(a, adder.Value(), obj.Value(), v)
+	})
 	return obj.Value()
 }
 
 // addValuesFromIterable gives add each value of iterable, and closes the iterator when add throws.
-func addValuesFromIterable(a *es.Agent, iterable value.Value, add func(v value.Value)) {
-	rec := es.GetIterator(a, iterable, es.IteratorSync, "")
+func addValuesFromIterable(a *es.Agent, iterable value.Value, role string, add func(v value.Value)) {
+	rec := es.GetIterator(a, iterable, es.IteratorSync, "", role)
 	es.EachIteratorValue(a, rec, func(next value.Value, _ float64) bool {
 		add(next)
 		return true
