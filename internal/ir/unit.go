@@ -74,27 +74,29 @@ type Module struct {
 	Funcs           []FuncInit // The hoisted function declarations, whose targets are RefCell.
 	Templates       []*Template
 	Body            *Function // A FuncModule, which is async when it has top-level await.
+
+	byKey map[string]*ModuleBinding // Avoids a search of the bindings for each reference.
 }
 
 // HasTopLevelAwait reports whether the body is async, which only top-level await makes it.
 func (m *Module) HasTopLevelAwait() bool { return m.Body != nil && m.Body.Async }
 
-// Binding returns the binding with the key k, and nil if there is none.
-func (m *Module) Binding(k string) *ModuleBinding {
-	for _, c := range m.Bindings {
-		if c.Key == k {
-			return c
-		}
+func (m *Module) AddBinding(b *ModuleBinding) {
+	if m.byKey == nil {
+		m.byKey = map[string]*ModuleBinding{}
 	}
-	return nil
+	m.Bindings = append(m.Bindings, b)
+	m.byKey[b.Key] = b
 }
+
+func (m *Module) Binding(k string) *ModuleBinding { return m.byKey[k] }
 
 // Eval is eval code.
 type Eval struct {
 	File        string
 	Strict      bool
 	Direct      bool
-	VarNames    []string   // The var-scoped names, functions included, created in the variable environment.
+	VarNames    []string   // The var-declared names that are not functions.
 	Funcs       []FuncInit // The functions to initialize, whose targets resolve into the variable environment.
 	AnnexBNames []string   // Functions in blocks made variables where the environment allows (B.3.2).
 	Templates   []*Template

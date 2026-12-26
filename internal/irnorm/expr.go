@@ -72,6 +72,10 @@ func (n *normer) expr(expr ir.Expr) ir.Expr {
 		node.X = n.expr(node.X)
 		return n.store(node)
 	case *ir.OpCall:
+		if node.Op == ir.OpSubstitutionTemplate {
+			n.template(node)
+			break
+		}
 		n.list(n.opOps(node), false)
 	}
 	return expr
@@ -430,6 +434,33 @@ func classCaptures(c *ir.Class, in func(ir.Ref) bool) bool {
 		}
 	}
 	return false
+}
+
+// When a substitution after the second suspends, template joins the TemplateMiddleList before it into one string at
+// each of its steps, which the operation then takes as the substitution of an empty middle.
+func (n *normer) template(call *ir.OpCall) {
+	const second = 3 // The index of the second substitution, after the head, the first substitution and a middle.
+	parts := call.Args
+	last := len(parts) - 1
+	for !n.suspends(parts[last]) {
+		last--
+	}
+	if last <= second {
+		n.list(n.opOps(call), false)
+		return
+	}
+	p := call.P
+	parts[1] = n.spill(n.expr(parts[1]))
+	rest := n.temp(p)
+	var joined ir.Expr = str("", p)
+	for i := second; i < last; i += 2 {
+		// Keeps a string past the longest one from throwing after the parts that follow it, as each step of the
+		// Evaluation of TemplateMiddleList joins its substitution before the next is evaluated.
+		n.emitExpr(set(use(rest, p), op(ir.OpSubstitutionTemplate, p, joined, parts[i-1], n.expr(parts[i])), p))
+		joined = use(rest, p)
+	}
+	parts[last] = n.expr(parts[last])
+	call.Args = append([]ir.Expr{parts[0], parts[1], str("", p), joined}, parts[last-1:]...)
 }
 
 func (n *normer) opOps(call *ir.OpCall) []operand {

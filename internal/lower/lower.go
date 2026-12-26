@@ -23,6 +23,13 @@ type lowerer struct {
 	tail      map[syntax.Node]bool                // The calls in tail position.
 	fn        *funcCtx                            // The function being lowered.
 	annexB    map[*syntax.Function]*scope.Binding // The block binding of each function declaration in a block.
+	visible   map[visibleKey][]ir.EvalBinding     // Avoids a list of the visible bindings for each direct eval.
+}
+
+// visibleKey is where a direct eval stands, which decides what it sees.
+type visibleKey struct {
+	scope    *scope.Scope
+	inParams bool
 }
 
 // funcCtx is the state of one function being lowered.

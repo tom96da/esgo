@@ -42,7 +42,7 @@ type Loop struct {
 	// for the next one, so a timer that sets itself again cannot starve posted tasks.
 	passNow time.Time
 
-	rejected []*es.Object // The rejected promises without a handler since the last checkpoint, in order.
+	rejected []*es.Object // The promises rejected since the last checkpoint, in order.
 }
 
 // New returns a loop with a new agent, which the caller gives a realm before Run.
@@ -123,26 +123,21 @@ func (l *Loop) runTask(task es.Job) error {
 	if thrown := a.RunMicrotasks(); thrown != nil {
 		a.Throw(thrown.Value)
 	}
-	if len(l.rejected) > 0 {
-		p := l.rejected[0]
-		_, reason := es.PromiseStateOf(p)
-		return &UnhandledRejectionError{Promise: p, Reason: reason}
+	rejected := l.rejected
+	l.rejected = nil // Keeps the promises of this task, and what their reasons reach, from staying alive.
+	for _, p := range rejected {
+		if !es.PromiseIsHandled(p) {
+			_, reason := es.PromiseStateOf(p)
+			return &UnhandledRejectionError{Promise: p, Reason: reason}
+		}
 	}
 	return nil
 }
 
 // track is the rejection tracker of the agent.
 func (l *Loop) track(_ *es.Agent, promise *es.Object, operation es.RejectionOperation) {
-	switch operation {
-	case es.RejectionReject:
+	if operation == es.RejectionReject { // Avoids searching the list on a handle, which [[PromiseIsHandled]] marks.
 		l.rejected = append(l.rejected, promise)
-	case es.RejectionHandle:
-		for i, p := range l.rejected {
-			if p == promise {
-				l.rejected = append(l.rejected[:i], l.rejected[i+1:]...)
-				break
-			}
-		}
 	}
 }
 

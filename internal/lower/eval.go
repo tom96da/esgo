@@ -122,7 +122,6 @@ func (l *lowerer) evalUnit() *ir.Eval {
 	} else {
 		unit.VarNames = append(unit.VarNames, info.VarNames...)
 		for _, decl := range info.TopFuncs {
-			unit.VarNames = append(unit.VarNames, decl.Name.Name)
 			unit.Funcs = append(unit.Funcs, ir.FuncInit{Target: l.varEnvRef(decl.Name.Name), Fn: l.function(decl, "")})
 		}
 		for _, name := range info.AnnexBNames {
@@ -240,10 +239,26 @@ func (l *lowerer) directEval(e *syntax.CallExpr, callee *syntax.Identifier) *ir.
 		Meta: ir.Meta{P: pos(e)}, Callee: l.identRef(callee), Args: l.args(e.Args),
 		Strict: f.Strict,
 	}
-	de.Visible = l.visibleBindings(e)
-	l.evalSpecials(de)
+	l.setVisible(de, e)
 	l.evalVarEnv(de)
 	return de
+}
+
+// setVisible gives site the bindings that its code may reach by name, with the specials. The direct evals of one scope
+// share the list.
+func (l *lowerer) setVisible(site *ir.DirectEval, e *syntax.CallExpr) {
+	key := visibleKey{scope: l.info.DirectEvals[e], inParams: l.fn.inParams}
+	if visible, ok := l.visible[key]; ok {
+		site.Visible = visible
+		l.evalSpecials(site)
+		return
+	}
+	site.Visible = l.visibleBindings(e)
+	l.evalSpecials(site)
+	if l.visible == nil {
+		l.visible = map[visibleKey][]ir.EvalBinding{}
+	}
+	l.visible[key] = slices.Clip(site.Visible) // Keeps an append from writing into a list that other direct evals share.
 }
 
 // visibleBindings lists every binding that the code of a direct eval at e may reach by name, innermost first.

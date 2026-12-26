@@ -154,13 +154,3 @@ type FuncInit struct {
 	Target Ref
 	Fn     *Function
 }
-
-// DeclaresFunc reports whether one of funcs declares the function name.
-func DeclaresFunc(funcs []FuncInit, name string) bool {
-	for _, init := range funcs {
-		if init.Target.Name == name {
-			return true
-		}
-	}
-	return false
-}

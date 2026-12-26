@@ -196,14 +196,15 @@ func eachClassFunction(c *ir.Class, visit func(*ir.Function)) {
 
 // eachBlockFunction calls visit on the functions that the blocks in s hoist and on every function nested in them.
 func eachBlockFunction(s ir.Stmt, visit func(*ir.Function)) {
-	eachInnerStmt(s, func(st ir.Stmt) {
+	blocks := func(st ir.Stmt) {
 		if b, ok := st.(*ir.Block); ok && b != nil {
 			eachScopeFunction(b.Scope, visit)
 		}
-	})
+	}
+	eachInnerStmt(s, blocks)
 	eachStmt(s, func(e ir.Expr) bool {
 		if se, ok := e.(*ir.StmtExpr); ok {
-			eachBlockFunction(se.Body, visit)
+			eachInnerStmt(se.Body, blocks)
 		}
 		return true
 	})

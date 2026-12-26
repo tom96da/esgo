@@ -89,8 +89,6 @@ func ArraySpeciesCreate(a *Agent, originalArray *Object, length float64) *Object
 }
 
 // ArraySetLength is the [[DefineOwnProperty]] of an Array for its length.
-//
-//nolint:gocognit // the specification's steps in order, as deleting needs the length and writability the steps set
 func ArraySetLength(a *Agent, array *Object, desc PropertyDescriptor) bool {
 	if !desc.has(HasValue) {
 		return array.OrdinaryDefineOwnProperty(a, keyLength, desc)
@@ -114,11 +112,8 @@ func ArraySetLength(a *Agent, array *Object, desc PropertyDescriptor) bool {
 	if !array.OrdinaryDefineOwnProperty(a, keyLength, desc) {
 		return false
 	}
-	keys := array.indexKeys()
+	keys := array.indexKeysFrom(newLength)
 	for _, i := range slices.Backward(keys) {
-		if i < newLength {
-			break
-		}
 		if !array.Delete(a, value.IndexKey(i)) {
 			desc.Value = value.Number(float64(i) + 1)
 			if !newWritable {

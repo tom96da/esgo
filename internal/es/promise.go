@@ -337,3 +337,5 @@ func PromiseStateOf(o *Object) (PromiseState, value.Value) {
 	p := promiseOf(o)
 	return p.state, p.result
 }
+
+func PromiseIsHandled(o *Object) bool { return promiseOf(o).isHandled }

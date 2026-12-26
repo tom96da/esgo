@@ -96,19 +96,27 @@ func (o *Object) deleteIndexed(i uint32) {
 }
 
 // indexKeys returns the own indexes in ascending order.
-func (o *Object) indexKeys() []uint32 {
+func (o *Object) indexKeys() []uint32 { return o.indexKeysFrom(0) }
+
+// indexKeysFrom returns the own indexes that are not below start, in ascending order.
+func (o *Object) indexKeysFrom(start uint32) []uint32 {
 	dense := o.elems.slice()
-	keys := make([]uint32, 0, len(dense))
-	for i, v := range dense {
-		if !v.IsHole() {
-			keys = append(keys, uint32(i&maxUint32))
+	var keys []uint32
+	if int(start) < len(dense) {
+		keys = make([]uint32, 0, len(dense)-int(start))
+		for i := int(start); i < len(dense); i++ {
+			if !dense[i].IsHole() {
+				keys = append(keys, uint32(i&maxUint32))
+			}
 		}
 	}
 	if o.ext == nil || len(o.ext.sparse) == 0 {
 		return keys
 	}
 	for i := range o.ext.sparse {
-		keys = append(keys, i)
+		if i >= start {
+			keys = append(keys, i)
+		}
 	}
 	slices.Sort(keys)
 	return keys

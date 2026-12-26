@@ -140,92 +140,6 @@ func (s String) CodePointAt(i int) int {
 	return int(c)
 }
 
-// IndexOf returns the first index at or after from at which t occurs in s, and -1 if there is none.
-func (s String) IndexOf(t String, from int) int {
-	str, t := s.flat(), t.flat()
-	n, m := str.Len(), t.Len()
-	from = min(max(from, 0), n)
-	if m == 0 {
-		return from
-	}
-	if m > n-from {
-		return -1
-	}
-	if str.isLatin1() {
-		return indexLatin1(str.bytes(), t, from)
-	}
-	return indexUTF16(str.units(), t.ToUTF16(), from)
-}
-
-// indexLatin1 returns the first index at or after from at which the flat t occurs in haystack, and -1 if none.
-func indexLatin1(haystack []byte, t String, from int) int {
-	needle, ok := latin1Needle(t)
-	if !ok {
-		return -1
-	}
-	if k := bytes.Index(haystack[from:], needle); k >= 0 {
-		return from + k
-	}
-	return -1
-}
-
-// latin1Needle returns the units of the flat t as bytes, and false when one of them is not Latin-1, so that t occurs
-// in no Latin-1 string.
-func latin1Needle(t String) ([]byte, bool) {
-	if t.isLatin1() {
-		return t.bytes(), true
-	}
-	if t.w&flagWide != 0 {
-		return nil, false
-	}
-	needle := narrowBytes(t.units())
-	return needle, needle != nil
-}
-
-// indexUTF16 skips a match at an odd byte offset, which splits a unit.
-func indexUTF16(haystack, needle []uint16, from int) int {
-	h, nd := unitBytes(haystack), unitBytes(needle)
-	off := bytesPerUnit * from
-	for {
-		k := bytes.Index(h[off:], nd) // Avoids a compare per unit by searching bytes.
-		if k < 0 {
-			return -1
-		}
-		if (off+k)%bytesPerUnit == 0 {
-			return (off + k) / bytesPerUnit
-		}
-		off += k + 1
-	}
-}
-
-// LastIndexOf returns the last index at or before from at which t occurs in s, and -1 if there is none.
-func (s String) LastIndexOf(t String, from int) int {
-	str, t := s.flat(), t.flat()
-	limit := min(from, str.Len()-t.Len()) + t.Len() // The end of the last place where t may occur.
-	if limit < t.Len() {
-		return -1
-	}
-	if str.isLatin1() {
-		needle, ok := latin1Needle(t)
-		if !ok {
-			return -1
-		}
-		return bytes.LastIndex(str.bytes()[:limit], needle)
-	}
-	haystack, needle := unitBytes(str.units()[:limit]), unitBytes(t.ToUTF16())
-	end := len(haystack)
-	for {
-		k := bytes.LastIndex(haystack[:end], needle) // Avoids a compare per unit by searching bytes.
-		if k < 0 {
-			return -1
-		}
-		if k%bytesPerUnit == 0 {
-			return k / bytesPerUnit
-		}
-		end = k + len(needle) - 1
-	}
-}
-
 // HasAt reports whether t occurs in s at the index i.
 func (s String) HasAt(t String, i int) bool {
 	str, t := s.flat(), t.flat()
@@ -302,11 +216,11 @@ func nextLone(units []uint16, i int) int {
 	return len(units)
 }
 
-func unitBytes(u []uint16) []byte {
+func unitBytes[T byte | uint16](u []T) []byte {
 	if len(u) == 0 {
 		return nil
 	}
-	return unsafe.Slice((*byte)(unsafe.Pointer(&u[0])), bytesPerUnit*len(u))
+	return unsafe.Slice((*byte)(unsafe.Pointer(&u[0])), int(unsafe.Sizeof(u[0]))*len(u))
 }
 
 // narrowBytes returns u as bytes, and nil if a unit is 0x100 or above.

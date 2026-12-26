@@ -11,20 +11,13 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// prepare returns the unit record of a unit in the normal form for suspension points. The record of a script or
-// module is kept, so that running it again shares its code slots and template objects.
-func (in *Interp) prepare(file string, templates []*ir.Template, body *ir.Function, keep bool) *unit {
-	if rec := in.units[body]; rec != nil {
-		return rec
-	}
+// prepare returns the record of a new unit, whose code is in the normal form for suspension points.
+func (in *Interp) prepare(file string, templates []*ir.Template) *unit {
 	rec := &unit{
 		in: in, file: file, templates: templates, funcs: map[*ir.Function]*function{},
 		templateObjects: map[templateKey]*es.Object{},
 	}
 	rec.codes.Stub = rec.stub
-	if keep {
-		in.units[body] = rec
-	}
 	return rec
 }
 
@@ -55,8 +48,12 @@ func (in *Interp) runTop(r *es.Realm, code *function, this value.Value, caps []*
 // throws.
 func (in *Interp) ScriptEvaluation(s *exec.Script) value.Value {
 	r, script := s.Realm, s.Code
-	rec := in.prepare(script.File, script.Templates, script.Body, true)
-	rec.referrer = exec.Referrer{Script: s}
+	rec, _ := s.Prepared.(*unit) // The record keeps its unit, so that running it again shares the slots and the templates.
+	if rec == nil {
+		rec = in.prepare(script.File, script.Templates)
+		rec.referrer = exec.Referrer{Script: s}
+		s.Prepared = rec
+	}
 	fn := rec.compiled(script.Body)
 	a := in.agent
 	saved := a.Enter(r, 1)
@@ -71,9 +68,7 @@ func (in *Interp) ScriptEvaluation(s *exec.Script) value.Value {
 			r.CreateGlobalFunctionBinding(a, name, f.Value(), false)
 		}
 		for _, name := range script.VarNames {
-			if !ir.DeclaresFunc(script.Funcs, name) {
-				r.CreateGlobalVarBinding(a, value.Intern(name), false)
-			}
+			r.CreateGlobalVarBinding(a, value.Intern(name), false)
 		}
 	})
 }
@@ -88,7 +83,7 @@ func (in *Interp) createDynamicFunction(a *es.Agent, params, body value.String, 
 	}
 	proto := es.GetPrototypeFromConstructor(a, newTarget, es.FunctionPrototype)
 	r := a.Realm()
-	rec := in.prepare(code.File, code.Templates, code.Body, false)
+	rec := in.prepare(code.File, code.Templates)
 	rec.referrer = exec.Referrer{Realm: r}
 	f := es.ObjectOf(in.runTop(r, rec.compiled(code.Body), r.Global().Value(), nil, nil))
 	f.SetPrototypeOf(a, proto)
@@ -98,9 +93,13 @@ func (in *Interp) createDynamicFunction(a *es.Agent, params, body value.String, 
 
 // prepareModule prepares the unit of a module record.
 func (in *Interp) prepareModule(m *exec.Module) *unit {
-	rec := in.prepare(m.Code.File, m.Code.Templates, m.Code.Body, true)
+	if rec, _ := m.Prepared.(*unit); rec != nil {
+		return rec
+	}
+	rec := in.prepare(m.Code.File, m.Code.Templates)
 	rec.module = m
 	rec.referrer = exec.Referrer{Module: m}
+	m.Prepared = rec
 	return rec
 }
 

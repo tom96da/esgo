@@ -145,21 +145,20 @@ func bigIntText(raw string) string {
 
 // template lowers a template literal to the concatenation of its strings and the ToString of its substitutions.
 func (l *lowerer) template(t *syntax.TemplateLit) ir.Expr {
-	p := pos(t)
-	first := t.Elements[0]
-	var concat ir.Expr = str(first.Cooked, pos(first))
-	for i, sub := range t.Substitutions {
-		s := op(ir.OpToString, pos(sub), l.expr(sub))
-		if i == 0 && first.Cooked == "" {
-			concat = s
-		} else {
-			concat = &ir.Binary{Meta: ir.Meta{P: p}, Op: ir.BinaryAdd, L: concat, R: s}
-		}
-		if next := t.Elements[i+1]; next.Cooked != "" {
-			concat = &ir.Binary{Meta: ir.Meta{P: p}, Op: ir.BinaryAdd, L: concat, R: str(next.Cooked, pos(next))}
-		}
+	head, tail := t.Elements[0], t.Elements[len(t.Elements)-1]
+	if len(t.Substitutions) == 0 {
+		return str(head.Cooked, pos(head))
 	}
-	return concat
+	parts := make([]ir.Expr, 0, len(t.Elements)+len(t.Substitutions))
+	for i, sub := range t.Substitutions {
+		element := t.Elements[i]
+		parts = append(parts, str(element.Cooked, pos(element)), op(ir.OpToString, pos(sub), l.expr(sub)))
+	}
+	if len(parts) == 2 && head.Cooked == "" && tail.Cooked == "" {
+		return parts[1]
+	}
+	parts = append(parts, str(tail.Cooked, pos(tail)))
+	return op(ir.OpSubstitutionTemplate, pos(t), parts...) // Avoids an expression as deep as the template has parts.
 }
 
 // templateSite adds the site of a tagged template to the unit and returns its index.

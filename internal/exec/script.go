@@ -13,8 +13,9 @@ import (
 
 // Script is a Script Record.
 type Script struct {
-	Realm *es.Realm
-	Code  *ir.Script
+	Realm    *es.Realm
+	Code     *ir.Script
+	Prepared any // What the tier makes of the code on its first use. It lives as long as the record.
 }
 
 // GlobalDeclarationInstantiation is the part of GlobalDeclarationInstantiation before the functions and variables are
@@ -45,7 +46,7 @@ func checkGlobalDeclarations(a *es.Agent, r *es.Realm, script *ir.Script) {
 			a.ThrowSyntaxError("the global " + es.QuoteName(lex.Name) + " is already declared")
 		}
 	}
-	for _, n := range append(slices.Clone(script.VarNames), initNames(script.Funcs)...) {
+	for _, n := range append(slices.Clone(script.VarNames), FuncNames(script.Funcs)...) {
 		if r.HasLexicalDeclaration(value.Intern(n)) {
 			a.ThrowSyntaxError("the global " + es.QuoteName(n) + " is already declared")
 		}
@@ -61,13 +62,14 @@ func CheckGlobalDefinable(a *es.Agent, r *es.Realm, funcs []ir.FuncInit, varName
 		}
 	}
 	for _, n := range varNames {
-		if !ir.DeclaresFunc(funcs, n) && !r.CanDeclareGlobalVar(a, value.Intern(n)) {
+		if !r.CanDeclareGlobalVar(a, value.Intern(n)) {
 			a.ThrowTypeError("cannot declare the global variable " + es.QuoteName(n))
 		}
 	}
 }
 
-func initNames(funcs []ir.FuncInit) []string {
+// FuncNames returns the names of the functions that funcs declare.
+func FuncNames(funcs []ir.FuncInit) []string {
 	names := make([]string, len(funcs))
 	for i, init := range funcs {
 		names[i] = init.Target.Name

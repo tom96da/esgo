@@ -5,6 +5,7 @@ package interp
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/tom96da/esgo/internal/es"
 	"github.com/tom96da/esgo/internal/exec"
@@ -41,19 +42,34 @@ type directEvalSite struct {
 func (cp *compiler) directEval(node *ir.DirectEval) expr {
 	site := &directEvalSite{
 		ctx: lower.DirectEvalContext(node), callee: cp.binding(node.Callee), args: cp.args(node.Args),
-		cells: make([]func(frm *frame) *es.Cell, len(node.Visible)), inModule: cp.unit.module != nil,
+		cells: cp.evalCells(node.Visible), inModule: cp.unit.module != nil,
 	}
 	if node.CalleeValue != nil {
 		site.calleeValue = cp.expr(node.CalleeValue)
 		site.thisFromTemp = node.Callee.Kind == ir.RefLocal && node.Callee.Local.Kind == ir.LocalTemp
 	}
-	for i, b := range node.Visible {
-		site.cells[i] = cp.cell(b.Ref)
-	}
 	if node.VarEnv != nil {
 		site.varEnv = cp.binding(*node.VarEnv)
 	}
 	return site.run
+}
+
+func (cp *compiler) evalCells(visible []ir.EvalBinding) []func(frm *frame) *es.Cell {
+	if len(visible) == 0 {
+		return nil
+	}
+	if cells, ok := cp.unit.evalCells[&visible[0]]; ok {
+		return cells
+	}
+	cells := make([]func(frm *frame) *es.Cell, len(visible))
+	for i, b := range visible {
+		cells[i] = cp.cell(b.Ref)
+	}
+	if cp.unit.evalCells == nil {
+		cp.unit.evalCells = map[*ir.EvalBinding][]func(frm *frame) *es.Cell{}
+	}
+	cp.unit.evalCells[&visible[0]] = cells
+	return cells
 }
 
 // calleeAndThis gives the callee and the this value of an ordinary call.
@@ -129,7 +145,7 @@ func (in *Interp) performEval(x value.Value, call *evalCall) value.Value {
 	if err != nil {
 		a.Throw(EarlyError(a, err).Value())
 	}
-	rec := in.prepare(code.File, code.Templates, code.Body, false)
+	rec := in.prepare(code.File, code.Templates)
 	rec.referrer = call.referrer
 	body := rec.compiled(code.Body)
 	caps := make([]*es.Cell, len(code.Body.Captures))
@@ -182,9 +198,7 @@ func evalDeclarationInstantiation(frm *frame, code *ir.Eval, call *evalCall) map
 	}
 	if !code.Strict {
 		for _, n := range code.VarNames {
-			if !ir.DeclaresFunc(code.Funcs, n) {
-				declareEvalVar(frm, call, global, n)
-			}
+			declareEvalVar(frm, call, global, n)
 		}
 	}
 	return defs
@@ -194,7 +208,7 @@ func evalDeclarationInstantiation(frm *frame, code *ir.Eval, call *evalCall) map
 func checkEvalDeclarations(a *es.Agent, code *ir.Eval, call *evalCall, global bool) {
 	r := a.Realm()
 	if !code.Strict {
-		for _, n := range code.VarNames {
+		for _, n := range append(slices.Clone(code.VarNames), exec.FuncNames(code.Funcs)...) {
 			if global && r.HasLexicalDeclaration(value.Intern(n)) || lexicallyVisible(call, n) {
 				a.ThrowSyntaxError("the variable " + es.QuoteName(n) + " of eval code conflicts with a lexical declaration")
 			}

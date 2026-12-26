@@ -123,6 +123,8 @@ func op(o ir.Op, p ir.Pos, args ...ir.Expr) *ir.OpCall {
 
 func not(x ir.Expr) *ir.Unary { return &ir.Unary{Meta: ir.Meta{P: x.Pos()}, Op: ir.UnaryNot, X: x} }
 
+func str(s string, p ir.Pos) *ir.Lit { return &ir.Lit{Meta: ir.Meta{P: p}, Kind: ir.LitString, Str: s} }
+
 func boolean(b bool, p ir.Pos) *ir.Lit {
 	return &ir.Lit{Meta: ir.Meta{P: p}, Kind: ir.LitBoolean, Bool: b}
 }

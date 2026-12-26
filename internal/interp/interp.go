@@ -19,14 +19,13 @@ type Interp struct {
 	state    *exec.State
 	features feature.Set
 
-	units  map[*ir.Function]*unit // The unit of the body of each script and module, prepared once.
-	frames []*frame               // The frames of calls by their depth, reused from call to call.
+	frames []*frame // The frames of calls by their depth, reused from call to call.
 }
 
 // New returns the interpreter of an agent, whose hooks and code slots in state it fills. Eval code and dynamic
 // functions are parsed with the proposals of features.
 func New(a *es.Agent, state *exec.State, features feature.Set) *Interp {
-	in := &Interp{agent: a, state: state, features: features, units: map[*ir.Function]*unit{}}
+	in := &Interp{agent: a, state: state, features: features}
 	a.PerformEval = func(_ *es.Agent, x value.Value) value.Value {
 		return in.performEval(x, &evalCall{ctx: lower.IndirectEvalContext()})
 	}
@@ -62,6 +61,9 @@ type unit struct {
 	funcs     map[*ir.Function]*function
 	// The part of each realm's [[TemplateMap]] that holds the sites of this unit.
 	templateObjects map[templateKey]*es.Object
+	// The compiled cells of each list of visible bindings, which the direct evals of one scope share. Avoids compiling
+	// the list again for each of them.
+	evalCells map[*ir.EvalBinding][]func(frm *frame) *es.Cell
 }
 
 type templateKey struct {

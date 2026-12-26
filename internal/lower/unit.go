@@ -60,7 +60,7 @@ func (l *lowerer) moduleUnit() *ir.Module {
 		imports[prog.ImportEntries[i].LocalName] = &prog.ImportEntries[i]
 	}
 	for _, b := range info.Top.Decls {
-		mod.Bindings = append(mod.Bindings, moduleBinding(b, imports[b.Name]))
+		mod.AddBinding(moduleBinding(b, imports[b.Name]))
 	}
 	moduleExports(mod, prog, imports)
 	body := l.newFunc(ir.FuncModule, "", prog.Span)

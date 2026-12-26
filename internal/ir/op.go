@@ -41,6 +41,7 @@ const (
 	OpNewDisposableResourceStack
 	OpSetFunctionName
 	OpGetTemplateObject
+	OpSubstitutionTemplate
 	OpCallThisValue
 	OpGetSuperConstructor
 	OpIsUndefinedOrNull
@@ -204,6 +205,9 @@ var opTable = [opCount]OpInfo{
 	},
 	OpGetTemplateObject: {
 		"GetTemplateObject", 1, 1, []ArgKind{ArgLitNum}, ResultValue, "sec-gettemplateobject",
+	},
+	OpSubstitutionTemplate: {
+		"SubstitutionTemplate", 3, -1, nil, ResultValue, "sec-template-literals-runtime-semantics-evaluation",
 	},
 	OpCallThisValue: {
 		"CallThisValue", 1, 1, []ArgKind{ArgInternal}, ResultValue, "sec-evaluatecall",

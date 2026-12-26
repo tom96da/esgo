@@ -50,6 +50,7 @@ type Module struct {
 	PendingAsyncDependencies int
 
 	Code       *ir.Module // Nil for a synthetic module.
+	Prepared   any        // What the tier makes of the code on its first use. It lives as long as the record.
 	ImportMeta *es.Object
 
 	ExportNames     []string // Of a synthetic module.

@@ -238,7 +238,7 @@ func (l *lowerer) switchStmt(s *syntax.SwitchStmt, out *[]ir.Stmt) {
 	l.scopeFuncs(ss, cases)
 	index := l.temp("%i", p)
 	list := make([]ir.Stmt, 0, len(s.Cases)+1)
-	list = append(list, exprStmt(set(l.use(index, p), l.caseIndex(s, disc), p)))
+	list = append(list, l.caseIndex(s, disc, index))
 	for i, c := range s.Cases {
 		cp := pos(c)
 		var body []ir.Stmt
@@ -252,30 +252,29 @@ func (l *lowerer) switchStmt(s *syntax.SwitchStmt, out *[]ir.Stmt) {
 	*out = append(*out, &ir.Label{Meta: ir.Meta{P: p}, ID: j.id, Body: block(p, cases, list...)})
 }
 
-// caseIndex returns the index of the clause that the value of disc selects. The tests run in source order, which puts
-// those after the default clause after those before it, and no match selects the default clause, or no clause.
-func (l *lowerer) caseIndex(s *syntax.SwitchStmt, disc *ir.Local) ir.Expr {
+// caseIndex sets index to the index of the clause that the value of disc selects. The tests run in source order, which
+// puts those after the default clause after those before it, and no match selects the default clause, or no clause.
+func (l *lowerer) caseIndex(s *syntax.SwitchStmt, disc, index *ir.Local) ir.Stmt {
+	p := pos(s)
 	fallback := len(s.Cases)
-	var tests []int
 	for i, c := range s.Cases {
 		if c.Test == nil {
 			fallback = i
-		} else {
-			tests = append(tests, i)
 		}
 	}
-	conds := make([]*ir.Cond, len(tests))
-	for k, i := range tests {
-		cp := pos(s.Cases[i])
-		test := strictEq(l.use(disc, cp), l.expr(s.Cases[i].Test), cp)
-		conds[k] = cond(test, num(float64(i), cp), nil, cp)
+	id := l.newID()
+	var list []ir.Stmt
+	for i, c := range s.Cases {
+		if c.Test == nil {
+			continue
+		}
+		cp := pos(c)
+		test := strictEq(l.use(disc, cp), l.expr(c.Test), cp)
+		found := block(cp, nil, exprStmt(set(l.use(index, cp), num(float64(i), cp), cp)), breakTo(id, cp))
+		list = append(list, ifStmt(test, found, cp)) // Avoids an expression as deep as the switch has clauses.
 	}
-	var chain ir.Expr = num(float64(fallback), pos(s))
-	for _, c := range slices.Backward(conds) {
-		c.Else = chain
-		chain = c
-	}
-	return chain
+	list = append(list, exprStmt(set(l.use(index, p), num(float64(fallback), p), p)))
+	return &ir.Label{Meta: ir.Meta{P: p}, ID: id, Body: block(p, nil, list...)}
 }
 
 // labeled lowers a labeled statement, whose labels a loop takes as its own and any other statement gets a Label.

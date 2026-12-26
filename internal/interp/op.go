@@ -115,8 +115,9 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 		ir.OpNewDisposableResourceStack: func(*compiler, *ir.OpCall) expr {
 			return func(*frame) value.Value { return internal(&es.DisposeCapability{}) }
 		},
-		ir.OpSetFunctionName:   compileSetFunctionName,
-		ir.OpGetTemplateObject: compileGetTemplateObject,
+		ir.OpSetFunctionName:      compileSetFunctionName,
+		ir.OpGetTemplateObject:    compileGetTemplateObject,
+		ir.OpSubstitutionTemplate: compileSubstitutionTemplate,
 		ir.OpCallThisValue: internalOf(func(_ *frame, x *reference, _ []value.Value) value.Value {
 			return x.thisValue()
 		}),
@@ -284,6 +285,20 @@ func compileGetTemplateObject(cp *compiler, call *ir.OpCall) expr {
 		t := exec.TemplateObject(frm.agent, site)
 		u.templateObjects[key] = t
 		return t.Value()
+	}
+}
+
+func compileSubstitutionTemplate(cp *compiler, call *ir.OpCall) expr {
+	parts := cp.exprs(call.Args)
+	return func(frm *frame) value.Value {
+		s := value.Empty()
+		for _, part := range parts {
+			var ok bool
+			if s, ok = value.Concat(s, part(frm).Str()); !ok { // Avoids a copy of both parts at each append.
+				es.ThrowInvalidStringLength(frm.agent)
+			}
+		}
+		return s.Value()
 	}
 }
 

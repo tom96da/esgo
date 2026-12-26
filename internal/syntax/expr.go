@@ -211,9 +211,9 @@ func (p *parser) parseBinary(least precedence) Expr {
 		if k == tokenStarStar {
 			next = operator.precedence // ** is right-associative.
 		}
+		p.nest()
 		right := p.parseBinary(next)
 		left = p.combine(start, operator, left, right)
-		p.nest()
 	}
 }
 
@@ -341,6 +341,8 @@ func (p *parser) parseAwait() Expr {
 	p.f.lastAwait = start + 1
 	p.noteTopLevelAwait()
 	p.next()
+	p.nest()
 	x := p.parseUnary()
+	p.unnest()
 	return &AwaitExpr{Span: p.span(start), X: x}
 }
