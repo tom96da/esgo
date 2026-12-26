@@ -25,6 +25,14 @@ func Script(name, text string, features feature.Set) (*ir.Script, error) {
 	return script, nil
 }
 
+func analyze(name, text string, syntaxOptions syntax.Options, scopeOptions scope.Options) (*scope.Info, error) {
+	prog, err := syntax.Parse(syntax.NewFile(name, text), syntaxOptions)
+	if err != nil {
+		return nil, err
+	}
+	return scope.Analyze(prog, scopeOptions)
+}
+
 // Module parses, analyzes, lowers and normalizes the source text of a module, which is WTF-8, and returns the first
 // early error it finds.
 func Module(name, text string, features feature.Set) (*ir.Module, error) {
@@ -106,12 +114,4 @@ func dynamicFunctionOf(prog *syntax.Program) *syntax.Function {
 	}
 	fn, _ := paren.X.(*syntax.Function)
 	return fn
-}
-
-func analyze(name, text string, syntaxOptions syntax.Options, scopeOptions scope.Options) (*scope.Info, error) {
-	prog, err := syntax.Parse(syntax.NewFile(name, text), syntaxOptions)
-	if err != nil {
-		return nil, err
-	}
-	return scope.Analyze(prog, scopeOptions)
 }

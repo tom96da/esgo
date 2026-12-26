@@ -133,33 +133,33 @@ func (ta typedArrayPrototype) filter(a *es.Agent, args []value.Value) value.Valu
 }
 
 func (ta typedArrayPrototype) find(a *es.Agent, args []value.Value) value.Value {
-	_, v := ta.findViaPredicate(a, args, ascending, "the predicate of %TypedArray%.prototype.find")
+	_, v := ta.findViaPredicate(a, ascending, args, "the predicate of %TypedArray%.prototype.find")
 	return v
 }
 
 func (ta typedArrayPrototype) findIndex(a *es.Agent, args []value.Value) value.Value {
-	k, _ := ta.findViaPredicate(a, args, ascending, "the predicate of %TypedArray%.prototype.findIndex")
+	k, _ := ta.findViaPredicate(a, ascending, args, "the predicate of %TypedArray%.prototype.findIndex")
 	return k
 }
 
 func (ta typedArrayPrototype) findLast(a *es.Agent, args []value.Value) value.Value {
-	_, v := ta.findViaPredicate(a, args, descending, "the predicate of %TypedArray%.prototype.findLast")
+	_, v := ta.findViaPredicate(a, descending, args, "the predicate of %TypedArray%.prototype.findLast")
 	return v
 }
 
 func (ta typedArrayPrototype) findLastIndex(a *es.Agent, args []value.Value) value.Value {
-	k, _ := ta.findViaPredicate(a, args, descending, "the predicate of %TypedArray%.prototype.findLastIndex")
+	k, _ := ta.findViaPredicate(a, descending, args, "the predicate of %TypedArray%.prototype.findLastIndex")
 	return k
 }
 
 // generic returns the TypedArray as the object of a method that works on every object.
 func (ta typedArrayPrototype) generic() arrayPrototype { return arrayPrototype{&ta.Object} }
 
-func (ta typedArrayPrototype) findViaPredicate(a *es.Agent, args []value.Value, direction float64,
+func (ta typedArrayPrototype) findViaPredicate(a *es.Agent, direction float64, args []value.Value,
 	role string,
 ) (value.Value, value.Value) {
 	length := float64(ta.validateTypedArrayBounds(a))
-	return ta.generic().findViaPredicate(a, args, length, direction, role)
+	return ta.generic().findViaPredicate(a, length, direction, args, role)
 }
 
 func (ta typedArrayPrototype) forEach(a *es.Agent, args []value.Value) value.Value {

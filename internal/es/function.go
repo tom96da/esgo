@@ -192,6 +192,15 @@ func SetFunctionName(a *Agent, f *Object, name value.Value, prefix string) {
 	f.DefineOwnProperty(a, keyName, DataDescriptor(functionName(a, name, prefix).Value(), AttrConfigurable))
 }
 
+// Concat joins strings and throws RangeError past the maximum length.
+func Concat(a *Agent, parts ...value.String) value.String {
+	s, ok := value.ConcatN(parts...)
+	if !ok {
+		ThrowInvalidStringLength(a)
+	}
+	return s
+}
+
 // functionName returns the name of a function from a property key value, a symbol becoming its description in
 // brackets, with prefix and a space before it when prefix is not empty.
 func functionName(a *Agent, name value.Value, prefix string) value.String {
@@ -225,8 +234,9 @@ type Behaviour func(a *Agent, this value.Value, args []value.Value) value.Value
 
 // CreateBuiltinFunction returns a built-in function of the realm r with its length and name properties.
 func CreateBuiltinFunction(
-	a *Agent, r *Realm, name value.Value, length int,
+	a *Agent,
 	behaviour Behaviour, //nolint:misspell // a name of the specification
+	length int, name value.Value, r *Realm,
 ) *Function {
 	code := &Code{CallN: func(a *Agent, f *Function, this value.Value, args []value.Value) value.Value {
 		saved := a.Enter(f.Realm, 1)

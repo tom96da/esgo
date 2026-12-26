@@ -5,6 +5,114 @@ package syntax
 
 import "github.com/tom96da/esgo/internal/chars"
 
+// parseBindingTarget parses a BindingIdentifier or a BindingPattern.
+func (p *parser) parseBindingTarget() Node {
+	switch {
+	case p.at(tokenLeftBrace):
+		p.nest()
+		defer p.unnest()
+		return p.parseObjectBindingPattern()
+	case p.at(tokenLeftBracket):
+		p.nest()
+		defer p.unnest()
+		return p.parseArrayBindingPattern()
+	}
+	return p.parseBindingIdentifier()
+}
+
+// parseBindingElement parses a binding target with an optional initializer.
+func (p *parser) parseBindingElement() Node {
+	start := p.tok.start
+	target := p.parseBindingTarget()
+	if !p.eat(tokenAssign) {
+		return target
+	}
+	def := p.parseAssignmentIn()
+	return &AssignPattern{Span: p.span(start), Target: target, Initializer: def}
+}
+
+func (p *parser) parseObjectBindingPattern() Node {
+	start := p.tok.start
+	p.next()
+	pattern := &ObjectPattern{}
+	for p.more(tokenRightBrace) {
+		if p.at(tokenEllipsis) {
+			restStart := p.tok.start
+			p.next()
+			pattern.Rest = p.parseBindingIdentifier()
+			if !p.at(tokenRightBrace) {
+				p.fail(restStart, "a rest element must be last")
+			}
+			break
+		}
+		pattern.Properties = append(pattern.Properties, p.parseBindingProperty())
+		if !p.at(tokenRightBrace) {
+			p.expect(tokenComma)
+		}
+	}
+	p.expect(tokenRightBrace)
+	pattern.Span = p.span(start)
+	return pattern
+}
+
+// parseBindingProperty parses a BindingProperty, which is key: element or a shorthand name with an optional
+// initializer.
+func (p *parser) parseBindingProperty() *PatternProperty {
+	start := p.tok.start
+	keyToken := *p.tok
+	key, computed := p.parsePropertyName(false)
+	prop := &PatternProperty{Key: key, Computed: computed}
+	if p.eat(tokenColon) {
+		prop.Value = p.parseBindingElement()
+		prop.Span = p.span(start)
+		return prop
+	}
+	if keyToken.kind != tokenIdentifier || computed {
+		if keyToken.kind.isReservedWord() {
+			p.fail(keyToken.start, "unexpected reserved word "+keyToken.kind.describe())
+		}
+		p.failExpected(`":"`)
+	}
+	p.checkBinding(keyToken.value, keyToken.start, keyToken.escaped())
+	id := p.nodes.identifier(Identifier{Span: Span{keyToken.start, keyToken.end}, Name: keyToken.value})
+	prop.Shorthand = true
+	prop.Value = id
+	if p.eat(tokenAssign) {
+		def := p.parseAssignmentIn()
+		prop.Value = &AssignPattern{Span: p.span(start), Target: id, Initializer: def}
+	}
+	prop.Span = p.span(start)
+	return prop
+}
+
+func (p *parser) parseArrayBindingPattern() Node {
+	start := p.tok.start
+	p.next()
+	pattern := &ArrayPattern{}
+	for p.more(tokenRightBracket) {
+		if p.eat(tokenComma) {
+			pattern.Elements = append(pattern.Elements, nil)
+			continue
+		}
+		if p.at(tokenEllipsis) {
+			restStart := p.tok.start
+			p.next()
+			pattern.Rest = p.parseBindingTarget()
+			if !p.at(tokenRightBracket) {
+				p.fail(restStart, "a rest element must be last")
+			}
+			break
+		}
+		pattern.Elements = append(pattern.Elements, p.parseBindingElement())
+		if !p.at(tokenRightBracket) {
+			p.expect(tokenComma)
+		}
+	}
+	p.expect(tokenRightBracket)
+	pattern.Span = p.span(start)
+	return pattern
+}
+
 // toBindingPattern reinterprets an expression that a cover parsed as a binding element of arrow parameters. A part
 // that an earlier conversion made an assignment pattern is checked again as a binding.
 func (p *parser) toBindingPattern(n Node) Node {
@@ -12,22 +120,22 @@ func (p *parser) toBindingPattern(n Node) Node {
 	case *Identifier:
 		p.checkBinding(node.Name, node.Start, false)
 		return node
+	case *ArrayLit:
+		return p.arrayLitToPattern(node, p.toBindingPattern)
+	case *ObjectLit:
+		return p.objectLitToPattern(node, true)
 	case *AssignExpr:
 		if node.Op != AssignSet {
 			p.fail(node.Start, "invalid destructuring target")
 		}
 		return &AssignPattern{Span: node.Span, Target: p.toBindingPattern(node.Target), Initializer: node.Value}
+	case *ObjectPattern:
+		return p.objectPatternToBinding(node)
+	case *ArrayPattern:
+		return p.arrayPatternToBinding(node)
 	case *AssignPattern:
 		node.Target = p.toBindingPattern(node.Target)
 		return node
-	case *ArrayLit:
-		return p.arrayLitToPattern(node, p.toBindingPattern)
-	case *ObjectLit:
-		return p.objectLitToPattern(node, true)
-	case *ArrayPattern:
-		return p.arrayPatternToBinding(node)
-	case *ObjectPattern:
-		return p.objectPatternToBinding(node)
 	}
 	p.fail(n.GetSpan().Start, "invalid binding pattern")
 	return nil
@@ -67,23 +175,23 @@ func (p *parser) toAssignmentPattern(n Node) Node {
 			p.fail(node.Start, chars.Quote(node.Name)+" cannot be assigned in strict mode")
 		}
 		return node
-	case *MemberExpr, *SuperProperty, *AssignPattern, *ArrayPattern, *ObjectPattern:
-		return node
+	case *ArrayLit:
+		return p.arrayLitToPattern(node, p.toAssignmentPattern)
+	case *ObjectLit:
+		return p.objectLitToPattern(node, false)
 	case *ParenExpr:
 		switch inner := Unparen(node).(type) {
 		case *Identifier, *MemberExpr, *SuperProperty:
 			p.toAssignmentPattern(inner)
 			return node // The parentheses stay, as a parenthesized name gives an anonymous function no name.
 		}
+	case *MemberExpr, *SuperProperty, *AssignPattern, *ArrayPattern, *ObjectPattern:
+		return node
 	case *AssignExpr:
 		if node.Op != AssignSet {
 			p.fail(node.Start, "invalid destructuring target")
 		}
 		return &AssignPattern{Span: node.Span, Target: p.toAssignmentPattern(node.Target), Initializer: node.Value}
-	case *ArrayLit:
-		return p.arrayLitToPattern(node, p.toAssignmentPattern)
-	case *ObjectLit:
-		return p.objectLitToPattern(node, false)
 	}
 	p.fail(n.GetSpan().Start, "invalid destructuring target")
 	return nil
@@ -118,22 +226,22 @@ func (p *parser) objectLitToPattern(object *ObjectLit, binding bool) *ObjectPatt
 	pattern := &ObjectPattern{Span: object.Span}
 	for i, prop := range object.Properties {
 		switch prop.Kind {
+		case PropertyShorthand:
+			pattern.Properties = append(pattern.Properties, &PatternProperty{
+				Span: prop.Span, Key: prop.Key, Value: p.shorthandToPattern(prop.Value, binding), Shorthand: true,
+			})
+		case PropertyInit, PropertyProto:
+			pattern.Properties = append(pattern.Properties, &PatternProperty{
+				Span: prop.Span, Key: prop.Key, Computed: prop.Computed, Value: convert(prop.Value),
+			})
+		case PropertyMethod, PropertyGetter, PropertySetter:
+			p.fail(prop.Start, "invalid destructuring target")
 		case PropertySpread:
 			if i != len(object.Properties)-1 || object.trailingComma {
 				p.fail(prop.Start, "a rest property must be last")
 			}
 			p.checkRestProperty(prop, binding)
 			pattern.Rest = convert(prop.Value)
-		case PropertyInit, PropertyProto:
-			pattern.Properties = append(pattern.Properties, &PatternProperty{
-				Span: prop.Span, Key: prop.Key, Computed: prop.Computed, Value: convert(prop.Value),
-			})
-		case PropertyShorthand:
-			pattern.Properties = append(pattern.Properties, &PatternProperty{
-				Span: prop.Span, Key: prop.Key, Value: p.shorthandToPattern(prop.Value, binding), Shorthand: true,
-			})
-		case PropertyMethod, PropertyGetter, PropertySetter:
-			p.fail(prop.Start, "invalid destructuring target")
 		}
 	}
 	return pattern

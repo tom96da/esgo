@@ -138,6 +138,45 @@ func (l *lowerer) evalUnit() *ir.Eval {
 	return unit
 }
 
+// varEnvRef returns the reference to name in the variable environment of non-strict eval code, which is a var or a
+// parameter of the calling function, a property of its variable object, or a global.
+func (l *lowerer) varEnvRef(name string) ir.Ref {
+	ctx := l.eval
+	if ctx.VarEnv < 0 {
+		r := ir.GlobalRef(name)
+		r.Check = false
+		return r
+	}
+	for i, b := range ctx.Visible[:ctx.VarEnv] {
+		if b.Name != name || b.Lexical {
+			continue
+		}
+		if b.Kind == ir.LocalVar || b.Kind == ir.LocalParam || b.Kind == ir.LocalArguments {
+			r := l.outerRef(i)
+			r.Check = false
+			return r
+		}
+	}
+	fallback := ir.GlobalRef(name)
+	fallback.Check = false
+	return ir.Ref{Kind: ir.RefDynamic, Name: name, Dynamic: []ir.Ref{l.outerRef(ctx.VarEnv)}, Fallback: &fallback}
+}
+
+// lexicalBetween reports whether the caller of non-strict eval code declares name in an environment between the call
+// and its variable environment, where EvalDeclarationInstantiation does not copy a function in a block out (B.3.2).
+func (l *lowerer) lexicalBetween(name string) bool {
+	end := len(l.eval.Visible)
+	if l.eval.VarEnv >= 0 {
+		end = l.eval.VarEnv
+	}
+	for _, b := range l.eval.Visible[:end] {
+		if b.Name == name && b.Lexical {
+			return true
+		}
+	}
+	return false
+}
+
 // outerIndexes returns, for each capture of the eval body, the index of the visible binding it captures.
 func (l *lowerer) outerIndexes(body *ir.Function) []int {
 	index := make(map[*ir.Local]int, len(l.outer))
@@ -162,45 +201,6 @@ func (l *lowerer) visibleIndex(name string, kind ir.LocalKind) int {
 		}
 	}
 	return -1
-}
-
-// lexicalBetween reports whether the caller of non-strict eval code declares name in an environment between the call
-// and its variable environment, where EvalDeclarationInstantiation does not copy a function in a block out (B.3.2).
-func (l *lowerer) lexicalBetween(name string) bool {
-	end := len(l.eval.Visible)
-	if l.eval.VarEnv >= 0 {
-		end = l.eval.VarEnv
-	}
-	for _, b := range l.eval.Visible[:end] {
-		if b.Name == name && b.Lexical {
-			return true
-		}
-	}
-	return false
-}
-
-// varEnvRef returns the reference to name in the variable environment of non-strict eval code, which is a var or a
-// parameter of the calling function, a property of its variable object, or a global.
-func (l *lowerer) varEnvRef(name string) ir.Ref {
-	ctx := l.eval
-	if ctx.VarEnv < 0 {
-		r := ir.GlobalRef(name)
-		r.Check = false
-		return r
-	}
-	for i, b := range ctx.Visible[:ctx.VarEnv] {
-		if b.Name != name || b.Lexical {
-			continue
-		}
-		if b.Kind == ir.LocalVar || b.Kind == ir.LocalParam || b.Kind == ir.LocalArguments {
-			r := l.outerRef(i)
-			r.Check = false
-			return r
-		}
-	}
-	fallback := ir.GlobalRef(name)
-	fallback.Check = false
-	return ir.Ref{Kind: ir.RefDynamic, Name: name, Dynamic: []ir.Ref{l.outerRef(ctx.VarEnv)}, Fallback: &fallback}
 }
 
 // outerRef returns the reference from the current function to the visible binding i of eval code, which the eval

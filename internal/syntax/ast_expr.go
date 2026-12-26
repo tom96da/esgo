@@ -47,6 +47,100 @@ type ObjectLit struct {
 	trailingComma bool
 }
 
+// ParenExpr is (X).
+type ParenExpr struct {
+	Span
+
+	X Expr
+}
+
+// MemberExpr is Object.name, Object.#name or Object[expr].
+type MemberExpr struct {
+	Span
+
+	Object   Expr
+	Property Node // An IdentifierName, a PrivateIdentifier, or an Expr when Computed.
+	Computed bool
+	Optional bool // The access is a link of an optional chain, written with a question mark and a dot.
+}
+
+// NewExpr is new Callee(Args), where the argument list may be absent.
+type NewExpr struct {
+	Span
+
+	Callee Expr
+	Args   []Expr // May hold SpreadElement.
+}
+
+// CallExpr is a call. A direct eval candidate is a call of the unparenthesized name eval that is not optional.
+type CallExpr struct {
+	Span
+
+	Callee   Expr
+	Args     []Expr // May hold SpreadElement.
+	Optional bool   // The call is a link of an optional chain, written with a question mark and a dot.
+}
+
+// SuperProperty is super.name or super[expr].
+type SuperProperty struct {
+	Span
+
+	Property Node // An IdentifierName, or an Expr when Computed.
+	Computed bool
+}
+
+// SuperCall is super(Args).
+type SuperCall struct {
+	Span
+
+	Args []Expr // May hold SpreadElement.
+}
+
+// SpreadElement is ...X in an argument list or an array literal.
+type SpreadElement struct {
+	Span
+
+	X Expr
+}
+
+// OptionalExpr is a whole optional chain, whose links before the first optional one run before the chain may stop.
+type OptionalExpr struct {
+	Span
+
+	X Expr
+}
+
+// ImportCall is import(Specifier) or import(Specifier, Options).
+type ImportCall struct {
+	Span
+
+	Specifier Expr
+	Options   Expr // May be nil.
+}
+
+// TaggedTemplate is Tag`template`.
+type TaggedTemplate struct {
+	Span
+
+	Tag      Expr
+	Template *TemplateLit
+}
+
+// NewTarget is new.target.
+type NewTarget struct{ Span }
+
+// ImportMeta is import.meta.
+type ImportMeta struct{ Span }
+
+// UpdateExpr is ++ or -- on the simple assignment target X.
+type UpdateExpr struct {
+	Span
+
+	Inc    bool
+	Prefix bool
+	X      Expr
+}
+
 // UnaryOp is in the order of the specification's UnaryExpression.
 type UnaryOp uint8
 
@@ -66,15 +160,6 @@ type UnaryExpr struct {
 
 	Op UnaryOp
 	X  Expr
-}
-
-// UpdateExpr is ++ or -- on the simple assignment target X.
-type UpdateExpr struct {
-	Span
-
-	Inc    bool
-	Prefix bool
-	X      Expr
 }
 
 // BinaryOp is in the order of the specification's expressions, from ExponentiationExpression to
@@ -175,62 +260,6 @@ type SequenceExpr struct {
 	List []Expr
 }
 
-// CallExpr is a call. A direct eval candidate is a call of the unparenthesized name eval that is not optional.
-type CallExpr struct {
-	Span
-
-	Callee   Expr
-	Args     []Expr // May hold SpreadElement.
-	Optional bool   // The call is a link of an optional chain, written with a question mark and a dot.
-}
-
-// SuperCall is super(Args).
-type SuperCall struct {
-	Span
-
-	Args []Expr // May hold SpreadElement.
-}
-
-// NewExpr is new Callee(Args), where the argument list may be absent.
-type NewExpr struct {
-	Span
-
-	Callee Expr
-	Args   []Expr // May hold SpreadElement.
-}
-
-// MemberExpr is Object.name, Object.#name or Object[expr].
-type MemberExpr struct {
-	Span
-
-	Object   Expr
-	Property Node // An IdentifierName, a PrivateIdentifier, or an Expr when Computed.
-	Computed bool
-	Optional bool // The access is a link of an optional chain, written with a question mark and a dot.
-}
-
-// SuperProperty is super.name or super[expr].
-type SuperProperty struct {
-	Span
-
-	Property Node // An IdentifierName, or an Expr when Computed.
-	Computed bool
-}
-
-// OptionalExpr is a whole optional chain, whose links before the first optional one run before the chain may stop.
-type OptionalExpr struct {
-	Span
-
-	X Expr
-}
-
-// SpreadElement is ...X in an argument list or an array literal.
-type SpreadElement struct {
-	Span
-
-	X Expr
-}
-
 // YieldExpr is yield, yield X or yield* X.
 type YieldExpr struct {
 	Span
@@ -246,57 +275,28 @@ type AwaitExpr struct {
 	X Expr
 }
 
-// NewTarget is new.target.
-type NewTarget struct{ Span }
-
-// ImportMeta is import.meta.
-type ImportMeta struct{ Span }
-
-// ImportCall is import(Specifier) or import(Specifier, Options).
-type ImportCall struct {
-	Span
-
-	Specifier Expr
-	Options   Expr // May be nil.
-}
-
-// TaggedTemplate is Tag`template`.
-type TaggedTemplate struct {
-	Span
-
-	Tag      Expr
-	Template *TemplateLit
-}
-
-// ParenExpr is (X).
-type ParenExpr struct {
-	Span
-
-	X Expr
-}
-
 func (*ThisExpr) exprNode()        {}
 func (*ArrayLit) exprNode()        {}
 func (*ObjectLit) exprNode()       {}
-func (*UnaryExpr) exprNode()       {}
+func (*ParenExpr) exprNode()       {}
+func (*MemberExpr) exprNode()      {}
+func (*NewExpr) exprNode()         {}
+func (*CallExpr) exprNode()        {}
+func (*SuperProperty) exprNode()   {}
+func (*SuperCall) exprNode()       {}
+func (*SpreadElement) exprNode()   {}
+func (*OptionalExpr) exprNode()    {}
+func (*ImportCall) exprNode()      {}
+func (*TaggedTemplate) exprNode()  {}
+func (*NewTarget) exprNode()       {}
+func (*ImportMeta) exprNode()      {}
 func (*UpdateExpr) exprNode()      {}
+func (*UnaryExpr) exprNode()       {}
 func (*BinaryExpr) exprNode()      {}
 func (*PrivateInExpr) exprNode()   {}
 func (*LogicalExpr) exprNode()     {}
 func (*ConditionalExpr) exprNode() {}
 func (*AssignExpr) exprNode()      {}
 func (*SequenceExpr) exprNode()    {}
-func (*CallExpr) exprNode()        {}
-func (*SuperCall) exprNode()       {}
-func (*NewExpr) exprNode()         {}
-func (*MemberExpr) exprNode()      {}
-func (*SuperProperty) exprNode()   {}
-func (*OptionalExpr) exprNode()    {}
-func (*SpreadElement) exprNode()   {}
 func (*YieldExpr) exprNode()       {}
 func (*AwaitExpr) exprNode()       {}
-func (*NewTarget) exprNode()       {}
-func (*ImportMeta) exprNode()      {}
-func (*ImportCall) exprNode()      {}
-func (*TaggedTemplate) exprNode()  {}
-func (*ParenExpr) exprNode()       {}

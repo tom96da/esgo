@@ -12,12 +12,12 @@ import "slices"
 // expression itself or the value of a set or an initialization of a binding, and nil for any other expression.
 func Suspension(e Expr) Expr {
 	switch node := e.(type) {
-	case *Yield, *Await:
-		return node
 	case *Assign:
 		if SuspensionTarget(node) {
 			return node.Value
 		}
+	case *Yield, *Await:
+		return node
 	}
 	return nil
 }
@@ -55,14 +55,14 @@ func Suspends(s Stmt) bool {
 		return slices.ContainsFunc(node.List, Suspends)
 	case *ExprStmt:
 		return Suspension(node.X) != nil
-	case *Return:
-		return returnSuspension(node) != nil
 	case *If:
 		return Suspends(node.Then) || node.Else != nil && Suspends(node.Else)
 	case *Loop:
 		return Suspends(node.Body)
 	case *Label:
 		return Suspends(node.Body)
+	case *Return:
+		return returnSuspension(node) != nil
 	case *Try:
 		return Suspends(node.Body) || node.Catch != nil && Suspends(node.Catch) ||
 			node.Finally != nil && Suspends(node.Finally)

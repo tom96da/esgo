@@ -8,6 +8,24 @@ import (
 	"github.com/tom96da/esgo/internal/syntax"
 )
 
+func (l *lowerer) doWhile(s *syntax.DoWhileStmt, out *[]ir.Stmt) {
+	l.resetCompletion(pos(s), out)
+	j := l.pushLoop(nil)
+	body := l.branch(s.Body)
+	test := l.expr(s.Test)
+	l.popJump()
+	*out = append(*out, &ir.Loop{Meta: ir.Meta{P: pos(s)}, ID: j.id, Test: test, DoWhile: true, Body: body})
+}
+
+func (l *lowerer) while(s *syntax.WhileStmt, out *[]ir.Stmt) {
+	l.resetCompletion(pos(s), out)
+	j := l.pushLoop(nil)
+	test := l.expr(s.Test)
+	body := l.branch(s.Body)
+	l.popJump()
+	*out = append(*out, &ir.Loop{Meta: ir.Meta{P: pos(s)}, ID: j.id, Test: test, Body: body})
+}
+
 func (l *lowerer) forStmt(s *syntax.ForStmt, out *[]ir.Stmt) {
 	l.resetCompletion(pos(s), out)
 	if d, ok := s.Init.(*syntax.VarDecl); ok && (d.Kind == syntax.DeclUsing || d.Kind == syntax.DeclAwaitUsing) {
@@ -203,22 +221,4 @@ func (l *lowerer) asyncIteratorClose(it *ir.Local, p ir.Pos) *ir.Block {
 	return block(p, nil,
 		exprStmt(set(l.use(m, p), op(ir.OpIteratorReturnMethod, p, l.use(it, p)), p)),
 		ifStmt(not(op(ir.OpIsUndefinedOrNull, p, l.use(m, p)), p), exprStmt(op(ir.OpCheckObject, p, await(call, p))), p))
-}
-
-func (l *lowerer) while(s *syntax.WhileStmt, out *[]ir.Stmt) {
-	l.resetCompletion(pos(s), out)
-	j := l.pushLoop(nil)
-	test := l.expr(s.Test)
-	body := l.branch(s.Body)
-	l.popJump()
-	*out = append(*out, &ir.Loop{Meta: ir.Meta{P: pos(s)}, ID: j.id, Test: test, Body: body})
-}
-
-func (l *lowerer) doWhile(s *syntax.DoWhileStmt, out *[]ir.Stmt) {
-	l.resetCompletion(pos(s), out)
-	j := l.pushLoop(nil)
-	body := l.branch(s.Body)
-	test := l.expr(s.Test)
-	l.popJump()
-	*out = append(*out, &ir.Loop{Meta: ir.Meta{P: pos(s)}, ID: j.id, Test: test, DoWhile: true, Body: body})
 }

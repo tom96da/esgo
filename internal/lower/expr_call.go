@@ -8,6 +8,32 @@ import (
 	"github.com/tom96da/esgo/internal/syntax"
 )
 
+// member lowers a member expression on the object that obj evaluates.
+func (l *lowerer) member(node *syntax.MemberExpr, obj ir.Expr) ir.Expr {
+	p := pos(node)
+	name := sourceName(node.Object)
+	switch key := node.Property.(type) {
+	case *syntax.IdentifierName:
+		return &ir.Member{Meta: ir.Meta{P: p}, Obj: obj, SourceName: name, Key: str(key.Name, pos(key))}
+	case *syntax.PrivateIdentifier:
+		return &ir.PrivateMember{Meta: ir.Meta{P: p}, Obj: obj, SourceName: name, Name: l.privateName(key).Ref}
+	}
+	return &ir.Member{Meta: ir.Meta{P: p}, Obj: obj, SourceName: name, Key: l.expr(asExpr(node.Property))}
+}
+
+func (l *lowerer) superMember(e *syntax.SuperProperty) ir.Expr {
+	p := pos(e)
+	home, _ := l.specialRef(ir.LocalHomeObject)
+	this, _ := l.specialRef(ir.LocalThis)
+	var key ir.Expr
+	if name, ok := e.Property.(*syntax.IdentifierName); ok {
+		key = str(name.Name, pos(name))
+	} else {
+		key = l.expr(asExpr(e.Property))
+	}
+	return &ir.SuperMember{Meta: ir.Meta{P: p}, HomeObject: home, This: this, Key: key}
+}
+
 func (l *lowerer) call(e *syntax.CallExpr) ir.Expr {
 	if id, ok := syntax.DirectEvalCallee(e); ok {
 		return l.directEval(e, id)
@@ -43,12 +69,12 @@ func (l *lowerer) keepBase(ref ir.Expr, this *ir.Local, p ir.Pos) ir.Expr {
 		obj := r.Obj
 		r.Obj = l.use(this, p)
 		return seq(p, set(l.use(this, p), obj, p), r)
+	case *ir.SuperMember:
+		return seq(p, set(l.use(this, p), &ir.Ident{Meta: ir.Meta{P: p}, Ref: r.This}, p), r)
 	case *ir.PrivateMember:
 		obj := r.Obj
 		r.Obj = l.use(this, p)
 		return seq(p, set(l.use(this, p), obj, p), r)
-	case *ir.SuperMember:
-		return seq(p, set(l.use(this, p), &ir.Ident{Meta: ir.Meta{P: p}, Ref: r.This}, p), r)
 	}
 	return ref
 }
@@ -84,32 +110,6 @@ func (l *lowerer) superCall(e *syntax.SuperCall) ir.Expr {
 	this, _ := l.specialRef(ir.LocalThis)
 	this.Check = false
 	return &ir.SuperCall{Meta: ir.Meta{P: pos(e)}, Self: self, NewTarget: newTarget, This: this, Args: l.args(e.Args)}
-}
-
-// member lowers a member expression on the object that obj evaluates.
-func (l *lowerer) member(node *syntax.MemberExpr, obj ir.Expr) ir.Expr {
-	p := pos(node)
-	name := sourceName(node.Object)
-	switch key := node.Property.(type) {
-	case *syntax.PrivateIdentifier:
-		return &ir.PrivateMember{Meta: ir.Meta{P: p}, Obj: obj, SourceName: name, Name: l.privateName(key).Ref}
-	case *syntax.IdentifierName:
-		return &ir.Member{Meta: ir.Meta{P: p}, Obj: obj, SourceName: name, Key: str(key.Name, pos(key))}
-	}
-	return &ir.Member{Meta: ir.Meta{P: p}, Obj: obj, SourceName: name, Key: l.expr(asExpr(node.Property))}
-}
-
-func (l *lowerer) superMember(e *syntax.SuperProperty) ir.Expr {
-	p := pos(e)
-	home, _ := l.specialRef(ir.LocalHomeObject)
-	this, _ := l.specialRef(ir.LocalThis)
-	var key ir.Expr
-	if name, ok := e.Property.(*syntax.IdentifierName); ok {
-		key = str(name.Name, pos(name))
-	} else {
-		key = l.expr(asExpr(e.Property))
-	}
-	return &ir.SuperMember{Meta: ir.Meta{P: p}, HomeObject: home, This: this, Key: key}
 }
 
 // chain lowers the links of an optional chain from the inside out. The continuation k receives the reference of the
@@ -156,6 +156,8 @@ func (l *lowerer) chainCall(call *syntax.CallExpr, stop func(bool, ir.Pos) *ir.L
 			t := l.temp("%t", p)
 			return l.stopIfNullish(t, obj, func() ir.Expr { return l.callOn(call, callee, l.use(t, p), stop, k) }, stop, p)
 		})
+	case *syntax.CallExpr:
+		return l.chain(callee, stop, func(f ir.Expr) ir.Expr { return l.optionalCall(call, f, nil, stop, k) })
 	case *syntax.SuperProperty:
 		ref := l.superMember(callee)
 		if !call.Optional {
@@ -171,8 +173,6 @@ func (l *lowerer) chainCall(call *syntax.CallExpr, stop func(bool, ir.Pos) *ir.L
 				SourceName: sourceName(callee), Args: l.args(call.Args), Tail: tail,
 			})
 		}, stop, p)
-	case *syntax.CallExpr:
-		return l.chain(callee, stop, func(f ir.Expr) ir.Expr { return l.optionalCall(call, f, nil, stop, k) })
 	}
 	if !call.Optional {
 		if id, ok := syntax.DirectEvalCallee(call); ok {
@@ -191,6 +191,31 @@ func (l *lowerer) chainCall(call *syntax.CallExpr, stop func(bool, ir.Pos) *ir.L
 		value = l.keepBase(l.expr(call.Callee), this, p)
 	}
 	return seq(p, set(l.use(this, p), undefined(p), p), l.optionalCall(call, value, this, stop, k))
+}
+
+// optionalCall calls the value callee with the arguments of node and the this value in the temporary this, or
+// else the this value of the reference callee. An optional call stops the chain when callee is undefined or null.
+func (l *lowerer) optionalCall(
+	node *syntax.CallExpr, callee ir.Expr, this *ir.Local, stop func(bool, ir.Pos) *ir.Lit, k func(ir.Expr) ir.Expr,
+) ir.Expr {
+	p := pos(node)
+	if ident, ok := callee.(*ir.Ident); ok && node.Optional && this == nil && ident.Ref.Kind == ir.RefDynamic {
+		return l.optionalCallDynamic(node, ident, stop, k)
+	}
+	call := &ir.Call{Meta: ir.Meta{P: p}, Callee: callee, SourceName: sourceName(node.Callee), Tail: l.tailCalls[node]}
+	if this != nil {
+		call.This = l.use(this, p)
+	}
+	if !node.Optional {
+		call.Args = l.args(node.Args)
+		return k(call)
+	}
+	t := l.temp("%f", p)
+	return l.stopIfNullish(t, callee, func() ir.Expr {
+		call.Callee = l.use(t, p)
+		call.Args = l.args(node.Args)
+		return k(call)
+	}, stop, p)
 }
 
 // optionalCallDynamic lowers an optional call of a name that a with object may hold, which passes that object as
@@ -217,29 +242,4 @@ func isParenReference(e syntax.Expr) bool {
 		return true
 	}
 	return false
-}
-
-// optionalCall calls the value callee with the arguments of node and the this value in the temporary this, or
-// else the this value of the reference callee. An optional call stops the chain when callee is undefined or null.
-func (l *lowerer) optionalCall(
-	node *syntax.CallExpr, callee ir.Expr, this *ir.Local, stop func(bool, ir.Pos) *ir.Lit, k func(ir.Expr) ir.Expr,
-) ir.Expr {
-	p := pos(node)
-	if ident, ok := callee.(*ir.Ident); ok && node.Optional && this == nil && ident.Ref.Kind == ir.RefDynamic {
-		return l.optionalCallDynamic(node, ident, stop, k)
-	}
-	call := &ir.Call{Meta: ir.Meta{P: p}, Callee: callee, SourceName: sourceName(node.Callee), Tail: l.tailCalls[node]}
-	if this != nil {
-		call.This = l.use(this, p)
-	}
-	if !node.Optional {
-		call.Args = l.args(node.Args)
-		return k(call)
-	}
-	t := l.temp("%f", p)
-	return l.stopIfNullish(t, callee, func() ir.Expr {
-		call.Callee = l.use(t, p)
-		call.Args = l.args(node.Args)
-		return k(call)
-	}, stop, p)
 }

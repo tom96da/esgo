@@ -78,59 +78,34 @@ func (h *hoister) walkWith(s syntax.Stmt, names map[string]bool, inBlock bool) {
 
 func (h *hoister) walk(s syntax.Stmt, inBlock bool) {
 	switch s := s.(type) {
-	case *syntax.VarDecl:
-		h.varDecl(s)
-	case *syntax.Function:
-		h.function(s, inBlock)
 	case *syntax.BlockStmt:
 		h.walkList(s.List, lexicalNamesOf(s.List))
+	case *syntax.VarDecl:
+		h.varDecl(s)
 	case *syntax.IfStmt:
 		h.branch(s.Then, inBlock)
 		if s.Else != nil {
 			h.branch(s.Else, inBlock)
 		}
-	case *syntax.ForStmt, *syntax.ForInStmt, *syntax.ForOfStmt:
-		h.forStmt(s, inBlock)
-	case *syntax.WhileStmt:
-		h.walk(s.Body, inBlock)
 	case *syntax.DoWhileStmt:
 		h.walk(s.Body, inBlock)
+	case *syntax.WhileStmt:
+		h.walk(s.Body, inBlock)
+	case *syntax.ForStmt, *syntax.ForInStmt, *syntax.ForOfStmt:
+		h.forStmt(s, inBlock)
 	case *syntax.WithStmt:
 		h.walk(s.Body, inBlock)
-	case *syntax.LabelledStmt:
-		h.labelledStmt(s, inBlock)
 	case *syntax.SwitchStmt:
 		h.switchStmt(s)
+	case *syntax.LabelledStmt:
+		h.labelledStmt(s, inBlock)
 	case *syntax.TryStmt:
 		h.tryStmt(s)
+	case *syntax.Function:
+		h.function(s, inBlock)
 	case *syntax.ExportDecl:
 		h.walk(s.Decl, inBlock)
 	}
-}
-
-// function hoists a top-level function declaration, and lists one in a block as one that may be declared as a var
-// (B.3.2).
-func (h *hoister) function(decl *syntax.Function, inBlock bool) {
-	if !inBlock {
-		if !h.module {
-			h.funcs = append(h.funcs, decl)
-		}
-		return
-	}
-	if h.fn.Strict || decl.Async || decl.Generator || decl.Name == nil {
-		return
-	}
-	name := decl.Name.Name
-	// The enclosing blocks, but not the declaring one, must not declare the name lexically.
-	for _, names := range h.lexical[:len(h.lexical)-1] {
-		if names[name] {
-			h.blocked[decl] = true
-		}
-	}
-	if h.module || h.topNames[name] && !isTopFunctionName(h.body, name) {
-		h.blocked[decl] = true
-	}
-	h.annex = append(h.annex, decl)
 }
 
 // branch walks a branch of an if, where a function declaration stands as if a block held it.
@@ -175,6 +150,14 @@ func (h *hoister) forHead(decl *syntax.VarDecl) map[string]bool {
 	return names
 }
 
+func (h *hoister) switchStmt(s *syntax.SwitchStmt) {
+	var all []syntax.Stmt
+	for _, c := range s.Cases {
+		all = append(all, c.List...)
+	}
+	h.walkList(all, lexicalNamesOf(all))
+}
+
 func (h *hoister) labelledStmt(s *syntax.LabelledStmt, inBlock bool) {
 	if f, ok := s.Body.(*syntax.Function); ok {
 		if !inBlock && !h.module {
@@ -183,14 +166,6 @@ func (h *hoister) labelledStmt(s *syntax.LabelledStmt, inBlock bool) {
 		return
 	}
 	h.walk(s.Body, inBlock)
-}
-
-func (h *hoister) switchStmt(s *syntax.SwitchStmt) {
-	var all []syntax.Stmt
-	for _, c := range s.Cases {
-		all = append(all, c.List...)
-	}
-	h.walkList(all, lexicalNamesOf(all))
 }
 
 func (h *hoister) tryStmt(s *syntax.TryStmt) {
@@ -211,6 +186,31 @@ func (h *hoister) tryStmt(s *syntax.TryStmt) {
 	if s.Finally != nil {
 		h.walkList(s.Finally.List, lexicalNamesOf(s.Finally.List))
 	}
+}
+
+// function hoists a top-level function declaration, and lists one in a block as one that may be declared as a var
+// (B.3.2).
+func (h *hoister) function(decl *syntax.Function, inBlock bool) {
+	if !inBlock {
+		if !h.module {
+			h.funcs = append(h.funcs, decl)
+		}
+		return
+	}
+	if h.fn.Strict || decl.Async || decl.Generator || decl.Name == nil {
+		return
+	}
+	name := decl.Name.Name
+	// The enclosing blocks, but not the declaring one, must not declare the name lexically.
+	for _, names := range h.lexical[:len(h.lexical)-1] {
+		if names[name] {
+			h.blocked[decl] = true
+		}
+	}
+	if h.module || h.topNames[name] && !isTopFunctionName(h.body, name) {
+		h.blocked[decl] = true
+	}
+	h.annex = append(h.annex, decl)
 }
 
 // declareFunctions declares the top-level functions, the last declaration of each name in source order, and drops
@@ -324,6 +324,8 @@ func lexicalIdentifiersOf(s syntax.Stmt) []*syntax.Identifier {
 			}
 			return ids
 		}
+	case *syntax.LabelledStmt:
+		return lexicalIdentifiersOf(s.Body)
 	case *syntax.Function:
 		if s.Name != nil {
 			return []*syntax.Identifier{s.Name}
@@ -332,8 +334,6 @@ func lexicalIdentifiersOf(s syntax.Stmt) []*syntax.Identifier {
 		if s.Name != nil {
 			return []*syntax.Identifier{s.Name}
 		}
-	case *syntax.LabelledStmt:
-		return lexicalIdentifiersOf(s.Body)
 	case *syntax.ExportDecl:
 		return lexicalIdentifiersOf(s.Decl)
 	}

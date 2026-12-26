@@ -102,47 +102,6 @@ func (p *parser) checkReferencedBindings(locals []token) {
 	}
 }
 
-// DefaultBinding is the name of the binding that export default makes for an expression or an anonymous function or
-// class, which no identifier can take.
-const DefaultBinding = "*default*"
-
-// parseExportDefault parses the rest of export default.
-func (p *parser) parseExportDefault(start Pos) Stmt {
-	decl := &ExportDefault{}
-	valueStart := p.tok.start
-	local := DefaultBinding
-	switch {
-	case p.at(tokenFunction) || p.isWord(wordAsync) && p.asyncFunctionFollows():
-		async := p.isWord(wordAsync)
-		if async {
-			p.next()
-		}
-		fn := p.parseFunctionDeclaration(valueStart, async, true)
-		decl.Value = fn
-		if fn.Name != nil {
-			local = fn.Name.Name
-		}
-	case p.at(tokenClass):
-		class := p.parseClass(true, true)
-		decl.Value = class
-		if class.Name != nil {
-			local = class.Name.Name
-		}
-	default:
-		decl.Value = p.parseAssignmentIn()
-		p.semicolon()
-	}
-	decl.Span = p.span(start)
-	p.addExport(ExportEntry{ExportName: wordDefault, ModuleRequest: -1, LocalName: local, Pos: start})
-	return decl
-}
-
-// asyncFunctionFollows reports whether function follows the current async with no line terminator between.
-func (p *parser) asyncFunctionFollows() bool {
-	next := p.peek()
-	return next.kind == tokenFunction && !next.newline
-}
-
 // parseExportedDeclaration parses the declaration or VariableStatement after export.
 func (p *parser) parseExportedDeclaration() Stmt {
 	start := p.tok.start
@@ -187,4 +146,45 @@ func (p *parser) addExportedBindings(decl Stmt) {
 // addLocalExport adds the export entry of a declaration that exports its own binding id.
 func (p *parser) addLocalExport(id *Identifier) {
 	p.addExport(ExportEntry{ExportName: id.Name, ModuleRequest: -1, LocalName: id.Name, Pos: id.Start})
+}
+
+// DefaultBinding is the name of the binding that export default makes for an expression or an anonymous function or
+// class, which no identifier can take.
+const DefaultBinding = "*default*"
+
+// parseExportDefault parses the rest of export default.
+func (p *parser) parseExportDefault(start Pos) Stmt {
+	decl := &ExportDefault{}
+	valueStart := p.tok.start
+	local := DefaultBinding
+	switch {
+	case p.at(tokenFunction) || p.isWord(wordAsync) && p.asyncFunctionFollows():
+		async := p.isWord(wordAsync)
+		if async {
+			p.next()
+		}
+		fn := p.parseFunctionDeclaration(valueStart, async, true)
+		decl.Value = fn
+		if fn.Name != nil {
+			local = fn.Name.Name
+		}
+	case p.at(tokenClass):
+		class := p.parseClass(true, true)
+		decl.Value = class
+		if class.Name != nil {
+			local = class.Name.Name
+		}
+	default:
+		decl.Value = p.parseAssignmentIn()
+		p.semicolon()
+	}
+	decl.Span = p.span(start)
+	p.addExport(ExportEntry{ExportName: wordDefault, ModuleRequest: -1, LocalName: local, Pos: start})
+	return decl
+}
+
+// asyncFunctionFollows reports whether function follows the current async with no line terminator between.
+func (p *parser) asyncFunctionFollows() bool {
+	next := p.peek()
+	return next.kind == tokenFunction && !next.newline
 }

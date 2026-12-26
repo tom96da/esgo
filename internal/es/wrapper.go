@@ -46,7 +46,7 @@ func NewPrimitiveObject(a *Agent, proto *Object, primitive value.Value) *Object 
 	case value.KindNumber:
 		return newWrapper(a, proto, numberKind, primitive)
 	case value.KindString:
-		return stringCreate(a, proto, primitive.Str())
+		return stringCreate(a, primitive.Str(), proto)
 	case value.KindSymbol:
 		return newWrapper(a, proto, symbolKind, primitive)
 	case value.KindBigInt:
@@ -68,7 +68,7 @@ func PrimitiveOf(o *Object) (value.Value, bool) {
 	return value.Value{}, false
 }
 
-func stringCreate(a *Agent, proto *Object, s value.String) *Object {
+func stringCreate(a *Agent, s value.String, proto *Object) *Object {
 	o := newWrapper(a, proto, stringKind, s.Value())
 	length := value.Number(float64(s.Len()))
 	o.OrdinaryDefineOwnProperty(a, keyLength, DataDescriptor(length, 0))

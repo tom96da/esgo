@@ -78,6 +78,127 @@ func StringToNumber(s String) float64 {
 	return f
 }
 
+// radixPrefix returns the radix of a 0x, 0o or 0b prefix with the digits after it, or 10 and text.
+func radixPrefix(text string) (int, string) {
+	if len(text) <= prefixLength || text[0] != '0' {
+		return radixDecimal, text
+	}
+	switch text[1] {
+	case 'x', 'X':
+		return radixHex, text[prefixLength:]
+	case 'o', 'O':
+		return radixOctal, text[prefixLength:]
+	case 'b', 'B':
+		return radixBinary, text[prefixLength:]
+	}
+	return radixDecimal, text
+}
+
+// MaxIntegerBits is how many bits the largest finite number has.
+const MaxIntegerBits = 1024
+
+// parseRadix parses unsigned digits in a radix from 2 to 36, rounding correctly beyond 2^53.
+func parseRadix(digits string, radix int) float64 {
+	for i := range len(digits) {
+		if chars.DigitValue(digits[i]) >= radix {
+			return math.NaN()
+		}
+	}
+	digits = strings.TrimLeft(digits, "0")
+	switch {
+	case digits == "":
+		return 0
+	case len(digits) > MaxIntegerBits:
+		return math.Inf(1) // Avoids reading more digits than a finite number can have in any radix.
+	}
+	if u, err := strconv.ParseUint(digits, radix, float64Bits); err == nil {
+		return float64(u) // Avoids a big.Int for digits that fit, as the conversion rounds to nearest once.
+	} else if !errors.Is(err, strconv.ErrRange) {
+		return math.NaN()
+	}
+	b, ok := new(big.Int).SetString(digits, radix)
+	if !ok {
+		return math.NaN()
+	}
+	f, _ := new(big.Float).SetInt(b).Float64()
+	return f
+}
+
+// decimalSyntax reports whether text holds only the characters of a decimal literal. It rejects what ParseFloat
+// accepts beyond the grammar, such as "inf" and "0x1p3".
+func decimalSyntax(text string) bool {
+	for i := range len(text) {
+		c := text[i]
+		if (c < '0' || c > '9') && c != '.' && c != 'e' && c != 'E' && c != '+' && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+// StringToBigInt returns StringToBigInt of s, and false where the specification returns undefined. It calls poll
+// between the steps of a long conversion, and poll may panic to stop it.
+func StringToBigInt(s String, poll func()) (*big.Int, bool) {
+	s = s.Trim(true, true)
+	if s.Len() == 0 {
+		return new(big.Int), true
+	}
+	g, ok := s.asciiText()
+	if !ok {
+		return nil, false
+	}
+	radix, digits := radixPrefix(g)
+	negative := false
+	if radix == radixDecimal && (digits[0] == '+' || digits[0] == '-') {
+		negative, digits = digits[0] == '-', digits[1:]
+	}
+	b, ok := bigint.Parse(digits, radix, poll)
+	if ok && negative {
+		b.Neg(b)
+	}
+	return b, ok
+}
+
+// NumericValue returns the NumericValue of a NumericLiteral without the BigInt suffix, whose text the parser checked.
+// The text is decimal, has a base prefix or is legacy octal, and may hold numeric separators.
+func NumericValue(literal string) float64 {
+	if strings.IndexByte(literal, '_') >= 0 {
+		literal = strings.ReplaceAll(literal, "_", "")
+	}
+	if radix, digits := radixPrefix(literal); radix != radixDecimal {
+		return parseRadix(digits, radix)
+	}
+	if legacyOctal(literal) {
+		return parseRadix(literal[1:], radixOctal)
+	}
+	if len(literal) <= maxExactDigits && !strings.ContainsAny(literal, ".eE") {
+		// Avoids ParseFloat for an integer that a float64 holds exactly.
+		var v int64
+		for _, c := range []byte(literal) {
+			v = v*radixDecimal + int64(c-'0')
+		}
+		return float64(v)
+	}
+	// ParseFloat rounds to nearest as the MV does, and its only error here is an overflow to the infinity that the MV
+	// rounds to, as the parser let through only the syntax that ParseFloat takes.
+	v, _ := strconv.ParseFloat(literal, float64Bits)
+	return v
+}
+
+// legacyOctal reports whether a decimal literal is a LegacyOctalIntegerLiteral, which is a 0 followed by octal digits
+// only.
+func legacyOctal(literal string) bool {
+	if len(literal) < 2 || literal[0] != '0' {
+		return false
+	}
+	for i := 1; i < len(literal); i++ {
+		if literal[i] < '0' || literal[i] > '7' {
+			return false
+		}
+	}
+	return true
+}
+
 // ParseFloat is the parseFloat function (19.2.4) on a string.
 func ParseFloat(s String) float64 {
 	s = s.Trim(true, false)
@@ -168,125 +289,4 @@ func DigitAt(s String, i int) int {
 		return chars.NotDigit
 	}
 	return chars.DigitValue(byte(unit & byteMask))
-}
-
-// decimalSyntax reports whether text holds only the characters of a decimal literal. It rejects what ParseFloat
-// accepts beyond the grammar, such as "inf" and "0x1p3".
-func decimalSyntax(text string) bool {
-	for i := range len(text) {
-		c := text[i]
-		if (c < '0' || c > '9') && c != '.' && c != 'e' && c != 'E' && c != '+' && c != '-' {
-			return false
-		}
-	}
-	return true
-}
-
-// radixPrefix returns the radix of a 0x, 0o or 0b prefix with the digits after it, or 10 and text.
-func radixPrefix(text string) (int, string) {
-	if len(text) <= prefixLength || text[0] != '0' {
-		return radixDecimal, text
-	}
-	switch text[1] {
-	case 'x', 'X':
-		return radixHex, text[prefixLength:]
-	case 'o', 'O':
-		return radixOctal, text[prefixLength:]
-	case 'b', 'B':
-		return radixBinary, text[prefixLength:]
-	}
-	return radixDecimal, text
-}
-
-// NumericValue returns the NumericValue of a NumericLiteral without the BigInt suffix, whose text the parser checked.
-// The text is decimal, has a base prefix or is legacy octal, and may hold numeric separators.
-func NumericValue(literal string) float64 {
-	if strings.IndexByte(literal, '_') >= 0 {
-		literal = strings.ReplaceAll(literal, "_", "")
-	}
-	if radix, digits := radixPrefix(literal); radix != radixDecimal {
-		return parseRadix(digits, radix)
-	}
-	if legacyOctal(literal) {
-		return parseRadix(literal[1:], radixOctal)
-	}
-	if len(literal) <= maxExactDigits && !strings.ContainsAny(literal, ".eE") {
-		// Avoids ParseFloat for an integer that a float64 holds exactly.
-		var v int64
-		for _, c := range []byte(literal) {
-			v = v*radixDecimal + int64(c-'0')
-		}
-		return float64(v)
-	}
-	// ParseFloat rounds to nearest as the MV does, and its only error here is an overflow to the infinity that the MV
-	// rounds to, as the parser let through only the syntax that ParseFloat takes.
-	v, _ := strconv.ParseFloat(literal, float64Bits)
-	return v
-}
-
-// legacyOctal reports whether a decimal literal is a LegacyOctalIntegerLiteral, which is a 0 followed by octal digits
-// only.
-func legacyOctal(literal string) bool {
-	if len(literal) < 2 || literal[0] != '0' {
-		return false
-	}
-	for i := 1; i < len(literal); i++ {
-		if literal[i] < '0' || literal[i] > '7' {
-			return false
-		}
-	}
-	return true
-}
-
-// MaxIntegerBits is how many bits the largest finite number has.
-const MaxIntegerBits = 1024
-
-// parseRadix parses unsigned digits in a radix from 2 to 36, rounding correctly beyond 2^53.
-func parseRadix(digits string, radix int) float64 {
-	for i := range len(digits) {
-		if chars.DigitValue(digits[i]) >= radix {
-			return math.NaN()
-		}
-	}
-	digits = strings.TrimLeft(digits, "0")
-	switch {
-	case digits == "":
-		return 0
-	case len(digits) > MaxIntegerBits:
-		return math.Inf(1) // Avoids reading more digits than a finite number can have in any radix.
-	}
-	if u, err := strconv.ParseUint(digits, radix, float64Bits); err == nil {
-		return float64(u) // Avoids a big.Int for digits that fit, as the conversion rounds to nearest once.
-	} else if !errors.Is(err, strconv.ErrRange) {
-		return math.NaN()
-	}
-	b, ok := new(big.Int).SetString(digits, radix)
-	if !ok {
-		return math.NaN()
-	}
-	f, _ := new(big.Float).SetInt(b).Float64()
-	return f
-}
-
-// StringToBigInt returns StringToBigInt of s, and false where the specification returns undefined. It calls poll
-// between the steps of a long conversion, and poll may panic to stop it.
-func StringToBigInt(s String, poll func()) (*big.Int, bool) {
-	s = s.Trim(true, true)
-	if s.Len() == 0 {
-		return new(big.Int), true
-	}
-	g, ok := s.asciiText()
-	if !ok {
-		return nil, false
-	}
-	radix, digits := radixPrefix(g)
-	negative := false
-	if radix == radixDecimal && (digits[0] == '+' || digits[0] == '-') {
-		negative, digits = digits[0] == '-', digits[1:]
-	}
-	b, ok := bigint.Parse(digits, radix, poll)
-	if ok && negative {
-		b.Neg(b)
-	}
-	return b, ok
 }

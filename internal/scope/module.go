@@ -35,3 +35,14 @@ func (an *analyzer) checkExports(prog *syntax.Program, top *Scope) {
 		}
 	}
 }
+
+func (an *analyzer) exportDefault(s *syntax.ExportDefault) {
+	switch x := s.Value.(type) {
+	case *syntax.Function:
+		an.function(x)
+	case *syntax.Class:
+		an.class(x)
+	case syntax.Expr:
+		an.expr(x)
+	}
+}

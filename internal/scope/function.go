@@ -44,16 +44,6 @@ func (an *analyzer) function(node *syntax.Function) {
 	an.cur, an.fn = outerScope, outerFn
 }
 
-// evalVars declares the variable object of a non-strict direct eval in s, named by prefix and the function's position.
-func evalVars(function *Function, s *Scope, prefix string) *Binding {
-	pos := function.Node.Start
-	b := &Binding{Name: prefix + strconv.Itoa(int(pos)), Kind: BindEvalVars, Scope: s, Function: function, Pos: pos}
-	// It comes first, so that Visible lists it after the bindings of the var scope, which a lookup consults first.
-	s.Decls = append([]*Binding{b}, s.Decls...)
-	s.Dynamic = b
-	return b
-}
-
 // declareFunctionName declares the name of a named function expression in a scope of its own.
 func (an *analyzer) declareFunctionName(function *Function, id *syntax.Identifier) {
 	ns := an.push(KindFunctionName, nil)
@@ -115,6 +105,16 @@ func (an *analyzer) declareArguments(function *Function, params map[string]bool)
 	}
 	function.Arguments = an.declare(function.ParamScope, "arguments", BindArguments, false, nil, node.Start)
 	function.Mapped = !function.Strict && node.SimpleParams
+}
+
+// evalVars declares the variable object of a non-strict direct eval in s, named by prefix and the function's position.
+func evalVars(function *Function, s *Scope, prefix string) *Binding {
+	pos := function.Node.Start
+	b := &Binding{Name: prefix + strconv.Itoa(int(pos)), Kind: BindEvalVars, Scope: s, Function: function, Pos: pos}
+	// It comes first, so that Visible lists it after the bindings of the var scope, which a lookup consults first.
+	s.Decls = append([]*Binding{b}, s.Decls...)
+	s.Dynamic = b
+	return b
 }
 
 // functionBody analyzes the body, in a var scope of its own when the parameters have expressions.

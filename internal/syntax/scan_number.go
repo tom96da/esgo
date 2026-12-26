@@ -15,14 +15,14 @@ func (s *scanner) scanNumber() {
 	text := s.text
 	if text[start] == '0' && start+1 < len(text) {
 		switch text[start+1] | ('a' - 'A') {
-		case 'x':
-			s.scanNonDecimal(start, hexBase)
+		case 'b':
+			s.scanNonDecimal(start, binaryBase)
 			return
 		case 'o':
 			s.scanNonDecimal(start, octalBase)
 			return
-		case 'b':
-			s.scanNonDecimal(start, binaryBase)
+		case 'x':
+			s.scanNonDecimal(start, hexBase)
 			return
 		}
 		if s.startsWith(start+1, "_") {

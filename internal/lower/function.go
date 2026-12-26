@@ -64,13 +64,6 @@ func (l *lowerer) functionBody(function *ir.Function, node *syntax.Function) {
 	function.Body.List = pre
 }
 
-func (l *lowerer) conciseBody(x syntax.Expr) ir.Stmt {
-	if l.funcCtx.inTailPosition {
-		l.markTail(x)
-	}
-	return &ir.Return{Meta: ir.Meta{P: pos(x)}, X: l.expr(x)}
-}
-
 // declareParams declares the parameters, the arguments object and the eval variable object in the parameter scope.
 func (l *lowerer) declareParams(function *ir.Function, fnInfo *scope.Function) {
 	for _, b := range fnInfo.ParamScope.Decls {
@@ -144,6 +137,18 @@ func (l *lowerer) paramLocal(f *ir.Function, fnInfo *scope.Function, p syntax.No
 	return f.NewLocal(f.ParamScope, temp, ir.LocalTemp, pos(p))
 }
 
+// paramBinding returns the local of the parameter scope named name, a parameter or the arguments object.
+func (l *lowerer) paramBinding(f *ir.Function, fnInfo *scope.Function, name string) *ir.Local {
+	b := fnInfo.ParamScope.Names[name]
+	if b == nil || b.Kind != scope.BindParam && b.Kind != scope.BindArguments {
+		return nil
+	}
+	if b.Kind == scope.BindArguments {
+		return f.Arguments
+	}
+	return l.locals[b]
+}
+
 // declareBody declares the var and top-level lexical declarations in the body scope and its functions, and returns
 // the statements that start each var of a separate var scope with the value of its parameter.
 func (l *lowerer) declareBody(function *ir.Function, fnInfo *scope.Function) []ir.Stmt {
@@ -178,16 +183,11 @@ func (l *lowerer) declareBody(function *ir.Function, fnInfo *scope.Function) []i
 	return pre
 }
 
-// paramBinding returns the local of the parameter scope named name, a parameter or the arguments object.
-func (l *lowerer) paramBinding(f *ir.Function, fnInfo *scope.Function, name string) *ir.Local {
-	b := fnInfo.ParamScope.Names[name]
-	if b == nil || b.Kind != scope.BindParam && b.Kind != scope.BindArguments {
-		return nil
+func (l *lowerer) conciseBody(x syntax.Expr) ir.Stmt {
+	if l.funcCtx.inTailPosition {
+		l.markTail(x)
 	}
-	if b.Kind == scope.BindArguments {
-		return f.Arguments
-	}
-	return l.locals[b]
+	return &ir.Return{Meta: ir.Meta{P: pos(x)}, X: l.expr(x)}
 }
 
 // markTail records the calls in tail position of an expression that a function returns.
@@ -195,18 +195,18 @@ func (l *lowerer) markTail(e syntax.Expr) {
 	switch node := e.(type) {
 	case *syntax.ParenExpr:
 		l.markTail(node.X)
-	case *syntax.ConditionalExpr:
-		l.markTail(node.Then)
-		l.markTail(node.Else)
-	case *syntax.LogicalExpr:
-		l.markTail(node.Y)
-	case *syntax.SequenceExpr:
-		l.markTail(node.List[len(node.List)-1])
 	case *syntax.CallExpr, *syntax.TaggedTemplate:
 		l.tailCalls[node] = true
 	case *syntax.OptionalExpr:
 		if c, ok := node.X.(*syntax.CallExpr); ok {
 			l.tailCalls[c] = true
 		}
+	case *syntax.LogicalExpr:
+		l.markTail(node.Y)
+	case *syntax.ConditionalExpr:
+		l.markTail(node.Then)
+		l.markTail(node.Else)
+	case *syntax.SequenceExpr:
+		l.markTail(node.List[len(node.List)-1])
 	}
 }

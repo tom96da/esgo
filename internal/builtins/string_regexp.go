@@ -91,88 +91,6 @@ func (recv stringCoercible) replace(a *es.Agent, args []value.Value) value.Value
 	return buildString(a, &builder).Value()
 }
 
-func (recv stringCoercible) replaceAll(a *es.Agent, args []value.Value) value.Value {
-	requireGlobal(a, es.Argument(args, 0), "the search value of String.prototype.replaceAll")
-	v, ok := callPattern(a, es.Argument(args, 0), keyReplace, "the search value of String.prototype.replaceAll",
-		recv.this, es.Argument(args, 1))
-	if ok {
-		return v
-	}
-	s := es.ToString(a, recv.this)
-	search := es.ToString(a, es.Argument(args, 0))
-	replace := newReplacer(a, es.Argument(args, 1))
-	var positions []int
-	for from := 0; from <= s.Len(); {
-		a.Safepoint()
-		position := s.IndexOf(search, from)
-		if position < 0 {
-			break
-		}
-		positions = append(positions, position)
-		from = position + max(1, search.Len())
-	}
-	var builder value.Builder
-	end := 0
-	for _, position := range positions {
-		a.Safepoint()
-		match := &matchedText{s: s, matched: search, position: position, groups: value.Undefined()}
-		replacement := replace.replacement(a, match)
-		addSubstring(a, &builder, s, end, position)
-		addString(a, &builder, replacement)
-		end = position + search.Len()
-	}
-	addSubstring(a, &builder, s, end, s.Len())
-	return buildString(a, &builder).Value()
-}
-
-func (recv stringCoercible) search(a *es.Agent, args []value.Value) value.Value {
-	v, ok := callPattern(a, es.Argument(args, 0), keySearch, "the regexp or pattern of String.prototype.search", recv.this)
-	if ok {
-		return v
-	}
-	return invokeRegExp(a, keySearch, es.ToString(a, recv.this), es.Argument(args, 0), value.Undefined())
-}
-
-func (recv stringCoercible) split(a *es.Agent, args []value.Value) value.Value {
-	v, ok := callPattern(a, es.Argument(args, 0), keySplit, "the separator of String.prototype.split", recv.this,
-		es.Argument(args, 1))
-	if ok {
-		return v
-	}
-	s := es.ToString(a, recv.this)
-	limit := splitLimit(a, es.Argument(args, 1))
-	separator := es.ToString(a, es.Argument(args, 0))
-	switch {
-	case limit == 0:
-		return es.CreateArrayFromList(a, nil).Value()
-	case es.Argument(args, 0).IsUndefined():
-		return es.CreateArrayFromList(a, []value.Value{s.Value()}).Value()
-	case separator.Len() == 0:
-		parts := make([]value.Value, int(min(limit, float64(s.Len()))))
-		for i := range parts {
-			a.Safepoint()
-			parts[i] = s.Sub(i, i+1).Value()
-		}
-		return es.CreateArrayFromList(a, parts).Value()
-	}
-	var parts []value.Value
-	start := 0
-	for {
-		a.Safepoint()
-		i := s.IndexOf(separator, start)
-		if i < 0 {
-			break
-		}
-		parts = append(parts, s.Sub(start, i).Value())
-		if float64(len(parts)) == limit {
-			return es.CreateArrayFromList(a, parts).Value()
-		}
-		start = i + separator.Len()
-	}
-	parts = append(parts, s.Sub(start, s.Len()).Value())
-	return es.CreateArrayFromList(a, parts).Value()
-}
-
 // matchedText is a match to replace. The captures are strings or undefined, and groups holds the named ones or is
 // undefined.
 type matchedText struct {
@@ -280,4 +198,86 @@ func captureIndex(template value.String, dollar, captures int) (int, int) {
 		}
 	}
 	return index, dollar + 2
+}
+
+func (recv stringCoercible) replaceAll(a *es.Agent, args []value.Value) value.Value {
+	requireGlobal(a, es.Argument(args, 0), "the search value of String.prototype.replaceAll")
+	v, ok := callPattern(a, es.Argument(args, 0), keyReplace, "the search value of String.prototype.replaceAll",
+		recv.this, es.Argument(args, 1))
+	if ok {
+		return v
+	}
+	s := es.ToString(a, recv.this)
+	search := es.ToString(a, es.Argument(args, 0))
+	replace := newReplacer(a, es.Argument(args, 1))
+	var positions []int
+	for from := 0; from <= s.Len(); {
+		a.Safepoint()
+		position := s.IndexOf(search, from)
+		if position < 0 {
+			break
+		}
+		positions = append(positions, position)
+		from = position + max(1, search.Len())
+	}
+	var builder value.Builder
+	end := 0
+	for _, position := range positions {
+		a.Safepoint()
+		match := &matchedText{s: s, matched: search, position: position, groups: value.Undefined()}
+		replacement := replace.replacement(a, match)
+		addSubstring(a, &builder, s, end, position)
+		addString(a, &builder, replacement)
+		end = position + search.Len()
+	}
+	addSubstring(a, &builder, s, end, s.Len())
+	return buildString(a, &builder).Value()
+}
+
+func (recv stringCoercible) search(a *es.Agent, args []value.Value) value.Value {
+	v, ok := callPattern(a, es.Argument(args, 0), keySearch, "the regexp or pattern of String.prototype.search", recv.this)
+	if ok {
+		return v
+	}
+	return invokeRegExp(a, keySearch, es.ToString(a, recv.this), es.Argument(args, 0), value.Undefined())
+}
+
+func (recv stringCoercible) split(a *es.Agent, args []value.Value) value.Value {
+	v, ok := callPattern(a, es.Argument(args, 0), keySplit, "the separator of String.prototype.split", recv.this,
+		es.Argument(args, 1))
+	if ok {
+		return v
+	}
+	s := es.ToString(a, recv.this)
+	limit := splitLimit(a, es.Argument(args, 1))
+	separator := es.ToString(a, es.Argument(args, 0))
+	switch {
+	case limit == 0:
+		return es.CreateArrayFromList(a, nil).Value()
+	case es.Argument(args, 0).IsUndefined():
+		return es.CreateArrayFromList(a, []value.Value{s.Value()}).Value()
+	case separator.Len() == 0:
+		parts := make([]value.Value, int(min(limit, float64(s.Len()))))
+		for i := range parts {
+			a.Safepoint()
+			parts[i] = s.Sub(i, i+1).Value()
+		}
+		return es.CreateArrayFromList(a, parts).Value()
+	}
+	var parts []value.Value
+	start := 0
+	for {
+		a.Safepoint()
+		i := s.IndexOf(separator, start)
+		if i < 0 {
+			break
+		}
+		parts = append(parts, s.Sub(start, i).Value())
+		if float64(len(parts)) == limit {
+			return es.CreateArrayFromList(a, parts).Value()
+		}
+		start = i + separator.Len()
+	}
+	parts = append(parts, s.Sub(start, s.Len()).Value())
+	return es.CreateArrayFromList(a, parts).Value()
 }

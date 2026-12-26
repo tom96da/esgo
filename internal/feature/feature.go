@@ -29,6 +29,15 @@ func Lookup(name string) (Flag, bool) {
 // ErrUnknown reports a name that is not the Test262 name of a flag.
 var ErrUnknown = errors.New("not a proposal flag")
 
+// Set is a set of flags. The zero Set enables none.
+type Set struct {
+	words [(flagCount + wordBits - 1) / wordBits]uint64
+}
+
+func (s *Set) Has(f Flag) bool { return s.words[f/wordBits]&(1<<(f%wordBits)) != 0 }
+
+func (s *Set) Add(f Flag) { s.words[f/wordBits] |= 1 << (f % wordBits) }
+
 // Parse reads a list of Test262 names separated by commas into a Set. Spaces around a name and empty items are
 // ignored.
 func Parse(list string) (Set, error) {
@@ -46,11 +55,3 @@ func Parse(list string) (Set, error) {
 	}
 	return s, nil
 }
-
-// Set is a set of flags. The zero Set enables none.
-type Set struct {
-	words [(flagCount + wordBits - 1) / wordBits]uint64
-}
-
-func (s *Set) Has(f Flag) bool { return s.words[f/wordBits]&(1<<(f%wordBits)) != 0 }
-func (s *Set) Add(f Flag)      { s.words[f/wordBits] |= 1 << (f % wordBits) }

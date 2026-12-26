@@ -3,6 +3,75 @@
 
 package syntax
 
+func (p *parser) parseObjectLiteral() *ObjectLit {
+	start := p.tok.start
+	p.next()
+	saved := p.f.noIn
+	p.f.noIn = false
+	object := &ObjectLit{}
+	var protoSeen bool
+	for p.more(tokenRightBrace) {
+		object.Properties = append(object.Properties, p.parsePropertyDefinition(&protoSeen))
+		if !p.at(tokenRightBrace) {
+			p.expect(tokenComma)
+			object.trailingComma = p.at(tokenRightBrace)
+		}
+	}
+	p.f.noIn = saved
+	p.next()
+	object.Span = p.span(start)
+	return object
+}
+
+// parsePropertyDefinition parses a PropertyDefinition, and a CoverInitializedName as a cover.
+func (p *parser) parsePropertyDefinition(protoSeen *bool) *PropertyDefinition {
+	start := p.tok.start
+	if p.eat(tokenEllipsis) {
+		x := p.parseAssignment(true)
+		return &PropertyDefinition{Span: p.span(start), Kind: PropertySpread, Value: x}
+	}
+	prefix := p.parseMethodPrefix(false)
+	keyToken := *p.tok
+	key, computed := p.parsePropertyName(false)
+	if prefix.isMethod() || p.at(tokenLeftParen) {
+		return p.parseObjectMethod(start, prefix, key, computed)
+	}
+	if p.eat(tokenColon) {
+		value := p.parseAssignment(true)
+		kind := PropertyInit
+		if name, ok := PropName(key); ok && !computed && name == "__proto__" {
+			kind = PropertyProto
+			if *protoSeen {
+				p.setCover(start, `the property "__proto__" is repeated in an object literal`)
+			}
+			*protoSeen = true
+		}
+		return &PropertyDefinition{Span: p.span(start), Kind: kind, Key: key, Computed: computed, Value: value}
+	}
+	return p.parseShorthandProperty(start, &keyToken, key)
+}
+
+// parseShorthandProperty parses an IdentifierReference as a property, or a CoverInitializedName, which only a
+// pattern allows.
+func (p *parser) parseShorthandProperty(start Pos, keyToken *token, key Node) *PropertyDefinition {
+	if keyToken.kind != tokenIdentifier {
+		if keyToken.kind.isReservedWord() {
+			p.fail(keyToken.start, "unexpected reserved word "+keyToken.kind.describe())
+		}
+		p.fail(keyToken.start, "unexpected token in an object literal")
+	}
+	p.checkReference(keyToken.value, keyToken.start, keyToken.escaped())
+	id := p.nodes.identifier(Identifier{Span: Span{keyToken.start, keyToken.end}, Name: keyToken.value})
+	var value Expr = id
+	if p.at(tokenAssign) {
+		p.setCover(p.tok.start, "a shorthand property with an initializer is only valid in a destructuring pattern")
+		p.next()
+		def := p.parseAssignment(false)
+		value = &AssignExpr{Span: p.span(start), Op: AssignSet, Target: id, Value: def}
+	}
+	return &PropertyDefinition{Span: p.span(start), Kind: PropertyShorthand, Key: key, Value: value}
+}
+
 // parsePropertyName parses a LiteralPropertyName or a ComputedPropertyName, and a PrivateIdentifier when
 // allowPrivate is set. It reports whether the name is computed.
 func (p *parser) parsePropertyName(allowPrivate bool) (Node, bool) {
@@ -45,26 +114,6 @@ func PropName(key Node) (string, bool) {
 	return "", false
 }
 
-func (p *parser) parseObjectLiteral() *ObjectLit {
-	start := p.tok.start
-	p.next()
-	saved := p.f.noIn
-	p.f.noIn = false
-	object := &ObjectLit{}
-	var protoSeen bool
-	for p.more(tokenRightBrace) {
-		object.Properties = append(object.Properties, p.parsePropertyDefinition(&protoSeen))
-		if !p.at(tokenRightBrace) {
-			p.expect(tokenComma)
-			object.trailingComma = p.at(tokenRightBrace)
-		}
-	}
-	p.f.noIn = saved
-	p.next()
-	object.Span = p.span(start)
-	return object
-}
-
 // methodPrefix is what may stand before the name of a method, which is async, get, set or *.
 type methodPrefix struct {
 	async, generator bool
@@ -97,34 +146,6 @@ func (p *parser) parseMethodPrefix(allowPrivate bool) methodPrefix {
 
 func (m methodPrefix) isMethod() bool { return m.async || m.generator || m.getter || m.setter }
 
-// parsePropertyDefinition parses a PropertyDefinition, and a CoverInitializedName as a cover.
-func (p *parser) parsePropertyDefinition(protoSeen *bool) *PropertyDefinition {
-	start := p.tok.start
-	if p.eat(tokenEllipsis) {
-		x := p.parseAssignment(true)
-		return &PropertyDefinition{Span: p.span(start), Kind: PropertySpread, Value: x}
-	}
-	prefix := p.parseMethodPrefix(false)
-	keyToken := *p.tok
-	key, computed := p.parsePropertyName(false)
-	if prefix.isMethod() || p.at(tokenLeftParen) {
-		return p.parseObjectMethod(start, prefix, key, computed)
-	}
-	if p.eat(tokenColon) {
-		value := p.parseAssignment(true)
-		kind := PropertyInit
-		if name, ok := PropName(key); ok && !computed && name == "__proto__" {
-			kind = PropertyProto
-			if *protoSeen {
-				p.setCover(start, `the property "__proto__" is repeated in an object literal`)
-			}
-			*protoSeen = true
-		}
-		return &PropertyDefinition{Span: p.span(start), Kind: kind, Key: key, Computed: computed, Value: value}
-	}
-	return p.parseShorthandProperty(start, &keyToken, key)
-}
-
 func (p *parser) parseObjectMethod(start Pos, prefix methodPrefix, key Node, computed bool) *PropertyDefinition {
 	funcKind, kind := FuncMethod, PropertyMethod
 	switch {
@@ -135,25 +156,4 @@ func (p *parser) parseObjectMethod(start Pos, prefix methodPrefix, key Node, com
 	}
 	fn := p.parseMethod(start, funcKind, prefix.async, prefix.generator, false)
 	return &PropertyDefinition{Span: p.span(start), Kind: kind, Key: key, Computed: computed, Value: fn}
-}
-
-// parseShorthandProperty parses an IdentifierReference as a property, or a CoverInitializedName, which only a
-// pattern allows.
-func (p *parser) parseShorthandProperty(start Pos, keyToken *token, key Node) *PropertyDefinition {
-	if keyToken.kind != tokenIdentifier {
-		if keyToken.kind.isReservedWord() {
-			p.fail(keyToken.start, "unexpected reserved word "+keyToken.kind.describe())
-		}
-		p.fail(keyToken.start, "unexpected token in an object literal")
-	}
-	p.checkReference(keyToken.value, keyToken.start, keyToken.escaped())
-	id := p.nodes.identifier(Identifier{Span: Span{keyToken.start, keyToken.end}, Name: keyToken.value})
-	var value Expr = id
-	if p.at(tokenAssign) {
-		p.setCover(p.tok.start, "a shorthand property with an initializer is only valid in a destructuring pattern")
-		p.next()
-		def := p.parseAssignment(false)
-		value = &AssignExpr{Span: p.span(start), Op: AssignSet, Target: id, Value: def}
-	}
-	return &PropertyDefinition{Span: p.span(start), Kind: PropertyShorthand, Key: key, Value: value}
 }

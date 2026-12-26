@@ -152,6 +152,59 @@ func (s *scanner) characterEscape(buf []byte, i int) ([]byte, int) {
 	return utf8.AppendRune(buf, r), i + size
 }
 
+// rescanRegExp scans the / or /= token at start as a RegularExpressionLiteral. The parser validates the pattern.
+func (s *scanner) rescanRegExp(start Pos) {
+	end := s.regExpBodyEnd(int(start))
+	flagsStart := end + 1
+	s.pos = flagsStart
+	for s.pos < len(s.text) && s.atIdentifierPart() {
+		if s.text[s.pos] == '\\' {
+			s.fail(s.pos, "a regular expression flag cannot be an escape")
+		}
+		_, size := utf8.DecodeRuneInString(s.text[s.pos:])
+		s.pos += size
+	}
+	s.tok.kind = tokenRegExp
+	s.tok.value = s.text[int(start)+1 : end]
+	s.tok.regExpFlags = s.text[flagsStart:s.pos]
+	s.setEnd(s.pos)
+}
+
+// regExpBodyEnd returns the offset of the / that ends the body of a regular expression literal starting at start.
+func (s *scanner) regExpBodyEnd(start int) int {
+	inClass := false
+	for i := start + 1; ; i++ {
+		if i >= len(s.text) || isLineTerminatorAt(s.text, i) {
+			s.fail(start, "unterminated regular expression literal")
+		}
+		switch s.text[i] {
+		case '\\':
+			i++
+			if i >= len(s.text) || isLineTerminatorAt(s.text, i) {
+				s.fail(start, "unterminated regular expression literal")
+			}
+		case '[':
+			inClass = true
+		case ']':
+			inClass = false
+		case '/':
+			if !inClass {
+				return i
+			}
+		}
+	}
+}
+
+// atIdentifierPart reports whether an IdentifierPartChar or a backslash is at the current position.
+func (s *scanner) atIdentifierPart() bool {
+	c := s.text[s.pos]
+	if c == '\\' || c < utf8.RuneSelf {
+		return c == '\\' || isASCIIIDPart(c)
+	}
+	r, _ := utf8.DecodeRuneInString(s.text[s.pos:])
+	return isIdentifierPartChar(r)
+}
+
 // scanTemplate scans the template characters after the backtick or the brace at start, up to a backtick or a
 // substitution. The token starts with a backtick when head is set.
 func (s *scanner) scanTemplate(start int, head bool) {
@@ -237,59 +290,6 @@ func (s *scanner) rescanTemplate(rbrace Pos) {
 	newline := s.tok.newline
 	s.tok = token{newline: newline}
 	s.scanTemplate(int(rbrace), false)
-}
-
-// rescanRegExp scans the / or /= token at start as a RegularExpressionLiteral. The parser validates the pattern.
-func (s *scanner) rescanRegExp(start Pos) {
-	end := s.regExpBodyEnd(int(start))
-	flagsStart := end + 1
-	s.pos = flagsStart
-	for s.pos < len(s.text) && s.atIdentifierPart() {
-		if s.text[s.pos] == '\\' {
-			s.fail(s.pos, "a regular expression flag cannot be an escape")
-		}
-		_, size := utf8.DecodeRuneInString(s.text[s.pos:])
-		s.pos += size
-	}
-	s.tok.kind = tokenRegExp
-	s.tok.value = s.text[int(start)+1 : end]
-	s.tok.regExpFlags = s.text[flagsStart:s.pos]
-	s.setEnd(s.pos)
-}
-
-// regExpBodyEnd returns the offset of the / that ends the body of a regular expression literal starting at start.
-func (s *scanner) regExpBodyEnd(start int) int {
-	inClass := false
-	for i := start + 1; ; i++ {
-		if i >= len(s.text) || isLineTerminatorAt(s.text, i) {
-			s.fail(start, "unterminated regular expression literal")
-		}
-		switch s.text[i] {
-		case '\\':
-			i++
-			if i >= len(s.text) || isLineTerminatorAt(s.text, i) {
-				s.fail(start, "unterminated regular expression literal")
-			}
-		case '[':
-			inClass = true
-		case ']':
-			inClass = false
-		case '/':
-			if !inClass {
-				return i
-			}
-		}
-	}
-}
-
-// atIdentifierPart reports whether an IdentifierPartChar or a backslash is at the current position.
-func (s *scanner) atIdentifierPart() bool {
-	c := s.text[s.pos]
-	if c == '\\' || c < utf8.RuneSelf {
-		return c == '\\' || isASCIIIDPart(c)
-	}
-	r, _ := utf8.DecodeRuneInString(s.text[s.pos:])
-	return isIdentifierPartChar(r)
 }
 
 // templateRaw returns the TRV of template characters as they appear in the source, where CR and CRLF become LF.

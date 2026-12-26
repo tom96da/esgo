@@ -19,6 +19,8 @@ const (
 	OpCopyDataProperties
 	OpPrivateFieldAdd
 	OpDefineField
+	OpIteratorObject
+	OpIteratorDone
 	OpGetAsyncIterator
 	OpGetIterator
 	OpIteratorCallNext
@@ -40,6 +42,7 @@ const (
 	OpIteratorToArray
 	OpNewDisposableResourceStack
 	OpSetFunctionName
+	OpCreateUnmappedArgumentsObject
 	OpGetTemplateObject
 	OpSubstitutionTemplate
 	OpCallThisValue
@@ -50,14 +53,11 @@ const (
 	OpPrivateIn
 	OpForInNext
 	OpForInStart
+	OpDebugger
 	OpClassHeritage
 	OpAnnexBDefinable
 	OpRegExpCreate
-	OpDebugger
-	OpIteratorDone
-	OpIteratorObject
 	OpThrowError
-	OpCreateUnmappedArgumentsObject
 	opCount
 )
 
@@ -138,6 +138,12 @@ var opTable = [opCount]OpInfo{
 	OpDefineField: {
 		"DefineField", 3, 3, nil, ResultUndefined, "sec-definefield",
 	},
+	OpIteratorObject: {
+		"IteratorObject", 1, 1, []ArgKind{ArgInternal}, ResultValue, "sec-iterator-records",
+	},
+	OpIteratorDone: {
+		"IteratorDone", 1, 1, []ArgKind{ArgInternal}, ResultBool, "sec-iterator-records",
+	},
 	OpGetAsyncIterator: {
 		"GetAsyncIterator", 1, 1, nil, ResultInternal, "sec-getiterator",
 	},
@@ -204,6 +210,9 @@ var opTable = [opCount]OpInfo{
 	OpSetFunctionName: {
 		"SetFunctionName", 2, 3, []ArgKind{ArgAny, ArgAny, ArgLitStr}, ResultValue, "sec-setfunctionname",
 	},
+	OpCreateUnmappedArgumentsObject: {
+		"CreateUnmappedArgumentsObject", 0, 0, nil, ResultValue, "sec-createunmappedargumentsobject",
+	},
 	OpGetTemplateObject: {
 		"GetTemplateObject", 1, 1, []ArgKind{ArgLitNum}, ResultValue, "sec-gettemplateobject",
 	},
@@ -234,6 +243,9 @@ var opTable = [opCount]OpInfo{
 	OpForInStart: {
 		"ForInStart", 1, 1, nil, ResultInternal, "sec-enumerate-object-properties",
 	},
+	OpDebugger: {
+		"Debugger", 0, 0, nil, ResultUndefined, "sec-debugger-statement-runtime-semantics-evaluation",
+	},
 	OpClassHeritage: {
 		"ClassHeritage", 1, 1, nil, ResultInternal, "sec-runtime-semantics-classdefinitionevaluation",
 	},
@@ -243,19 +255,7 @@ var opTable = [opCount]OpInfo{
 	OpRegExpCreate: {
 		"RegExpCreate", 2, 2, []ArgKind{ArgLitStr, ArgLitStr}, ResultValue, "sec-regexpcreate",
 	},
-	OpDebugger: {
-		"Debugger", 0, 0, nil, ResultUndefined, "",
-	},
-	OpIteratorDone: {
-		"IteratorDone", 1, 1, []ArgKind{ArgInternal}, ResultBool, "",
-	},
-	OpIteratorObject: {
-		"IteratorObject", 1, 1, []ArgKind{ArgInternal}, ResultValue, "",
-	},
 	OpThrowError: {
 		"ThrowError", 2, 2, []ArgKind{ArgLitStr, ArgLitStr}, ResultNever, "",
-	},
-	OpCreateUnmappedArgumentsObject: {
-		"CreateUnmappedArgumentsObject", 0, 0, nil, ResultValue, "sec-createunmappedargumentsobject",
 	},
 }

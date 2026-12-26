@@ -11,6 +11,28 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
+// unit is what the code of one unit shares. The function objects of the unit reach it through their code slots,
+// so the code of an eval is freed with the last of its functions.
+type unit struct {
+	in        *Interp
+	file      string
+	templates []*ir.Template
+	module    *exec.Module  // The record of module code, nil for scripts and eval code.
+	referrer  exec.Referrer // The script or module of the code, which eval code takes from its caller.
+	codes     exec.Codes
+	funcs     map[*ir.Function]*function
+	// The part of each realm's [[TemplateMap]] that holds the sites of this unit.
+	templateObjects map[templateKey]*es.Object
+	// The compiled cells of each list of visible bindings, which the direct evals of one scope share. Avoids compiling
+	// the list again for each of them.
+	evalCells map[*ir.EvalBinding][]func(frm *frame) *es.Cell
+}
+
+type templateKey struct {
+	realm *es.Realm
+	site  *ir.Template
+}
+
 // prepare returns the record of a new unit, whose code is in the normal form for suspension points.
 func (in *Interp) prepare(file string, templates []*ir.Template) *unit {
 	rec := &unit{
@@ -57,7 +79,7 @@ func (in *Interp) ScriptEvaluation(s *exec.Script) value.Value {
 	fn := rec.compiled(script.Body)
 	a := in.agent
 	saved := a.Enter(r, 1)
-	defs := exec.GlobalDeclarationInstantiation(a, r, script)
+	defs := exec.GlobalDeclarationInstantiation(a, script, r)
 	a.Leave(saved, 1)
 	return in.runTop(r, fn, r.GlobalObject().Value(), nil, func(frm *frame) {
 		frm.defs = defs

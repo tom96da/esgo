@@ -23,12 +23,12 @@ const (
 // converts it, which happens once.
 type reference struct {
 	kind    refKind
-	strict  bool
 	base    value.Value
 	source  string // The source name of the base, for messages.
 	name    value.Value
 	key     value.Key
 	keyDone bool
+	strict  bool
 	this    value.Value // The this value of a super reference.
 	private *es.PrivateName
 	b       *binding

@@ -23,6 +23,49 @@ func (p *parser) parseLeftHandSide() Expr {
 	return p.parseCallTail(expr, start, true)
 }
 
+// parseNew parses new with its callee and arguments, or new.target.
+func (p *parser) parseNew() Expr {
+	start := p.tok.start
+	p.next()
+	if p.eat(tokenDot) {
+		if !p.isWord("target") {
+			p.failExpected(`"target"`)
+		}
+		if !p.g.newTarget {
+			p.fail(start, `"new.target" is only valid in functions`)
+		}
+		p.next()
+		return &NewTarget{Span: p.span(start)}
+	}
+	calleeStart := p.tok.start
+	var callee Expr
+	switch {
+	case p.at(tokenNew):
+		p.nest()
+		callee = p.parseNew()
+		p.unnest()
+	case p.at(tokenSuper):
+		callee = p.parseSuper(false)
+	case p.at(tokenImport):
+		if p.peek().kind != tokenDot {
+			p.fail(p.tok.start, "an import call cannot be constructed")
+		}
+		callee = p.parseImport()
+	default:
+		callee = p.parsePrimary()
+		if isArrow(callee) {
+			p.fail(calleeStart, "unexpected arrow function")
+		}
+	}
+	callee = p.parseCallTail(callee, calleeStart, false)
+	n := &NewExpr{Callee: callee}
+	if p.at(tokenLeftParen) {
+		n.Args = p.parseArguments()
+	}
+	n.Span = p.span(start)
+	return n
+}
+
 // parseSuper parses a SuperProperty, or a SuperCall when allowCall is set.
 func (p *parser) parseSuper(allowCall bool) Expr {
 	start := p.tok.start
@@ -93,49 +136,6 @@ func (p *parser) parseImport() Expr {
 	p.expect(tokenRightParen)
 	call.Span = p.span(start)
 	return call
-}
-
-// parseNew parses new with its callee and arguments, or new.target.
-func (p *parser) parseNew() Expr {
-	start := p.tok.start
-	p.next()
-	if p.eat(tokenDot) {
-		if !p.isWord("target") {
-			p.failExpected(`"target"`)
-		}
-		if !p.g.newTarget {
-			p.fail(start, `"new.target" is only valid in functions`)
-		}
-		p.next()
-		return &NewTarget{Span: p.span(start)}
-	}
-	calleeStart := p.tok.start
-	var callee Expr
-	switch {
-	case p.at(tokenNew):
-		p.nest()
-		callee = p.parseNew()
-		p.unnest()
-	case p.at(tokenSuper):
-		callee = p.parseSuper(false)
-	case p.at(tokenImport):
-		if p.peek().kind != tokenDot {
-			p.fail(p.tok.start, "an import call cannot be constructed")
-		}
-		callee = p.parseImport()
-	default:
-		callee = p.parsePrimary()
-		if isArrow(callee) {
-			p.fail(calleeStart, "unexpected arrow function")
-		}
-	}
-	callee = p.parseCallTail(callee, calleeStart, false)
-	n := &NewExpr{Callee: callee}
-	if p.at(tokenLeftParen) {
-		n.Args = p.parseArguments()
-	}
-	n.Span = p.span(start)
-	return n
 }
 
 // parseCallTail parses the member accesses, calls when allowCall is set, optional links and tagged templates that

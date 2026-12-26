@@ -177,7 +177,7 @@ func typedArrayCreateFromConstructor(a *es.Agent, ctor *es.Object, args ...value
 func (ta typedArrayPrototype) typedArrayCreateSameType(a *es.Agent, length int) typedArrayPrototype {
 	t := ta.ElementType()
 	proto := a.Realm().Intrinsic(typedArrayConstructors[t].proto)
-	return typedArrayPrototype{allocateTypedArray(a, proto, t, float64(length))}
+	return typedArrayPrototype{allocateTypedArray(a, t, proto, float64(length))}
 }
 
 func (ta typedArrayPrototype) typedArraySpeciesCreate(a *es.Agent, args ...value.Value) typedArrayPrototype {

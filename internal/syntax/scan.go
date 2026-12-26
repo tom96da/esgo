@@ -63,70 +63,6 @@ func (s *scanner) next() {
 	}
 }
 
-// punctuator is the spelling of a punctuator, where the candidates for one first byte are listed longest first.
-type punctuator struct {
-	text string
-	kind tokenKind
-}
-
-//nolint:gochecknoglobals // a fixed table of the punctuators by their first byte, read for every punctuator
-var punctuators = [utf8.RuneSelf][]punctuator{
-	'{': {{"{", tokenLeftBrace}},
-	'}': {{"}", tokenRightBrace}},
-	'(': {{"(", tokenLeftParen}},
-	')': {{")", tokenRightParen}},
-	'[': {{"[", tokenLeftBracket}},
-	']': {{"]", tokenRightBracket}},
-	'.': {{"...", tokenEllipsis}, {".", tokenDot}},
-	';': {{";", tokenSemicolon}},
-	',': {{",", tokenComma}},
-	'<': {{"<<=", tokenShiftLeftAssign}, {"<<", tokenShiftLeft}, {"<=", tokenLessEqual}, {"<", tokenLess}},
-	'>': {
-		{">>>=", tokenUnsignedShiftRightAssign},
-		{">>>", tokenUnsignedShiftRight},
-		{">>=", tokenShiftRightAssign},
-		{">>", tokenShiftRight},
-		{">=", tokenGreaterEqual},
-		{">", tokenGreater},
-	},
-	'=': {{"===", tokenStrictEqual}, {"==", tokenEqual}, {"=>", tokenArrow}, {"=", tokenAssign}},
-	'!': {{"!==", tokenStrictNotEqual}, {"!=", tokenNotEqual}, {"!", tokenBang}},
-	'+': {{"++", tokenPlusPlus}, {"+=", tokenPlusAssign}, {"+", tokenPlus}},
-	'-': {{"--", tokenMinusMinus}, {"-=", tokenMinusAssign}, {"-", tokenMinus}},
-	'*': {{"**=", tokenStarStarAssign}, {"**", tokenStarStar}, {"*=", tokenStarAssign}, {"*", tokenStar}},
-	'%': {{"%=", tokenPercentAssign}, {"%", tokenPercent}},
-	'&': {{"&&=", tokenAmpersandAmpersandAssign}, {"&&", tokenAmpersandAmpersand}, {"&=", tokenAmpersandAssign}, {
-		"&", tokenAmpersand,
-	}},
-	'|': {{"||=", tokenBarBarAssign}, {"||", tokenBarBar}, {"|=", tokenBarAssign}, {"|", tokenBar}},
-	'^': {{"^=", tokenCaretAssign}, {"^", tokenCaret}},
-	'~': {{"~", tokenTilde}},
-	'?': {{"??=", tokenQuestionQuestionAssign}, {"??", tokenQuestionQuestion}, {"?.", tokenOptionalChainingPunctuator}, {
-		"?", tokenQuestion,
-	}},
-	':': {{":", tokenColon}},
-	'/': {{"/=", tokenSlashAssign}, {"/", tokenSlash}},
-}
-
-func (s *scanner) scanPunctuator(c byte) {
-	rest := s.text[s.pos:]
-	if c < utf8.RuneSelf {
-		for _, p := range punctuators[c] {
-			if !strings.HasPrefix(rest, p.text) {
-				continue
-			}
-			// An OptionalChainingPunctuator is not followed by a DecimalDigit, so that a?.5:b stays a conditional.
-			if p.kind == tokenOptionalChainingPunctuator && len(rest) > 2 && isDecimalDigit(rest[2]) {
-				continue
-			}
-			s.tok.kind = p.kind
-			s.setEnd(s.pos + len(p.text))
-			return
-		}
-	}
-	s.fail(s.pos, "unexpected character")
-}
-
 // skipSpace skips white space, line terminators and comments, and reports whether a line terminator was among them.
 func (s *scanner) skipSpace() bool {
 	newline := false
@@ -177,26 +113,6 @@ func (s *scanner) skipUnicodeSpace() (bool, bool) {
 	return terminator, true
 }
 
-// htmlComment skips an HTML-like comment (B.1.1), which only scripts have. A close comment starts only where
-// nothing but white space and comments precede it on its line.
-func (s *scanner) htmlComment(c byte, newline bool) bool {
-	switch {
-	case s.module:
-		return false
-	case c == '<' && s.startsWith(s.pos, "<!--"):
-		s.skipSingleLineComment(s.pos + len("<!--"))
-	case c == '-' && (newline || !s.scanned) && s.startsWith(s.pos, "-->"):
-		s.skipSingleLineComment(s.pos + len("-->"))
-	default:
-		return false
-	}
-	return true
-}
-
-func (s *scanner) startsWith(off int, prefix string) bool {
-	return off <= len(s.text) && strings.HasPrefix(s.text[off:], prefix)
-}
-
 // skipSingleLineComment skips to the line terminator that ends a comment starting before off.
 func (s *scanner) skipSingleLineComment(off int) {
 	for off < len(s.text) && !isLineTerminatorAt(s.text, off) {
@@ -218,19 +134,24 @@ func (s *scanner) skipMultiLineComment() bool {
 	return strings.ContainsAny(body, "\n\r\u2028\u2029")
 }
 
-func (s *scanner) scanPrivateIdentifier() {
-	start := s.pos
-	s.pos++
-	if s.pos >= len(s.text) || !s.atIdentifierStart() {
-		s.fail(start, `unexpected character "#"`)
+// htmlComment skips an HTML-like comment (B.1.1), which only scripts have. A close comment starts only where
+// nothing but white space and comments precede it on its line.
+func (s *scanner) htmlComment(c byte, newline bool) bool {
+	switch {
+	case s.module:
+		return false
+	case c == '<' && s.startsWith(s.pos, "<!--"):
+		s.skipSingleLineComment(s.pos + len("<!--"))
+	case c == '-' && (newline || !s.scanned) && s.startsWith(s.pos, "-->"):
+		s.skipSingleLineComment(s.pos + len("-->"))
+	default:
+		return false
 	}
-	name, escaped := s.scanIdentifierName()
-	s.tok.kind = tokenPrivateIdentifier
-	s.tok.value = name
-	if escaped {
-		s.tok.flags |= flagEscaped
-	}
-	s.setEnd(s.pos)
+	return true
+}
+
+func (s *scanner) startsWith(off int, prefix string) bool {
+	return off <= len(s.text) && strings.HasPrefix(s.text[off:], prefix)
 }
 
 func (s *scanner) atIdentifierStart() bool {
@@ -347,4 +268,83 @@ func (s *scanner) codePointEscape(i int) (rune, int, bool) {
 		return 0, j, false
 	}
 	return r, j + 1, true
+}
+
+func (s *scanner) scanPrivateIdentifier() {
+	start := s.pos
+	s.pos++
+	if s.pos >= len(s.text) || !s.atIdentifierStart() {
+		s.fail(start, `unexpected character "#"`)
+	}
+	name, escaped := s.scanIdentifierName()
+	s.tok.kind = tokenPrivateIdentifier
+	s.tok.value = name
+	if escaped {
+		s.tok.flags |= flagEscaped
+	}
+	s.setEnd(s.pos)
+}
+
+// punctuator is the spelling of a punctuator, where the candidates for one first byte are listed longest first.
+type punctuator struct {
+	text string
+	kind tokenKind
+}
+
+//nolint:gochecknoglobals // a fixed table of the punctuators by their first byte, read for every punctuator
+var punctuators = [utf8.RuneSelf][]punctuator{
+	'{': {{"{", tokenLeftBrace}},
+	'}': {{"}", tokenRightBrace}},
+	'(': {{"(", tokenLeftParen}},
+	')': {{")", tokenRightParen}},
+	'[': {{"[", tokenLeftBracket}},
+	']': {{"]", tokenRightBracket}},
+	'.': {{"...", tokenEllipsis}, {".", tokenDot}},
+	';': {{";", tokenSemicolon}},
+	',': {{",", tokenComma}},
+	'<': {{"<<=", tokenShiftLeftAssign}, {"<<", tokenShiftLeft}, {"<=", tokenLessEqual}, {"<", tokenLess}},
+	'>': {
+		{">>>=", tokenUnsignedShiftRightAssign},
+		{">>>", tokenUnsignedShiftRight},
+		{">>=", tokenShiftRightAssign},
+		{">>", tokenShiftRight},
+		{">=", tokenGreaterEqual},
+		{">", tokenGreater},
+	},
+	'=': {{"===", tokenStrictEqual}, {"==", tokenEqual}, {"=>", tokenArrow}, {"=", tokenAssign}},
+	'!': {{"!==", tokenStrictNotEqual}, {"!=", tokenNotEqual}, {"!", tokenBang}},
+	'+': {{"++", tokenPlusPlus}, {"+=", tokenPlusAssign}, {"+", tokenPlus}},
+	'-': {{"--", tokenMinusMinus}, {"-=", tokenMinusAssign}, {"-", tokenMinus}},
+	'*': {{"**=", tokenStarStarAssign}, {"**", tokenStarStar}, {"*=", tokenStarAssign}, {"*", tokenStar}},
+	'%': {{"%=", tokenPercentAssign}, {"%", tokenPercent}},
+	'&': {{"&&=", tokenAmpersandAmpersandAssign}, {"&&", tokenAmpersandAmpersand}, {"&=", tokenAmpersandAssign}, {
+		"&", tokenAmpersand,
+	}},
+	'|': {{"||=", tokenBarBarAssign}, {"||", tokenBarBar}, {"|=", tokenBarAssign}, {"|", tokenBar}},
+	'^': {{"^=", tokenCaretAssign}, {"^", tokenCaret}},
+	'~': {{"~", tokenTilde}},
+	'?': {{"??=", tokenQuestionQuestionAssign}, {"??", tokenQuestionQuestion}, {"?.", tokenOptionalChainingPunctuator}, {
+		"?", tokenQuestion,
+	}},
+	':': {{":", tokenColon}},
+	'/': {{"/=", tokenSlashAssign}, {"/", tokenSlash}},
+}
+
+func (s *scanner) scanPunctuator(c byte) {
+	rest := s.text[s.pos:]
+	if c < utf8.RuneSelf {
+		for _, p := range punctuators[c] {
+			if !strings.HasPrefix(rest, p.text) {
+				continue
+			}
+			// An OptionalChainingPunctuator is not followed by a DecimalDigit, so that a?.5:b stays a conditional.
+			if p.kind == tokenOptionalChainingPunctuator && len(rest) > 2 && isDecimalDigit(rest[2]) {
+				continue
+			}
+			s.tok.kind = p.kind
+			s.setEnd(s.pos + len(p.text))
+			return
+		}
+	}
+	s.fail(s.pos, "unexpected character")
 }

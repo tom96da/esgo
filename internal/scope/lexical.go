@@ -18,6 +18,8 @@ func (an *analyzer) lexicalItem(stmt syntax.Stmt, s *Scope, functionsLexical boo
 	switch item := stmt.(type) {
 	case *syntax.VarDecl:
 		an.lexicalDeclaration(item, s)
+	case *syntax.LabelledStmt:
+		an.lexicalItem(item.Body, s, functionsLexical)
 	case *syntax.Function:
 		if functionsLexical && item.Name != nil {
 			an.lexicalFunction(item, s, item.Name.Name, item.Name, item.Name.Start)
@@ -26,8 +28,6 @@ func (an *analyzer) lexicalItem(stmt syntax.Stmt, s *Scope, functionsLexical boo
 		if item.Name != nil {
 			an.lexicalClass(item, s, item.Name.Name, item.Name, item.Name.Start)
 		}
-	case *syntax.LabelledStmt:
-		an.lexicalItem(item.Body, s, functionsLexical)
 	case *syntax.ExportDecl:
 		an.lexicalItem(item.Decl, s, functionsLexical)
 	case *syntax.ExportDefault:

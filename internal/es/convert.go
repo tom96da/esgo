@@ -209,18 +209,6 @@ func ToString(a *Agent, val value.Value) value.String {
 	return value.Empty()
 }
 
-// Concat joins strings and throws RangeError past the maximum length.
-func Concat(a *Agent, parts ...value.String) value.String {
-	s, ok := value.ConcatN(parts...)
-	if !ok {
-		ThrowInvalidStringLength(a)
-	}
-	return s
-}
-
-// ThrowInvalidStringLength throws RangeError for a string past the maximum length.
-func ThrowInvalidStringLength(a *Agent) { a.ThrowRangeError("invalid string length") }
-
 // ToObject returns the object of val, wrapping a primitive in the current realm, and throws TypeError for undefined
 // and null.
 // ToObject names val in a message by role.
@@ -234,7 +222,7 @@ func ToObject(a *Agent, val value.Value, role string) *Object {
 	case value.KindNumber:
 		return newWrapper(a, r.Intrinsic(NumberPrototype), numberKind, val)
 	case value.KindString:
-		return stringCreate(a, r.Intrinsic(StringPrototype), val.Str())
+		return stringCreate(a, val.Str(), r.Intrinsic(StringPrototype))
 	case value.KindSymbol:
 		return newWrapper(a, r.Intrinsic(SymbolPrototype), symbolKind, val)
 	case value.KindBigInt:

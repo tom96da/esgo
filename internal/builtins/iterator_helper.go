@@ -4,6 +4,7 @@
 package builtins
 
 import (
+	"math"
 	"slices"
 
 	"github.com/tom96da/esgo/internal/es"
@@ -137,6 +138,17 @@ func (iter *anyIterator) chunks(a *es.Agent, args []value.Value) value.Value {
 	return createIteratorHelper(a, &chunksSteps{iterated: &iter.IteratorRecord, chunkSize: size}, &iter.IteratorRecord)
 }
 
+// requireSize returns v as the number of values in a chunk or a window. A message names it by role.
+func requireSize(a *es.Agent, v value.Value, role string) int {
+	if !isIntegralNumber(v) {
+		a.ThrowTypeError(es.NotA(role, v, "an integer"))
+	}
+	if size := v.Float(); size < 1 || size > math.MaxUint32 {
+		a.ThrowRangeError(role + " must be from 1 to 2^32 - 1")
+	}
+	return int(v.Float())
+}
+
 func (s *chunksSteps) next(a *es.Agent, _ *iteratorHelper) (value.Value, bool) {
 	if s.iterated.Done {
 		return value.Undefined(), false
@@ -165,6 +177,22 @@ type dropSteps struct {
 func (iter *anyIterator) drop(a *es.Agent, args []value.Value) value.Value {
 	limit := iter.readLimit(a, args, "the limit of Iterator.prototype.drop")
 	return createIteratorHelper(a, &dropSteps{&iter.IteratorRecord, limit}, &iter.IteratorRecord)
+}
+
+// readLimit returns the first argument as the number of values to take or drop, and reads the next method after it.
+func (iter *anyIterator) readLimit(a *es.Agent, args []value.Value, role string) float64 {
+	var limit float64
+	es.IfAbruptCloseIterator(a, &iter.IteratorRecord, func() {
+		limit = es.ToNumber(a, es.Argument(args, 0))
+		if !math.IsNaN(limit) {
+			limit = math.Trunc(limit)
+		}
+		if math.IsNaN(limit) || limit < 0 || limit > value.MaxSafeInteger && !math.IsInf(limit, 1) {
+			a.ThrowRangeError(role + " must be Infinity or an integer from 0 to 2^53 - 1")
+		}
+	})
+	iter.readNextMethod(a)
+	return limit
 }
 
 func (s *dropSteps) next(a *es.Agent, _ *iteratorHelper) (value.Value, bool) {

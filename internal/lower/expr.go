@@ -38,6 +38,8 @@ func (l *lowerer) namedValue(node syntax.Expr, name string) ir.Expr {
 func (l *lowerer) expr(node syntax.Expr) ir.Expr {
 	p := pos(node)
 	switch node := node.(type) {
+	case *syntax.ThisExpr:
+		return l.special(ir.LocalThis, p)
 	case *syntax.Identifier:
 		return l.ident(node)
 	case *syntax.NullLit:
@@ -50,23 +52,55 @@ func (l *lowerer) expr(node syntax.Expr) ir.Expr {
 		return &ir.Lit{Meta: ir.Meta{P: p}, Kind: ir.LitBigInt, Str: bigIntText(node.Raw)}
 	case *syntax.StringLit:
 		return str(node.Value, p)
-	case *syntax.RegExpLit:
-		return op(ir.OpRegExpCreate, p, str(node.Pattern, p), str(node.Flags, p))
-	case *syntax.TemplateLit:
-		return l.template(node)
-	case *syntax.ThisExpr:
-		return l.special(ir.LocalThis, p)
 	case *syntax.ArrayLit:
 		return &ir.ArrayLit{Meta: ir.Meta{P: p}, Elems: l.args(node.Elements)}
 	case *syntax.ObjectLit:
 		return l.objectLit(node)
-	case *syntax.UnaryExpr:
-		return l.unary(node)
+	case *syntax.Function:
+		return &ir.Closure{Meta: ir.Meta{P: p}, Fn: l.function(node, "")}
+	case *syntax.Class:
+		return l.class(node, "")
+	case *syntax.RegExpLit:
+		return op(ir.OpRegExpCreate, p, str(node.Pattern, p), str(node.Flags, p))
+	case *syntax.TemplateLit:
+		return l.template(node)
+	case *syntax.ParenExpr:
+		return l.expr(node.X)
+	case *syntax.MemberExpr:
+		return l.member(node, l.expr(node.Object))
+	case *syntax.NewExpr:
+		return &ir.New{
+			Meta: ir.Meta{P: p}, Callee: l.expr(node.Callee), SourceName: sourceName(node.Callee), Args: l.args(node.Args),
+		}
+	case *syntax.CallExpr:
+		return l.call(node)
+	case *syntax.SuperProperty:
+		return l.superMember(node)
+	case *syntax.SuperCall:
+		return l.superCall(node)
+	case *syntax.OptionalExpr:
+		return l.chain(node.X, nil, func(x ir.Expr) ir.Expr { return x })
+	case *syntax.ImportCall:
+		args := []ir.Expr{l.expr(node.Specifier)}
+		if node.Options != nil {
+			args = append(args, l.expr(node.Options))
+		}
+		return op(ir.OpImportCall, p, args...)
+	case *syntax.TaggedTemplate:
+		args := append([]ir.Expr{op(ir.OpGetTemplateObject, p, num(float64(l.templateSite(node.Template)), p))},
+			l.args(node.Template.Substitutions)...)
+		return l.callWith(node, node.Tag, args)
+	case *syntax.NewTarget:
+		return l.special(ir.LocalNewTarget, p)
+	case *syntax.ImportMeta:
+		return op(ir.OpImportMeta, p)
 	case *syntax.UpdateExpr:
 		if call, ok := syntax.Unparen(node.X).(*syntax.CallExpr); ok {
 			return l.callTarget(call)
 		}
 		return &ir.Update{Meta: ir.Meta{P: p}, Inc: node.Inc, Prefix: node.Prefix, Target: l.target(node.X)}
+	case *syntax.UnaryExpr:
+		return l.unary(node)
 	case *syntax.BinaryExpr:
 		return &ir.Binary{
 			Meta: ir.Meta{P: p}, Op: binaryOp(node.Op), L: l.expr(node.X), R: l.expr(node.Y), SourceName: sourceName(node.Y),
@@ -87,20 +121,6 @@ func (l *lowerer) expr(node syntax.Expr) ir.Expr {
 			list = append(list, l.expr(x))
 		}
 		return seq(p, list...)
-	case *syntax.CallExpr:
-		return l.call(node)
-	case *syntax.SuperCall:
-		return l.superCall(node)
-	case *syntax.NewExpr:
-		return &ir.New{
-			Meta: ir.Meta{P: p}, Callee: l.expr(node.Callee), SourceName: sourceName(node.Callee), Args: l.args(node.Args),
-		}
-	case *syntax.MemberExpr:
-		return l.member(node, l.expr(node.Object))
-	case *syntax.SuperProperty:
-		return l.superMember(node)
-	case *syntax.OptionalExpr:
-		return l.chain(node.X, nil, func(x ir.Expr) ir.Expr { return x })
 	case *syntax.YieldExpr:
 		y := &ir.Yield{Meta: ir.Meta{P: p}, Delegate: node.Delegate}
 		if node.X != nil {
@@ -112,26 +132,6 @@ func (l *lowerer) expr(node syntax.Expr) ir.Expr {
 		return y
 	case *syntax.AwaitExpr:
 		return await(l.expr(node.X), p)
-	case *syntax.NewTarget:
-		return l.special(ir.LocalNewTarget, p)
-	case *syntax.ImportMeta:
-		return op(ir.OpImportMeta, p)
-	case *syntax.ImportCall:
-		args := []ir.Expr{l.expr(node.Specifier)}
-		if node.Options != nil {
-			args = append(args, l.expr(node.Options))
-		}
-		return op(ir.OpImportCall, p, args...)
-	case *syntax.TaggedTemplate:
-		args := append([]ir.Expr{op(ir.OpGetTemplateObject, p, num(float64(l.templateSite(node.Template)), p))},
-			l.args(node.Template.Substitutions)...)
-		return l.callWith(node, node.Tag, args)
-	case *syntax.ParenExpr:
-		return l.expr(node.X)
-	case *syntax.Function:
-		return &ir.Closure{Meta: ir.Meta{P: p}, Fn: l.function(node, "")}
-	case *syntax.Class:
-		return l.class(node, "")
 	}
 	//nolint:forbidigo // an unreachable state, as the parser makes no other expression
 	panic("lower: an expression of an unknown kind")
@@ -141,40 +141,6 @@ func (l *lowerer) expr(node syntax.Expr) ir.Expr {
 // the literal is first evaluated, where a long conversion can stop for interrupts.
 func bigIntText(raw string) string {
 	return strings.ReplaceAll(strings.TrimSuffix(raw, "n"), "_", "")
-}
-
-// template lowers a template literal to the concatenation of its strings and the ToString of its substitutions.
-func (l *lowerer) template(t *syntax.TemplateLit) ir.Expr {
-	head, tail := t.Elements[0], t.Elements[len(t.Elements)-1]
-	if len(t.Substitutions) == 0 {
-		return str(head.Cooked, pos(head))
-	}
-	parts := make([]ir.Expr, 0, len(t.Elements)+len(t.Substitutions))
-	for i, sub := range t.Substitutions {
-		element := t.Elements[i]
-		parts = append(parts, str(element.Cooked, pos(element)), op(ir.OpToString, pos(sub), l.expr(sub)))
-	}
-	if len(parts) == 2 && head.Cooked == "" && tail.Cooked == "" {
-		return parts[1]
-	}
-	parts = append(parts, str(tail.Cooked, pos(tail)))
-	return op(ir.OpSubstitutionTemplate, pos(t), parts...) // Avoids an expression as deep as the template has parts.
-}
-
-// templateSite adds the site of a tagged template to the unit and returns its index.
-func (l *lowerer) templateSite(t *syntax.TemplateLit) int {
-	site := &ir.Template{}
-	for _, el := range t.Elements {
-		site.Raw = append(site.Raw, el.Raw)
-		if el.CookedValid {
-			cooked := el.Cooked
-			site.Cooked = append(site.Cooked, &cooked)
-		} else {
-			site.Cooked = append(site.Cooked, nil)
-		}
-	}
-	l.templates = append(l.templates, site)
-	return len(l.templates) - 1
 }
 
 // args lowers an argument list or the elements of an array literal, which may hold spreads and holes.
@@ -191,69 +157,6 @@ func (l *lowerer) args(list []syntax.Expr) []ir.Expr {
 		}
 	}
 	return out
-}
-
-// propKey lowers the key of a property or a class element, and returns its name when it is static.
-func (l *lowerer) propKey(key syntax.Node, computed bool) (ir.Expr, string) {
-	if keyComputed(key, computed) {
-		return l.expr(asExpr(key)), ""
-	}
-	name := staticKey(key)
-	return str(name, pos(key)), name
-}
-
-// staticKey returns the property key of a key that is not computed as a string, which is its PropName with numeric
-// literals converted by ToString. A BigInt literal with a base prefix has no static key.
-func staticKey(key syntax.Node) string {
-	switch k := key.(type) {
-	case *syntax.NumericLit:
-		return string(value.AppendNumber(nil, value.NumericValue(k.Raw)))
-	case *syntax.BigIntLit:
-		return bigIntText(k.Raw) // Decimal digits are already the name, as a decimal BigInt literal has no leading 0.
-	case *syntax.PrivateIdentifier:
-		return k.Name
-	}
-	name, _ := syntax.PropName(key)
-	return name
-}
-
-// propertyName returns the name of a property key that the source writes statically, and empty for a computed key
-// that is not a literal.
-func propertyName(key syntax.Node, computed bool) string {
-	if computed {
-		switch key.(type) {
-		case *syntax.StringLit, *syntax.NumericLit:
-		default:
-			return ""
-		}
-	}
-	return staticKey(key)
-}
-
-// keyComputed reports whether a key lowers as a computed one. A BigInt literal with a base prefix does, so that the
-// running agent converts it to its decimal name, which a long one takes long for and only the agent can stop. The
-// name and the order of evaluation stay those of a static key, as the conversion has no effect.
-func keyComputed(key syntax.Node, computed bool) bool {
-	if b, ok := key.(*syntax.BigIntLit); ok {
-		return computed || bigIntRadixPrefixed(b.Raw)
-	}
-	return computed
-}
-
-// bigIntRadixPrefixed reports whether a BigInt literal has a base prefix, 0x, 0o or 0b, as only a decimal literal
-// starts with 0 and ends there.
-func bigIntRadixPrefixed(raw string) bool { return len(raw) > len("0n") && raw[0] == '0' }
-
-func methodPrefix(k syntax.FuncKind) string {
-	switch k {
-	case syntax.FuncGetter:
-		return "get "
-	case syntax.FuncSetter:
-		return "set "
-	case syntax.FuncNormal, syntax.FuncArrow, syntax.FuncMethod, syntax.FuncClassCtor, syntax.FuncDerivedCtor,
-		syntax.FuncFieldInit, syntax.FuncStaticBlock:
-	}
-	return ""
 }
 
 func (l *lowerer) objectLit(o *syntax.ObjectLit) ir.Expr {
@@ -302,6 +205,126 @@ func (l *lowerer) method(prop *syntax.PropertyDefinition) ir.Prop {
 	return ir.Prop{Kind: kind, Key: key, Value: &ir.Closure{Meta: ir.Meta{P: pos(node)}, Fn: function}, P: pos(prop)}
 }
 
+// propKey lowers the key of a property or a class element, and returns its name when it is static.
+func (l *lowerer) propKey(key syntax.Node, computed bool) (ir.Expr, string) {
+	if keyComputed(key, computed) {
+		return l.expr(asExpr(key)), ""
+	}
+	name := staticKey(key)
+	return str(name, pos(key)), name
+}
+
+// staticKey returns the property key of a key that is not computed as a string, which is its PropName with numeric
+// literals converted by ToString. A BigInt literal with a base prefix has no static key.
+func staticKey(key syntax.Node) string {
+	switch k := key.(type) {
+	case *syntax.PrivateIdentifier:
+		return k.Name
+	case *syntax.NumericLit:
+		return string(value.AppendNumber(nil, value.NumericValue(k.Raw)))
+	case *syntax.BigIntLit:
+		return bigIntText(k.Raw) // Decimal digits are already the name, as a decimal BigInt literal has no leading 0.
+	}
+	name, _ := syntax.PropName(key)
+	return name
+}
+
+// propertyName returns the name of a property key that the source writes statically, and empty for a computed key
+// that is not a literal.
+func propertyName(key syntax.Node, computed bool) string {
+	if computed {
+		switch key.(type) {
+		case *syntax.StringLit, *syntax.NumericLit:
+		default:
+			return ""
+		}
+	}
+	return staticKey(key)
+}
+
+// keyComputed reports whether a key lowers as a computed one. A BigInt literal with a base prefix does, so that the
+// running agent converts it to its decimal name, which a long one takes long for and only the agent can stop. The
+// name and the order of evaluation stay those of a static key, as the conversion has no effect.
+func keyComputed(key syntax.Node, computed bool) bool {
+	if b, ok := key.(*syntax.BigIntLit); ok {
+		return computed || bigIntRadixPrefixed(b.Raw)
+	}
+	return computed
+}
+
+// bigIntRadixPrefixed reports whether a BigInt literal has a base prefix, 0x, 0o or 0b, as only a decimal literal
+// starts with 0 and ends there.
+func bigIntRadixPrefixed(raw string) bool { return len(raw) > len("0n") && raw[0] == '0' }
+
+func methodPrefix(k syntax.FuncKind) string {
+	switch k {
+	case syntax.FuncGetter:
+		return "get "
+	case syntax.FuncSetter:
+		return "set "
+	case syntax.FuncNormal, syntax.FuncArrow, syntax.FuncMethod, syntax.FuncClassCtor, syntax.FuncDerivedCtor,
+		syntax.FuncFieldInit, syntax.FuncStaticBlock:
+	}
+	return ""
+}
+
+// template lowers a template literal to the concatenation of its strings and the ToString of its substitutions.
+func (l *lowerer) template(t *syntax.TemplateLit) ir.Expr {
+	head, tail := t.Elements[0], t.Elements[len(t.Elements)-1]
+	if len(t.Substitutions) == 0 {
+		return str(head.Cooked, pos(head))
+	}
+	parts := make([]ir.Expr, 0, len(t.Elements)+len(t.Substitutions))
+	for i, sub := range t.Substitutions {
+		element := t.Elements[i]
+		parts = append(parts, str(element.Cooked, pos(element)), op(ir.OpToString, pos(sub), l.expr(sub)))
+	}
+	if len(parts) == 2 && head.Cooked == "" && tail.Cooked == "" {
+		return parts[1]
+	}
+	parts = append(parts, str(tail.Cooked, pos(tail)))
+	return op(ir.OpSubstitutionTemplate, pos(t), parts...) // Avoids an expression as deep as the template has parts.
+}
+
+// templateSite adds the site of a tagged template to the unit and returns its index.
+func (l *lowerer) templateSite(t *syntax.TemplateLit) int {
+	site := &ir.Template{}
+	for _, el := range t.Elements {
+		site.Raw = append(site.Raw, el.Raw)
+		if el.CookedValid {
+			cooked := el.Cooked
+			site.Cooked = append(site.Cooked, &cooked)
+		} else {
+			site.Cooked = append(site.Cooked, nil)
+		}
+	}
+	l.templates = append(l.templates, site)
+	return len(l.templates) - 1
+}
+
+// target lowers a simple assignment target as a reference.
+func (l *lowerer) target(n syntax.Node) ir.Expr {
+	switch t := n.(type) {
+	case *syntax.Identifier:
+		return l.ident(t)
+	case *syntax.ParenExpr:
+		return l.target(t.X)
+	case *syntax.MemberExpr:
+		return l.member(t, l.expr(t.Object))
+	case *syntax.SuperProperty:
+		return l.superMember(t)
+	}
+	//nolint:forbidigo // an unreachable state, as the parser allows no other simple assignment target
+	panic("lower: an assignment target of an unknown kind")
+}
+
+// callTarget lowers an assignment to a call, which non-strict code may write and which throws a ReferenceError after
+// the call (B.3.9).
+func (l *lowerer) callTarget(call *syntax.CallExpr) ir.Expr {
+	p := pos(call)
+	return seq(p, l.call(call), throwError("ReferenceError", "a call is not a valid assignment target", p))
+}
+
 func (l *lowerer) unary(e *syntax.UnaryExpr) ir.Expr {
 	p := pos(e)
 	x := syntax.Unparen(e.X)
@@ -333,29 +356,6 @@ func unaryOp(op syntax.UnaryOp) ir.UnaryOp {
 		r = ir.UnaryNot
 	}
 	return r
-}
-
-// target lowers a simple assignment target as a reference.
-func (l *lowerer) target(n syntax.Node) ir.Expr {
-	switch t := n.(type) {
-	case *syntax.Identifier:
-		return l.ident(t)
-	case *syntax.ParenExpr:
-		return l.target(t.X)
-	case *syntax.MemberExpr:
-		return l.member(t, l.expr(t.Object))
-	case *syntax.SuperProperty:
-		return l.superMember(t)
-	}
-	//nolint:forbidigo // an unreachable state, as the parser allows no other simple assignment target
-	panic("lower: an assignment target of an unknown kind")
-}
-
-// callTarget lowers an assignment to a call, which non-strict code may write and which throws a ReferenceError after
-// the call (B.3.9).
-func (l *lowerer) callTarget(call *syntax.CallExpr) ir.Expr {
-	p := pos(call)
-	return seq(p, l.call(call), throwError("ReferenceError", "a call is not a valid assignment target", p))
 }
 
 // binaryOp names each operator of the syntax tree by its operator of the IR.
@@ -471,16 +471,16 @@ func (l *lowerer) assignPattern(pattern syntax.Node, right ir.Expr, name string,
 // key of a property access, through parentheses and optional chains, and empty for any other expression.
 func sourceName(e syntax.Node) string {
 	switch x := e.(type) {
-	case *syntax.ParenExpr:
-		return sourceName(x.X)
-	case *syntax.OptionalExpr:
-		return sourceName(x.X)
 	case *syntax.Identifier:
 		return x.Name
+	case *syntax.ParenExpr:
+		return sourceName(x.X)
 	case *syntax.MemberExpr:
 		return propertyName(x.Property, x.Computed)
 	case *syntax.SuperProperty:
 		return propertyName(x.Property, x.Computed)
+	case *syntax.OptionalExpr:
+		return sourceName(x.X)
 	}
 	return ""
 }

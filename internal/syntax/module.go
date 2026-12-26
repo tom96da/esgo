@@ -9,105 +9,6 @@ import (
 	"github.com/tom96da/esgo/internal/chars"
 )
 
-// parseModuleExportName parses a ModuleExportName, whose string must be well-formed Unicode.
-func (p *parser) parseModuleExportName() *ModuleExportName {
-	t := p.tok
-	if t.kind == tokenString {
-		p.checkOctalEscape()
-		if chars.HasSurrogate(t.value) {
-			p.fail(t.start, "a module export name must be well-formed Unicode")
-		}
-	} else if !t.kind.isIdentifierName() {
-		p.failExpected("an identifier or a string")
-	}
-	name := &ModuleExportName{Span: Span{t.start, t.end}, Name: t.value, IsString: t.kind == tokenString}
-	p.next()
-	return name
-}
-
-func (p *parser) parseModuleSpecifier() *StringLit {
-	if !p.at(tokenString) {
-		p.failExpected("a module specifier")
-	}
-	p.checkOctalEscape()
-	s := p.nodes.string(StringLit{Span: Span{p.tok.start, p.tok.end}, Value: p.tok.value})
-	p.next()
-	return s
-}
-
-// parseFromClause parses from "specifier" and an optional WithClause.
-func (p *parser) parseFromClause() (*StringLit, []ImportAttribute) {
-	if !p.isWord("from") {
-		p.failExpected(`"from"`)
-	}
-	p.next()
-	specifier := p.parseModuleSpecifier()
-	return specifier, p.parseWithClause()
-}
-
-// parseWithClause parses an optional with { key: "value", ... } and returns the attributes sorted by key.
-func (p *parser) parseWithClause() []ImportAttribute {
-	if !p.eat(tokenWith) {
-		return nil
-	}
-	p.expect(tokenLeftBrace)
-	var attrs []ImportAttribute
-	for p.more(tokenRightBrace) {
-		keyStart := p.tok.start
-		if !p.at(tokenString) && !p.tok.kind.isIdentifierName() {
-			p.failExpected("an attribute key")
-		}
-		p.checkOctalEscape()
-		key := p.tok.value
-		p.next()
-		p.expect(tokenColon)
-		if !p.at(tokenString) {
-			p.failExpected("an attribute value string")
-		}
-		p.checkOctalEscape()
-		value := p.tok.value
-		p.next()
-		for _, a := range attrs {
-			if a.Key == key {
-				p.fail(keyStart, "the import attribute "+chars.Quote(key)+" is repeated")
-			}
-		}
-		attrs = append(attrs, ImportAttribute{Key: key, Value: value, Pos: keyStart})
-		if !p.at(tokenRightBrace) {
-			p.expect(tokenComma)
-		}
-	}
-	p.next()
-	slices.SortFunc(attrs, func(a, b ImportAttribute) int { return chars.CompareCodeUnits(a.Key, b.Key) })
-	return attrs
-}
-
-// addRequest adds a ModuleRequest unless an equal one is there, and returns its index.
-func (p *parser) addRequest(specifier *StringLit, attrs []ImportAttribute) int {
-	for i := range p.prog.ModuleRequests {
-		if moduleRequestsEqual(&p.prog.ModuleRequests[i], specifier.Value, attrs) {
-			return i
-		}
-	}
-	p.prog.ModuleRequests = append(p.prog.ModuleRequests, ModuleRequest{
-		Specifier: specifier.Value, Attributes: attrs, Pos: specifier.Start,
-	})
-	return len(p.prog.ModuleRequests) - 1
-}
-
-// moduleRequestsEqual is ModuleRequestsEqual, where both lists of attributes are sorted by key.
-func moduleRequestsEqual(r *ModuleRequest, specifier string, attrs []ImportAttribute) bool {
-	if r.Specifier != specifier || len(r.Attributes) != len(attrs) {
-		return false
-	}
-	for i := range attrs {
-		if r.Attributes[i].Key != attrs[i].Key || r.Attributes[i].Value != attrs[i].Value {
-			return false
-		}
-	}
-	return true
-}
-
 func (p *parser) parseImportDeclaration() *ImportDecl {
 	start := p.tok.start
 	p.next()
@@ -178,6 +79,105 @@ func (p *parser) parseImportSpecifier() *ImportSpecifier {
 	}
 	spec.Span = p.span(start)
 	return spec
+}
+
+// parseModuleExportName parses a ModuleExportName, whose string must be well-formed Unicode.
+func (p *parser) parseModuleExportName() *ModuleExportName {
+	t := p.tok
+	if t.kind == tokenString {
+		p.checkOctalEscape()
+		if chars.HasSurrogate(t.value) {
+			p.fail(t.start, "a module export name must be well-formed Unicode")
+		}
+	} else if !t.kind.isIdentifierName() {
+		p.failExpected("an identifier or a string")
+	}
+	name := &ModuleExportName{Span: Span{t.start, t.end}, Name: t.value, IsString: t.kind == tokenString}
+	p.next()
+	return name
+}
+
+// parseFromClause parses from "specifier" and an optional WithClause.
+func (p *parser) parseFromClause() (*StringLit, []ImportAttribute) {
+	if !p.isWord("from") {
+		p.failExpected(`"from"`)
+	}
+	p.next()
+	specifier := p.parseModuleSpecifier()
+	return specifier, p.parseWithClause()
+}
+
+func (p *parser) parseModuleSpecifier() *StringLit {
+	if !p.at(tokenString) {
+		p.failExpected("a module specifier")
+	}
+	p.checkOctalEscape()
+	s := p.nodes.string(StringLit{Span: Span{p.tok.start, p.tok.end}, Value: p.tok.value})
+	p.next()
+	return s
+}
+
+// parseWithClause parses an optional with { key: "value", ... } and returns the attributes sorted by key.
+func (p *parser) parseWithClause() []ImportAttribute {
+	if !p.eat(tokenWith) {
+		return nil
+	}
+	p.expect(tokenLeftBrace)
+	var attrs []ImportAttribute
+	for p.more(tokenRightBrace) {
+		keyStart := p.tok.start
+		if !p.at(tokenString) && !p.tok.kind.isIdentifierName() {
+			p.failExpected("an attribute key")
+		}
+		p.checkOctalEscape()
+		key := p.tok.value
+		p.next()
+		p.expect(tokenColon)
+		if !p.at(tokenString) {
+			p.failExpected("an attribute value string")
+		}
+		p.checkOctalEscape()
+		value := p.tok.value
+		p.next()
+		for _, a := range attrs {
+			if a.Key == key {
+				p.fail(keyStart, "the import attribute "+chars.Quote(key)+" is repeated")
+			}
+		}
+		attrs = append(attrs, ImportAttribute{Key: key, Value: value, Pos: keyStart})
+		if !p.at(tokenRightBrace) {
+			p.expect(tokenComma)
+		}
+	}
+	p.next()
+	slices.SortFunc(attrs, func(a, b ImportAttribute) int { return chars.CompareCodeUnits(a.Key, b.Key) })
+	return attrs
+}
+
+// addRequest adds a ModuleRequest unless an equal one is there, and returns its index.
+func (p *parser) addRequest(specifier *StringLit, attrs []ImportAttribute) int {
+	for i := range p.prog.ModuleRequests {
+		if moduleRequestsEqual(&p.prog.ModuleRequests[i], specifier.Value, attrs) {
+			return i
+		}
+	}
+	p.prog.ModuleRequests = append(p.prog.ModuleRequests, ModuleRequest{
+		Specifier: specifier.Value, Attributes: attrs, Pos: specifier.Start,
+	})
+	return len(p.prog.ModuleRequests) - 1
+}
+
+// moduleRequestsEqual is ModuleRequestsEqual, where both lists of attributes are sorted by key.
+func moduleRequestsEqual(r *ModuleRequest, specifier string, attrs []ImportAttribute) bool {
+	if r.Specifier != specifier || len(r.Attributes) != len(attrs) {
+		return false
+	}
+	for i := range attrs {
+		if r.Attributes[i].Key != attrs[i].Key || r.Attributes[i].Value != attrs[i].Value {
+			return false
+		}
+	}
+	return true
 }
 
 func (p *parser) addImportEntries(decl *ImportDecl) {

@@ -58,6 +58,8 @@ func (n *normer) stmt(s ir.Stmt) {
 	case *ir.Label:
 		node.Body = n.single(node.Body)
 		n.emit(node)
+	case *ir.Break, *ir.Continue:
+		n.emit(s)
 	case *ir.Return:
 		n.returnStmt(node)
 	case *ir.Throw:
@@ -68,8 +70,6 @@ func (n *normer) stmt(s ir.Stmt) {
 		n.block(node.Catch)
 		n.block(node.Finally)
 		n.emit(node)
-	case *ir.Break, *ir.Continue:
-		n.emit(s)
 	}
 }
 
@@ -80,20 +80,6 @@ func (n *normer) exprStmt(expr ir.Expr) {
 		return
 	}
 	switch node := expr.(type) {
-	case *ir.Yield, *ir.Await:
-		n.emitExpr(n.statementOperand(node))
-		return
-	case *ir.Assign:
-		if ir.SuspensionTarget(node) {
-			node.Value = n.statementOperand(node.Value)
-			n.emitExpr(node)
-			return
-		}
-	case *ir.Seq:
-		for _, y := range node.List {
-			n.exprStmt(y)
-		}
-		return
 	case *ir.Logical:
 		if n.suspends(node.R) {
 			left := n.expr(node.L)
@@ -109,6 +95,20 @@ func (n *normer) exprStmt(expr ir.Expr) {
 			n.emit(&ir.If{Meta: node.Meta, Test: test, Then: then, Else: els})
 			return
 		}
+	case *ir.Seq:
+		for _, y := range node.List {
+			n.exprStmt(y)
+		}
+		return
+	case *ir.Assign:
+		if ir.SuspensionTarget(node) {
+			node.Value = n.statementOperand(node.Value)
+			n.emitExpr(node)
+			return
+		}
+	case *ir.Yield, *ir.Await:
+		n.emitExpr(n.statementOperand(node))
+		return
 	}
 	if r := n.expr(expr); !n.stable(r) {
 		n.emitExpr(r)

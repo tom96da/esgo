@@ -87,13 +87,13 @@ func (n *normer) refOps(e ir.Expr) []operand {
 	switch node := e.(type) {
 	case *ir.Member:
 		return []operand{{slot: &node.Obj}, {slot: &node.Key}}
-	case *ir.PrivateMember:
-		return []operand{{slot: &node.Obj}}
 	case *ir.SuperMember:
 		if node.This.Check && n.suspends(node.Key) {
 			n.emitExpr(&ir.Ident{Meta: node.Meta, Ref: node.This})
 		}
 		return []operand{{slot: &node.Key}}
+	case *ir.PrivateMember:
+		return []operand{{slot: &node.Obj}}
 	}
 	return nil
 }
@@ -123,17 +123,6 @@ func (n *normer) anySuspends(list []ir.Expr) bool { return slices.ContainsFunc(l
 // the function.
 func (n *normer) callee(callee ir.Expr) (ir.Expr, ir.Expr) {
 	switch node := callee.(type) {
-	case *ir.Member:
-		n.list(n.refOps(node), true)
-		node.Obj = n.hold(node.Obj)
-		return copyExpr(node.Obj), n.store(node)
-	case *ir.PrivateMember:
-		n.list(n.refOps(node), true)
-		node.Obj = n.hold(node.Obj)
-		return copyExpr(node.Obj), n.store(node)
-	case *ir.SuperMember:
-		n.list(n.refOps(node), false)
-		return &ir.Ident{Meta: node.Meta, Ref: node.This}, n.store(node)
 	case *ir.Ident:
 		if node.Ref.Kind != ir.RefDynamic {
 			return nil, n.store(node)
@@ -141,6 +130,17 @@ func (n *normer) callee(callee ir.Expr) (ir.Expr, ir.Expr) {
 		ref := n.store(op(ir.OpMakeReference, node.P, node))
 		f := n.store(op(ir.OpGetValue, node.P, ref))
 		return n.store(op(ir.OpCallThisValue, node.P, copyExpr(ref))), f
+	case *ir.Member:
+		n.list(n.refOps(node), true)
+		node.Obj = n.hold(node.Obj)
+		return copyExpr(node.Obj), n.store(node)
+	case *ir.SuperMember:
+		n.list(n.refOps(node), false)
+		return &ir.Ident{Meta: node.Meta, Ref: node.This}, n.store(node)
+	case *ir.PrivateMember:
+		n.list(n.refOps(node), true)
+		node.Obj = n.hold(node.Obj)
+		return copyExpr(node.Obj), n.store(node)
 	}
 	return nil, n.spill(n.expr(callee))
 }
@@ -315,17 +315,6 @@ func objectOps(lit *ir.ObjectLit) []operand {
 		}
 	}
 	return ops
-}
-
-// namedClass evaluates a class that takes its name from a property key, which is already stored, through an object
-// literal of that one property. Reading the property back has no observable step.
-func (n *normer) namedClass(prop *ir.Prop, class ir.Expr) ir.Expr {
-	p := class.Pos()
-	holder := n.store(&ir.ObjectLit{Meta: ir.Meta{P: p}, Props: []ir.Prop{{
-		Kind: ir.PropInit, Key: copyExpr(prop.Key), Value: class, SetName: true, P: prop.P,
-	}}})
-	prop.SetName = false
-	return n.store(&ir.Member{Meta: ir.Meta{P: p}, Obj: holder, Key: copyExpr(prop.Key)})
 }
 
 func elemOps(elems []ir.Expr) []operand {

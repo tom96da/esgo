@@ -29,6 +29,14 @@ func (p *parser) checkIdentifier(name string, pos Pos, escaped bool) {
 	}
 }
 
+// checkReference applies the early errors of an IdentifierReference.
+func (p *parser) checkReference(name string, pos Pos, escaped bool) {
+	p.checkIdentifier(name, pos, escaped)
+	if name == wordArguments && p.g.noArguments {
+		p.fail(pos, `"arguments" is not allowed in a class field initializer or a static block`)
+	}
+}
+
 // checkBinding applies the early errors of a BindingIdentifier.
 func (p *parser) checkBinding(name string, pos Pos, escaped bool) {
 	p.checkIdentifier(name, pos, escaped)
@@ -48,14 +56,6 @@ func (p *parser) checkStrictBinding(id *Identifier) {
 	}
 }
 
-// checkReference applies the early errors of an IdentifierReference.
-func (p *parser) checkReference(name string, pos Pos, escaped bool) {
-	p.checkIdentifier(name, pos, escaped)
-	if name == wordArguments && p.g.noArguments {
-		p.fail(pos, `"arguments" is not allowed in a class field initializer or a static block`)
-	}
-}
-
 // parseBindingIdentifier parses a BindingIdentifier.
 func (p *parser) parseBindingIdentifier() *Identifier {
 	if !p.at(tokenIdentifier) {
@@ -68,112 +68,4 @@ func (p *parser) parseBindingIdentifier() *Identifier {
 	p.checkBinding(id.Name, id.Start, p.tok.escaped())
 	p.next()
 	return id
-}
-
-// parseBindingTarget parses a BindingIdentifier or a BindingPattern.
-func (p *parser) parseBindingTarget() Node {
-	switch {
-	case p.at(tokenLeftBracket):
-		p.nest()
-		defer p.unnest()
-		return p.parseArrayBindingPattern()
-	case p.at(tokenLeftBrace):
-		p.nest()
-		defer p.unnest()
-		return p.parseObjectBindingPattern()
-	}
-	return p.parseBindingIdentifier()
-}
-
-// parseBindingElement parses a binding target with an optional initializer.
-func (p *parser) parseBindingElement() Node {
-	start := p.tok.start
-	target := p.parseBindingTarget()
-	if !p.eat(tokenAssign) {
-		return target
-	}
-	def := p.parseAssignmentIn()
-	return &AssignPattern{Span: p.span(start), Target: target, Initializer: def}
-}
-
-func (p *parser) parseArrayBindingPattern() Node {
-	start := p.tok.start
-	p.next()
-	pattern := &ArrayPattern{}
-	for p.more(tokenRightBracket) {
-		if p.eat(tokenComma) {
-			pattern.Elements = append(pattern.Elements, nil)
-			continue
-		}
-		if p.at(tokenEllipsis) {
-			restStart := p.tok.start
-			p.next()
-			pattern.Rest = p.parseBindingTarget()
-			if !p.at(tokenRightBracket) {
-				p.fail(restStart, "a rest element must be last")
-			}
-			break
-		}
-		pattern.Elements = append(pattern.Elements, p.parseBindingElement())
-		if !p.at(tokenRightBracket) {
-			p.expect(tokenComma)
-		}
-	}
-	p.expect(tokenRightBracket)
-	pattern.Span = p.span(start)
-	return pattern
-}
-
-func (p *parser) parseObjectBindingPattern() Node {
-	start := p.tok.start
-	p.next()
-	pattern := &ObjectPattern{}
-	for p.more(tokenRightBrace) {
-		if p.at(tokenEllipsis) {
-			restStart := p.tok.start
-			p.next()
-			pattern.Rest = p.parseBindingIdentifier()
-			if !p.at(tokenRightBrace) {
-				p.fail(restStart, "a rest element must be last")
-			}
-			break
-		}
-		pattern.Properties = append(pattern.Properties, p.parseBindingProperty())
-		if !p.at(tokenRightBrace) {
-			p.expect(tokenComma)
-		}
-	}
-	p.expect(tokenRightBrace)
-	pattern.Span = p.span(start)
-	return pattern
-}
-
-// parseBindingProperty parses a BindingProperty, which is key: element or a shorthand name with an optional
-// initializer.
-func (p *parser) parseBindingProperty() *PatternProperty {
-	start := p.tok.start
-	keyToken := *p.tok
-	key, computed := p.parsePropertyName(false)
-	prop := &PatternProperty{Key: key, Computed: computed}
-	if p.eat(tokenColon) {
-		prop.Value = p.parseBindingElement()
-		prop.Span = p.span(start)
-		return prop
-	}
-	if keyToken.kind != tokenIdentifier || computed {
-		if keyToken.kind.isReservedWord() {
-			p.fail(keyToken.start, "unexpected reserved word "+keyToken.kind.describe())
-		}
-		p.failExpected(`":"`)
-	}
-	p.checkBinding(keyToken.value, keyToken.start, keyToken.escaped())
-	id := p.nodes.identifier(Identifier{Span: Span{keyToken.start, keyToken.end}, Name: keyToken.value})
-	prop.Shorthand = true
-	prop.Value = id
-	if p.eat(tokenAssign) {
-		def := p.parseAssignmentIn()
-		prop.Value = &AssignPattern{Span: p.span(start), Target: id, Initializer: def}
-	}
-	prop.Span = p.span(start)
-	return prop
 }

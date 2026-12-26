@@ -58,6 +58,12 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 			es.CreateDataPropertyOrThrow(a, es.ObjectOf(args[0]), es.ToPropertyKey(a, args[1]), args[2])
 			return value.Undefined()
 		}),
+		ir.OpIteratorObject: internalOf(func(_ *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
+			return x.Iterator.Value()
+		}),
+		ir.OpIteratorDone: internalOf(func(_ *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
+			return value.Bool(x.Done)
+		}),
 		ir.OpGetAsyncIterator: namedOp(func(a *es.Agent, v value.Value, name string) value.Value {
 			return internal(es.GetIterator(a, v, es.IteratorAsync, name, ""))
 		}),
@@ -121,9 +127,10 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 		ir.OpNewDisposableResourceStack: func(*compiler, *ir.OpCall) expr {
 			return func(*frame) value.Value { return internal(&es.DisposableResourceStack{}) }
 		},
-		ir.OpSetFunctionName:      compileSetFunctionName,
-		ir.OpGetTemplateObject:    compileGetTemplateObject,
-		ir.OpSubstitutionTemplate: compileSubstitutionTemplate,
+		ir.OpSetFunctionName:               compileSetFunctionName,
+		ir.OpCreateUnmappedArgumentsObject: compileCreateUnmappedArgumentsObject,
+		ir.OpGetTemplateObject:             compileGetTemplateObject,
+		ir.OpSubstitutionTemplate:          compileSubstitutionTemplate,
 		ir.OpCallThisValue: internalOf(func(_ *frame, x *reference, _ []value.Value) value.Value {
 			return x.thisValue()
 		}),
@@ -138,20 +145,13 @@ func makeOpCompilers() map[ir.Op]opCompiler {
 			return x.Next(frm.agent)
 		}),
 		ir.OpForInStart: unaryOp(forInStart),
+		ir.OpDebugger:   compileDebugger,
 		ir.OpClassHeritage: namedOp(func(a *es.Agent, v value.Value, name string) value.Value {
 			return internal(classHeritage(a, v, name))
 		}),
 		ir.OpAnnexBDefinable: compileAnnexBDefinable,
 		ir.OpRegExpCreate:    compileRegExpCreate,
-		ir.OpDebugger:        compileDebugger,
-		ir.OpIteratorDone: internalOf(func(_ *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
-			return value.Bool(x.Done)
-		}),
-		ir.OpIteratorObject: internalOf(func(_ *frame, x *es.IteratorRecord, _ []value.Value) value.Value {
-			return x.Iterator.Value()
-		}),
-		ir.OpThrowError:                    compileThrowError,
-		ir.OpCreateUnmappedArgumentsObject: compileCreateUnmappedArgumentsObject,
+		ir.OpThrowError:      compileThrowError,
 	}
 }
 
@@ -285,6 +285,11 @@ func compileSetFunctionName(cp *compiler, call *ir.OpCall) expr {
 	}
 }
 
+// compileCreateUnmappedArgumentsObject makes the arguments object of a call with no arguments.
+func compileCreateUnmappedArgumentsObject(*compiler, *ir.OpCall) expr {
+	return func(frm *frame) value.Value { return es.CreateUnmappedArgumentsObject(frm.agent, nil).Value() }
+}
+
 func compileGetTemplateObject(cp *compiler, call *ir.OpCall) expr {
 	u, site := cp.unit, cp.unit.templates[int(litOf(call.Args[0]).Num)]
 	return func(frm *frame) value.Value {
@@ -352,6 +357,10 @@ func forInStart(a *es.Agent, v value.Value) value.Value {
 	return internal(es.EnumerateObjectProperties(o))
 }
 
+func compileDebugger(*compiler, *ir.OpCall) expr {
+	return func(*frame) value.Value { return value.Undefined() }
+}
+
 func compileAnnexBDefinable(_ *compiler, call *ir.OpCall) expr {
 	name := litString(call.Args[0])
 	return func(frm *frame) value.Value { return value.Bool(frm.defs == nil || frm.defs[name]) }
@@ -369,15 +378,6 @@ func compileRegExpCreate(_ *compiler, call *ir.OpCall) expr {
 }
 
 // compileDebugger compiles debugger, which does nothing without a debugger attached.
-func compileDebugger(*compiler, *ir.OpCall) expr {
-	return func(*frame) value.Value { return value.Undefined() }
-}
-
-// compileCreateUnmappedArgumentsObject makes the arguments object of a call with no arguments.
-func compileCreateUnmappedArgumentsObject(*compiler, *ir.OpCall) expr {
-	return func(frm *frame) value.Value { return es.CreateUnmappedArgumentsObject(frm.agent, nil).Value() }
-}
-
 func compileThrowError(_ *compiler, call *ir.OpCall) expr {
 	kind, msg := litString(call.Args[0]), litString(call.Args[1])
 	t := es.Error

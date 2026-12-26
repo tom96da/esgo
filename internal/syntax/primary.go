@@ -12,8 +12,6 @@ func (p *parser) parsePrimary() Expr {
 	switch {
 	case p.at(tokenIdentifier):
 		return p.parseIdentifierPrimary()
-	case p.at(tokenLeftParen):
-		return p.parseParenthesizedOrArrow()
 	case p.at(tokenLeftBracket):
 		return p.parseArrayLiteral()
 	case p.at(tokenLeftBrace):
@@ -22,6 +20,8 @@ func (p *parser) parsePrimary() Expr {
 		return p.parseFunctionExpression(start, false)
 	case p.at(tokenClass):
 		return p.parseClass(false, false)
+	case p.at(tokenLeftParen):
+		return p.parseParenthesizedOrArrow()
 	case p.at(tokenPrivateIdentifier):
 		p.fail(start, "unexpected private name")
 	case p.at(tokenEnum):
@@ -45,10 +45,10 @@ func (p *parser) parseLiteralPrimary() Expr {
 		return &BooleanLit{Span: p.span(start), Value: value}
 	case p.at(tokenNumeric) || p.at(tokenBigInt) || p.at(tokenString):
 		return p.parseLiteral()
-	case p.at(tokenNoSubstitutionTemplate) || p.at(tokenTemplateHead):
-		return p.parseTemplate(false)
 	case p.at(tokenSlash) || p.at(tokenSlashAssign):
 		return p.parseRegExp()
+	case p.at(tokenNoSubstitutionTemplate) || p.at(tokenTemplateHead):
+		return p.parseTemplate(false)
 	}
 	return nil
 }
@@ -138,15 +138,6 @@ func (p *parser) parseAsyncArrowIdentifier(start Pos) Expr {
 	return p.parseArrowBody(start, []Node{id}, nil, true, false)
 }
 
-func (p *parser) parseRegExp() *RegExpLit {
-	start := p.tok.start
-	p.s.rescanRegExp(start)
-	pattern, flags := p.tok.value, p.tok.regExpFlags
-	p.validateRegExp(start, pattern, flags)
-	p.next()
-	return &RegExpLit{Span: p.span(start), Pattern: pattern, Flags: flags}
-}
-
 func (p *parser) parseArrayLiteral() *ArrayLit {
 	start := p.tok.start
 	p.next()
@@ -177,6 +168,15 @@ func (p *parser) parseArrayLiteral() *ArrayLit {
 	p.next()
 	array.Span = p.span(start)
 	return array
+}
+
+func (p *parser) parseRegExp() *RegExpLit {
+	start := p.tok.start
+	p.s.rescanRegExp(start)
+	pattern, flags := p.tok.value, p.tok.regExpFlags
+	p.validateRegExp(start, pattern, flags)
+	p.next()
+	return &RegExpLit{Span: p.span(start), Pattern: pattern, Flags: flags}
 }
 
 // parseTemplate parses a template literal from its first token. An invalid escape is an error unless the template

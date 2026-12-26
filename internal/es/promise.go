@@ -46,8 +46,8 @@ type PromiseReaction struct {
 // CreateResolvingFunctions returns the resolve and reject functions of promise, which share whether one of them ran.
 func CreateResolvingFunctions(a *Agent, promise *Object) (*Function, *Function) {
 	pending := &promise // The specification's promiseOrEmpty, nil once either function ran.
-	resolve := CreateBuiltinFunction(a, a.realm, value.Empty().Value(), 1, resolvingSteps(pending, resolvePromise))
-	reject := CreateBuiltinFunction(a, a.realm, value.Empty().Value(), 1, resolvingSteps(pending, RejectPromise))
+	resolve := CreateBuiltinFunction(a, resolvingSteps(pending, resolvePromise), 1, value.Empty().Value(), a.realm)
+	reject := CreateBuiltinFunction(a, resolvingSteps(pending, RejectPromise), 1, value.Empty().Value(), a.realm)
 	return resolve, reject
 }
 
@@ -108,7 +108,7 @@ func NewPromiseCapability(a *Agent, ctor value.Value) *PromiseCapability {
 		ThrowNotConstructor(a, "", "the constructor of the new promise", ctor)
 	}
 	resolve, reject := value.Undefined(), value.Undefined()
-	executor := CreateBuiltinFunction(a, a.realm, value.Empty().Value(), executorLength, executorSteps(&resolve, &reject))
+	executor := CreateBuiltinFunction(a, executorSteps(&resolve, &reject), executorLength, value.Empty().Value(), a.realm)
 	promise := Construct(a, ctorObject, []value.Value{executor.Value()}, nil)
 	if !IsCallable(resolve) || !IsCallable(reject) {
 		a.ThrowTypeError("the promise executor did not receive functions")

@@ -20,7 +20,7 @@ type Script struct {
 
 // GlobalDeclarationInstantiation is the part of GlobalDeclarationInstantiation before the functions and variables are
 // created, which may throw. It returns the names that functions in blocks declared as vars (B.3.2).
-func GlobalDeclarationInstantiation(a *es.Agent, r *es.Realm, script *ir.Script) map[string]bool {
+func GlobalDeclarationInstantiation(a *es.Agent, script *ir.Script, r *es.Realm) map[string]bool {
 	checkGlobalDeclarations(a, r, script)
 	defs := map[string]bool{}
 	if !script.Strict {

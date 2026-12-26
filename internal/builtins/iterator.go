@@ -156,33 +156,6 @@ func (iter *anyIterator) readCallback(a *es.Agent, args []value.Value, role stri
 	return f
 }
 
-// readLimit returns the first argument as the number of values to take or drop, and reads the next method after it.
-func (iter *anyIterator) readLimit(a *es.Agent, args []value.Value, role string) float64 {
-	var limit float64
-	es.IfAbruptCloseIterator(a, &iter.IteratorRecord, func() {
-		limit = es.ToNumber(a, es.Argument(args, 0))
-		if !math.IsNaN(limit) {
-			limit = math.Trunc(limit)
-		}
-		if math.IsNaN(limit) || limit < 0 || limit > value.MaxSafeInteger && !math.IsInf(limit, 1) {
-			a.ThrowRangeError(role + " must be Infinity or an integer from 0 to 2^53 - 1")
-		}
-	})
-	iter.readNextMethod(a)
-	return limit
-}
-
-// requireSize returns v as the number of values in a chunk or a window. A message names it by role.
-func requireSize(a *es.Agent, v value.Value, role string) int {
-	if !isIntegralNumber(v) {
-		a.ThrowTypeError(es.NotA(role, v, "an integer"))
-	}
-	if size := v.Float(); size < 1 || size > math.MaxUint32 {
-		a.ThrowRangeError(role + " must be from 1 to 2^32 - 1")
-	}
-	return int(v.Float())
-}
-
 func (iter *anyIterator) every(a *es.Agent, args []value.Value) value.Value {
 	predicate := iter.readCallback(a, args, "the predicate of Iterator.prototype.every")
 	failed := es.EachIteratorValue(a, &iter.IteratorRecord, func(v value.Value, counter float64) bool {

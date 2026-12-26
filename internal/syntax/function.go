@@ -46,6 +46,20 @@ func (p *parser) functionGrammar(function *Function, strict bool) grammar {
 	return gram
 }
 
+// parseFunctionDeclaration parses a function declaration from function, after async when async is set. The name
+// may be absent in export default.
+func (p *parser) parseFunctionDeclaration(start Pos, async, nameOptional bool) *Function {
+	p.expect(tokenFunction)
+	function := &Function{
+		Span: Span{Start: start}, Kind: FuncNormal, Async: async, Generator: p.eat(tokenStar), Declaration: true,
+	}
+	if !p.at(tokenLeftParen) || !nameOptional {
+		function.Name = p.parseBindingIdentifier()
+	}
+	p.parseFunctionRest(function)
+	return function
+}
+
 // parseFunctionExpression parses a function expression from function, after async when async is set.
 func (p *parser) parseFunctionExpression(start Pos, async bool) Expr {
 	p.expect(tokenFunction)
@@ -58,20 +72,6 @@ func (p *parser) parseFunctionExpression(start Pos, async bool) Expr {
 		p.g.awaitReserved = p.opts.Module
 		function.Name = p.parseBindingIdentifier()
 		p.g, p.f.lastAwaitIdent = saved, awaitIdent
-	}
-	p.parseFunctionRest(function)
-	return function
-}
-
-// parseFunctionDeclaration parses a function declaration from function, after async when async is set. The name
-// may be absent in export default.
-func (p *parser) parseFunctionDeclaration(start Pos, async, nameOptional bool) *Function {
-	p.expect(tokenFunction)
-	function := &Function{
-		Span: Span{Start: start}, Kind: FuncNormal, Async: async, Generator: p.eat(tokenStar), Declaration: true,
-	}
-	if !p.at(tokenLeftParen) || !nameOptional {
-		function.Name = p.parseBindingIdentifier()
 	}
 	p.parseFunctionRest(function)
 	return function

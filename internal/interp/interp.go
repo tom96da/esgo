@@ -8,7 +8,6 @@ import (
 	"github.com/tom96da/esgo/internal/es"
 	"github.com/tom96da/esgo/internal/exec"
 	"github.com/tom96da/esgo/internal/feature"
-	"github.com/tom96da/esgo/internal/ir"
 	"github.com/tom96da/esgo/internal/lower"
 	"github.com/tom96da/esgo/internal/value"
 )
@@ -47,26 +46,4 @@ func (in *Interp) releaseFrames(d, last int) {
 	for d++; d <= last && d < len(in.frames); d++ {
 		in.frames[d].release()
 	}
-}
-
-// unit is what the code of one unit shares. The function objects of the unit reach it through their code slots,
-// so the code of an eval is freed with the last of its functions.
-type unit struct {
-	in        *Interp
-	file      string
-	templates []*ir.Template
-	module    *exec.Module  // The record of module code, nil for scripts and eval code.
-	referrer  exec.Referrer // The script or module of the code, which eval code takes from its caller.
-	codes     exec.Codes
-	funcs     map[*ir.Function]*function
-	// The part of each realm's [[TemplateMap]] that holds the sites of this unit.
-	templateObjects map[templateKey]*es.Object
-	// The compiled cells of each list of visible bindings, which the direct evals of one scope share. Avoids compiling
-	// the list again for each of them.
-	evalCells map[*ir.EvalBinding][]func(frm *frame) *es.Cell
-}
-
-type templateKey struct {
-	realm *es.Realm
-	site  *ir.Template
 }

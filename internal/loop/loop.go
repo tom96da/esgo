@@ -92,6 +92,20 @@ func (l *Loop) Run(ctx context.Context) error {
 	return fmt.Errorf("the loop stopped: %w: %w", err, cause)
 }
 
+func (l *Loop) signal() {
+	select {
+	case l.wake <- struct{}{}:
+	default:
+	}
+}
+
+// hostPromiseRejectionTracker is the rejection tracker of the agent.
+func (l *Loop) hostPromiseRejectionTracker(_ *es.Agent, promise *es.Object, operation es.RejectionOperation) {
+	if operation == es.RejectionReject { // Avoids searching the list on a handle, which [[PromiseIsHandled]] marks.
+		l.rejected = append(l.rejected, promise)
+	}
+}
+
 func (l *Loop) drive() error {
 	for {
 		// Lets a task that runs only Go code be terminated between tasks.
@@ -106,38 +120,6 @@ func (l *Loop) drive() error {
 			return nil
 		}
 		l.wait()
-	}
-}
-
-func (l *Loop) signal() {
-	select {
-	case l.wake <- struct{}{}:
-	default:
-	}
-}
-
-// runTask runs one macrotask and the microtask checkpoint after it.
-func (l *Loop) runTask(task es.Job) error {
-	a := l.agent
-	task(a)
-	if thrown := a.RunMicrotasks(); thrown != nil {
-		a.Throw(thrown.Value)
-	}
-	rejected := l.rejected
-	l.rejected = nil // Keeps the promises of this task, and what their reasons reach, from staying alive.
-	for _, p := range rejected {
-		if !es.PromiseIsHandled(p) {
-			_, reason := es.PromiseStateOf(p)
-			return &UnhandledRejectionError{Promise: p, Reason: reason}
-		}
-	}
-	return nil
-}
-
-// hostPromiseRejectionTracker is the rejection tracker of the agent.
-func (l *Loop) hostPromiseRejectionTracker(_ *es.Agent, promise *es.Object, operation es.RejectionOperation) {
-	if operation == es.RejectionReject { // Avoids searching the list on a handle, which [[PromiseIsHandled]] marks.
-		l.rejected = append(l.rejected, promise)
 	}
 }
 
@@ -160,6 +142,24 @@ func (l *Loop) next() (es.Job, bool) {
 	l.inbox[0] = nil
 	l.inbox = l.inbox[1:]
 	return task, true
+}
+
+// runTask runs one macrotask and the microtask checkpoint after it.
+func (l *Loop) runTask(task es.Job) error {
+	a := l.agent
+	task(a)
+	if thrown := a.RunMicrotasks(); thrown != nil {
+		a.Throw(thrown.Value)
+	}
+	rejected := l.rejected
+	l.rejected = nil // Keeps the promises of this task, and what their reasons reach, from staying alive.
+	for _, p := range rejected {
+		if !es.PromiseIsHandled(p) {
+			_, reason := es.PromiseStateOf(p)
+			return &UnhandledRejectionError{Promise: p, Reason: reason}
+		}
+	}
+	return nil
 }
 
 func (l *Loop) idle() bool {

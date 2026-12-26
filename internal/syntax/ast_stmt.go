@@ -3,21 +3,26 @@
 
 package syntax
 
-// DeclKind is in the order of the specification's declarations, from VariableStatement to AwaitUsingDeclaration.
+// BlockStmt is { List }.
+type BlockStmt struct {
+	Span
+
+	List []Stmt
+}
+
+// DeclKind is in the order of the specification's declarations, from LexicalDeclaration to VariableStatement.
 type DeclKind uint8
 
 const (
-	DeclVar        DeclKind = iota // A VariableStatement.
-	DeclLet                        // A LexicalDeclaration with let.
+	DeclLet        DeclKind = iota // A LexicalDeclaration with let.
 	DeclConst                      // A LexicalDeclaration with const.
 	DeclUsing                      // A UsingDeclaration.
 	DeclAwaitUsing                 // An AwaitUsingDeclaration.
+	DeclVar                        // A VariableStatement.
 )
 
 func (k DeclKind) String() string {
 	switch k {
-	case DeclVar:
-		return "var"
 	case DeclLet:
 		return "let"
 	case DeclConst:
@@ -26,6 +31,8 @@ func (k DeclKind) String() string {
 		return "using"
 	case DeclAwaitUsing:
 		return "await using"
+	case DeclVar:
+		return "var"
 	}
 	return ""
 }
@@ -46,25 +53,15 @@ type VarDecl struct {
 	List []*Declarator
 }
 
+// EmptyStmt is ;.
+type EmptyStmt struct{ Span }
+
 // ExprStmt is an ExpressionStatement.
 type ExprStmt struct {
 	Span
 
 	X Expr
 }
-
-// BlockStmt is { List }.
-type BlockStmt struct {
-	Span
-
-	List []Stmt
-}
-
-// EmptyStmt is ;.
-type EmptyStmt struct{ Span }
-
-// DebuggerStmt is debugger;.
-type DebuggerStmt struct{ Span }
 
 // IfStmt is if (Test) Then else Else, where Else may be nil. Then and Else may be a Function declaration in non-strict
 // code, which stands as if a block held it (B.3.3).
@@ -73,6 +70,22 @@ type IfStmt struct {
 
 	Test       Expr
 	Then, Else Stmt
+}
+
+// DoWhileStmt is do Body while (Test).
+type DoWhileStmt struct {
+	Span
+
+	Body Stmt
+	Test Expr
+}
+
+// WhileStmt is while (Test) Body.
+type WhileStmt struct {
+	Span
+
+	Test Expr
+	Body Stmt
 }
 
 // ForStmt is for (Init; Test; Update) Body, where each part of the head may be nil.
@@ -102,22 +115,6 @@ type ForOfStmt struct {
 	Left  Node // A VarDecl of one declarator without Init, or an assignment pattern or target.
 	Right Expr
 	Body  Stmt
-}
-
-// WhileStmt is while (Test) Body.
-type WhileStmt struct {
-	Span
-
-	Test Expr
-	Body Stmt
-}
-
-// DoWhileStmt is do Body while (Test).
-type DoWhileStmt struct {
-	Span
-
-	Body Stmt
-	Test Expr
 }
 
 // ContinueStmt is continue with an optional Label.
@@ -191,6 +188,9 @@ type TryStmt struct {
 	Finally *BlockStmt
 }
 
+// DebuggerStmt is debugger;.
+type DebuggerStmt struct{ Span }
+
 // ImportAttribute is key: "value" of a WithClause.
 type ImportAttribute struct {
 	Key   string
@@ -218,6 +218,15 @@ type ImportDecl struct {
 	Attributes      []ImportAttribute
 }
 
+// ExportAll is export * from "Specifier", or export * as Exported from "Specifier".
+type ExportAll struct {
+	Span
+
+	Exported        *ModuleExportName // Nil without as.
+	ModuleSpecifier *StringLit
+	Attributes      []ImportAttribute
+}
+
 // ExportSpecifier is Local as Exported, where Local is the imported name when the export has a from clause.
 type ExportSpecifier struct {
 	Span
@@ -235,13 +244,11 @@ type ExportNamed struct {
 	Attributes      []ImportAttribute
 }
 
-// ExportAll is export * from "Specifier", or export * as Exported from "Specifier".
-type ExportAll struct {
+// ExportDecl is export followed by a declaration or a VariableStatement.
+type ExportDecl struct {
 	Span
 
-	Exported        *ModuleExportName // Nil without as.
-	ModuleSpecifier *StringLit
-	Attributes      []ImportAttribute
+	Decl Stmt
 }
 
 // ExportDefault is export default Value, where Value is a Function or Class declaration, whose name may be absent, or
@@ -252,24 +259,16 @@ type ExportDefault struct {
 	Value Node
 }
 
-// ExportDecl is export followed by a declaration or a VariableStatement.
-type ExportDecl struct {
-	Span
-
-	Decl Stmt
-}
-
-func (*VarDecl) stmtNode()       {}
-func (*ExprStmt) stmtNode()      {}
 func (*BlockStmt) stmtNode()     {}
+func (*VarDecl) stmtNode()       {}
 func (*EmptyStmt) stmtNode()     {}
-func (*DebuggerStmt) stmtNode()  {}
+func (*ExprStmt) stmtNode()      {}
 func (*IfStmt) stmtNode()        {}
+func (*DoWhileStmt) stmtNode()   {}
+func (*WhileStmt) stmtNode()     {}
 func (*ForStmt) stmtNode()       {}
 func (*ForInStmt) stmtNode()     {}
 func (*ForOfStmt) stmtNode()     {}
-func (*WhileStmt) stmtNode()     {}
-func (*DoWhileStmt) stmtNode()   {}
 func (*ContinueStmt) stmtNode()  {}
 func (*BreakStmt) stmtNode()     {}
 func (*ReturnStmt) stmtNode()    {}
@@ -278,8 +277,9 @@ func (*SwitchStmt) stmtNode()    {}
 func (*LabelledStmt) stmtNode()  {}
 func (*ThrowStmt) stmtNode()     {}
 func (*TryStmt) stmtNode()       {}
+func (*DebuggerStmt) stmtNode()  {}
 func (*ImportDecl) stmtNode()    {}
-func (*ExportNamed) stmtNode()   {}
 func (*ExportAll) stmtNode()     {}
-func (*ExportDefault) stmtNode() {}
+func (*ExportNamed) stmtNode()   {}
 func (*ExportDecl) stmtNode()    {}
+func (*ExportDefault) stmtNode() {}

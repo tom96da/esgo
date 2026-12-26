@@ -99,3 +99,14 @@ func (n *normer) checkStaticKey(key ir.Expr) {
 		n.emit(&ir.If{Meta: ir.Meta{P: p}, Test: test, Then: throw})
 	}
 }
+
+// namedClass evaluates a class that takes its name from a property key, which is already stored, through an object
+// literal of that one property. Reading the property back has no observable step.
+func (n *normer) namedClass(prop *ir.Prop, class ir.Expr) ir.Expr {
+	p := class.Pos()
+	holder := n.store(&ir.ObjectLit{Meta: ir.Meta{P: p}, Props: []ir.Prop{{
+		Kind: ir.PropInit, Key: copyExpr(prop.Key), Value: class, SetName: true, P: prop.P,
+	}}})
+	prop.SetName = false
+	return n.store(&ir.Member{Meta: ir.Meta{P: p}, Obj: holder, Key: copyExpr(prop.Key)})
+}

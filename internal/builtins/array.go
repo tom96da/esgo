@@ -14,7 +14,6 @@ var (
 	keyAsyncIterator      = value.AtomKey(value.SymbolAsyncIterator.Symbol())
 	keyReturn             = value.KeyFromGo("return")
 	keyIsConcatSpreadable = value.AtomKey(value.SymbolIsConcatSpreadable.Symbol())
-	keyJoin               = value.KeyFromGo("join")
 )
 
 // arrayConstructor is the this value of the functions of Array, some of which construct what it is.

@@ -12,7 +12,10 @@ import (
 
 // Properties of the Array Prototype Object (23.1.3).
 
-var keyToLocaleString = value.KeyFromGo("toLocaleString")
+var (
+	keyToLocaleString = value.KeyFromGo("toLocaleString")
+	keyJoin           = value.KeyFromGo("join")
+)
 
 func (obj arrayPrototype) at(a *es.Agent, args []value.Value) value.Value {
 	length := es.LengthOfArrayLike(a, obj.Object)
@@ -79,6 +82,20 @@ func (obj arrayPrototype) copyWithin(a *es.Agent, args []value.Value) value.Valu
 	return obj.Value()
 }
 
+// The directions in which a method goes through the elements, as what it adds to an index.
+const (
+	ascending  = 1
+	descending = -1
+)
+
+// firstIndex returns where a method that goes through length elements in direction starts.
+func firstIndex(length, direction float64) float64 {
+	if direction == descending {
+		return length - 1
+	}
+	return 0
+}
+
 // moveElement gives the index to the element of the index from, and deletes it when from has none.
 func (obj arrayPrototype) moveElement(a *es.Agent, from, to float64) {
 	a.Safepoint()
@@ -143,45 +160,31 @@ func (obj arrayPrototype) filter(a *es.Agent, args []value.Value) value.Value {
 }
 
 func (obj arrayPrototype) find(a *es.Agent, args []value.Value) value.Value {
-	_, v := obj.findViaPredicate(a, args, es.LengthOfArrayLike(a, obj.Object), ascending,
+	_, v := obj.findViaPredicate(a, es.LengthOfArrayLike(a, obj.Object), ascending, args,
 		"the predicate of Array.prototype.find")
 	return v
 }
 
 func (obj arrayPrototype) findIndex(a *es.Agent, args []value.Value) value.Value {
-	k, _ := obj.findViaPredicate(a, args, es.LengthOfArrayLike(a, obj.Object), ascending,
+	k, _ := obj.findViaPredicate(a, es.LengthOfArrayLike(a, obj.Object), ascending, args,
 		"the predicate of Array.prototype.findIndex")
 	return k
 }
 
 func (obj arrayPrototype) findLast(a *es.Agent, args []value.Value) value.Value {
-	_, v := obj.findViaPredicate(a, args, es.LengthOfArrayLike(a, obj.Object), descending,
+	_, v := obj.findViaPredicate(a, es.LengthOfArrayLike(a, obj.Object), descending, args,
 		"the predicate of Array.prototype.findLast")
 	return v
 }
 
 func (obj arrayPrototype) findLastIndex(a *es.Agent, args []value.Value) value.Value {
-	k, _ := obj.findViaPredicate(a, args, es.LengthOfArrayLike(a, obj.Object), descending,
+	k, _ := obj.findViaPredicate(a, es.LengthOfArrayLike(a, obj.Object), descending, args,
 		"the predicate of Array.prototype.findLastIndex")
 	return k
 }
 
-// The directions in which a method goes through the elements, as what it adds to an index.
-const (
-	ascending  = 1
-	descending = -1
-)
-
-// firstIndex returns where a method that goes through length elements in direction starts.
-func firstIndex(length, direction float64) float64 {
-	if direction == descending {
-		return length - 1
-	}
-	return 0
-}
-
 // findViaPredicate returns the [[Index]] and the [[Value]] of the record of the specification.
-func (obj arrayPrototype) findViaPredicate(a *es.Agent, args []value.Value, length, direction float64,
+func (obj arrayPrototype) findViaPredicate(a *es.Agent, length, direction float64, args []value.Value,
 	role string,
 ) (value.Value, value.Value) {
 	predicate := callable(a, es.Argument(args, 0), role).Value()

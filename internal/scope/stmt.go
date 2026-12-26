@@ -27,34 +27,34 @@ func (an *analyzer) block(node syntax.Node, list []syntax.Stmt) {
 
 func (an *analyzer) stmt(s syntax.Stmt) {
 	switch s := s.(type) {
-	case *syntax.VarDecl:
-		an.varDecl(s)
-	case *syntax.Function:
-		an.function(s)
-	case *syntax.Class:
-		an.class(s)
-	case *syntax.ExprStmt:
-		an.expr(s.X)
 	case *syntax.BlockStmt:
 		an.block(s, s.List)
+	case *syntax.VarDecl:
+		an.varDecl(s)
+	case *syntax.ExprStmt:
+		an.expr(s.X)
 	case *syntax.IfStmt:
 		an.expr(s.Test)
 		an.branch(s.Then)
 		if s.Else != nil {
 			an.branch(s.Else)
 		}
+	case *syntax.DoWhileStmt:
+		an.stmt(s.Body)
+		an.expr(s.Test)
+	case *syntax.WhileStmt:
+		an.expr(s.Test)
+		an.stmt(s.Body)
 	case *syntax.ForStmt:
 		an.forStmt(s)
 	case *syntax.ForInStmt:
 		an.forInOf(s, s.Left, s.Right, s.Body)
 	case *syntax.ForOfStmt:
 		an.forInOf(s, s.Left, s.Right, s.Body)
-	case *syntax.WhileStmt:
-		an.expr(s.Test)
-		an.stmt(s.Body)
-	case *syntax.DoWhileStmt:
-		an.stmt(s.Body)
-		an.expr(s.Test)
+	case *syntax.Function:
+		an.function(s)
+	case *syntax.Class:
+		an.class(s)
 	default:
 		an.otherStmt(s)
 	}
@@ -64,24 +64,39 @@ func (an *analyzer) otherStmt(s syntax.Stmt) {
 	switch s := s.(type) {
 	case *syntax.ReturnStmt:
 		an.expr(s.X)
-	case *syntax.ThrowStmt:
-		an.expr(s.X)
-	case *syntax.LabelledStmt:
-		an.stmt(s.Body)
 	case *syntax.WithStmt:
 		an.withStmt(s)
 	case *syntax.SwitchStmt:
 		an.switchStmt(s)
+	case *syntax.LabelledStmt:
+		an.stmt(s.Body)
+	case *syntax.ThrowStmt:
+		an.expr(s.X)
 	case *syntax.TryStmt:
 		an.tryStmt(s)
 	case *syntax.ImportDecl:
 		for _, id := range syntax.BoundNames(nil, s) {
 			an.info.References[id] = &Reference{Binding: an.cur.Names[id.Name], Function: an.fn, Decl: true}
 		}
-	case *syntax.ExportDefault:
-		an.exportDefault(s)
 	case *syntax.ExportDecl:
 		an.stmt(s.Decl)
+	case *syntax.ExportDefault:
+		an.exportDefault(s)
+	}
+}
+
+// varDecl analyzes a declaration whose bindings are declared already.
+func (an *analyzer) varDecl(d *syntax.VarDecl) {
+	for _, declarator := range d.List {
+		if d.Kind == syntax.DeclVar {
+			for _, id := range syntax.BoundNames(nil, declarator.Target) {
+				an.checkVarThrough(id)
+			}
+			an.bindingPattern(declarator.Target, BindVar)
+		} else {
+			an.bindingPattern(declarator.Target, BindLet)
+		}
+		an.expr(declarator.Initializer)
 	}
 }
 
@@ -141,21 +156,6 @@ func (an *analyzer) forInOf(node, left syntax.Node, right syntax.Expr, body synt
 	}
 	an.expr(right)
 	an.stmt(body)
-}
-
-// varDecl analyzes a declaration whose bindings are declared already.
-func (an *analyzer) varDecl(d *syntax.VarDecl) {
-	for _, declarator := range d.List {
-		if d.Kind == syntax.DeclVar {
-			for _, id := range syntax.BoundNames(nil, declarator.Target) {
-				an.checkVarThrough(id)
-			}
-			an.bindingPattern(declarator.Target, BindVar)
-		} else {
-			an.bindingPattern(declarator.Target, BindLet)
-		}
-		an.expr(declarator.Initializer)
-	}
 }
 
 func (an *analyzer) withStmt(s *syntax.WithStmt) {
@@ -218,15 +218,4 @@ func (an *analyzer) catchParam(param *Scope, pattern syntax.Node) {
 		}
 	}
 	an.bindingPattern(pattern, BindCatch)
-}
-
-func (an *analyzer) exportDefault(s *syntax.ExportDefault) {
-	switch x := s.Value.(type) {
-	case *syntax.Function:
-		an.function(x)
-	case *syntax.Class:
-		an.class(x)
-	case syntax.Expr:
-		an.expr(x)
-	}
 }

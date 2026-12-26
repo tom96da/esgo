@@ -127,7 +127,6 @@ var regExpBuiltin = es.BuiltinClass{
 			What: "a RegExp",
 			Properties: []es.Property[*regExpObject]{
 				{Name: "exec", Value: es.RegExpPrototypeExec},
-				{Name: "compile", Length: 2, Method: (*regExpObject).compile},
 			},
 			Also: &es.Methods[regExpOrPrototype]{
 				This: asRegExpOrPrototype,
@@ -143,6 +142,7 @@ var regExpBuiltin = es.BuiltinClass{
 					{Name: "unicode", Getter: regExpOrPrototype.unicode},
 					{Name: "unicodeSets", Getter: regExpOrPrototype.unicodeSets},
 				},
+				Also: &regExpAdditionalMethods,
 			},
 		},
 	},
@@ -303,6 +303,8 @@ func (obj *regExpObject) exec(a *es.Agent, args []value.Value) value.Value {
 	return orNull(obj.regExpBuiltinExec(a, es.ToString(a, es.Argument(args, 0))))
 }
 
+func (re regExpOrPrototype) dotAll(*es.Agent) value.Value { return re.regExpHasFlag(re7es.DotAll) }
+
 func (obj regExpPrototype) flags(a *es.Agent) value.Value {
 	var flags strings.Builder
 	for _, f := range regExpFlags {
@@ -313,8 +315,15 @@ func (obj regExpPrototype) flags(a *es.Agent) value.Value {
 	return goValue(flags.String())
 }
 
-func (re regExpOrPrototype) dotAll(*es.Agent) value.Value { return re.regExpHasFlag(re7es.DotAll) }
+func (re regExpOrPrototype) regExpHasFlag(flag re7es.Flag) value.Value {
+	if re.regExpObject == nil {
+		return value.Undefined()
+	}
+	return value.Bool(re.flags&flag != 0)
+}
+
 func (re regExpOrPrototype) global(*es.Agent) value.Value { return re.regExpHasFlag(re7es.Global) }
+
 func (re regExpOrPrototype) hasIndices(*es.Agent) value.Value {
 	return re.regExpHasFlag(re7es.HasIndices)
 }
@@ -338,19 +347,7 @@ func (re regExpOrPrototype) source(a *es.Agent) value.Value {
 	return s.Value()
 }
 
-func (re regExpOrPrototype) sticky(*es.Agent) value.Value  { return re.regExpHasFlag(re7es.Sticky) }
-func (re regExpOrPrototype) unicode(*es.Agent) value.Value { return re.regExpHasFlag(re7es.Unicode) }
-
-func (re regExpOrPrototype) unicodeSets(*es.Agent) value.Value {
-	return re.regExpHasFlag(re7es.UnicodeSets)
-}
-
-func (re regExpOrPrototype) regExpHasFlag(flag re7es.Flag) value.Value {
-	if re.regExpObject == nil {
-		return value.Undefined()
-	}
-	return value.Bool(re.flags&flag != 0)
-}
+func (re regExpOrPrototype) sticky(*es.Agent) value.Value { return re.regExpHasFlag(re7es.Sticky) }
 
 func (obj regExpPrototype) test(a *es.Agent, args []value.Value) value.Value {
 	s := es.ToString(a, es.Argument(args, 0))
@@ -359,6 +356,27 @@ func (obj regExpPrototype) test(a *es.Agent, args []value.Value) value.Value {
 		return re.testDirect(a, s)
 	}
 	return value.Bool(regExpExec(a, obj.Object, s) != nil)
+}
+
+// unmodifiedRegExp returns the RegExp of obj when RegExpExec of obj would find the built-in exec, through data
+// properties only. The result of a match then reaches no code of a program, so a method whose name ends in Direct may
+// take all of its matches from the matcher in one call.
+func unmodifiedRegExp(a *es.Agent, obj *es.Object) (*regExpObject, bool) {
+	re, ok := asRegExp(a, obj.Value())
+	if !ok || obj.GetPrototypeOf(a) != a.Realm().Intrinsic(es.RegExpPrototype) {
+		return nil, false
+	}
+	if _, own := obj.GetOwnProperty(a, keyExec); own {
+		return nil, false
+	}
+	return re, unmodifiedExec(a)
+}
+
+// unmodifiedExec reports whether %RegExp.prototype% of the current realm has the built-in exec as a data property.
+func unmodifiedExec(a *es.Agent) bool {
+	r := a.Realm()
+	exec, ok := r.Intrinsic(es.RegExpPrototype).GetOwnProperty(a, keyExec)
+	return ok && exec.IsData() && es.ObjectOf(exec.Value) == r.Intrinsic(es.RegExpPrototypeExec)
 }
 
 func (obj *regExpObject) testDirect(a *es.Agent, s value.String) value.Value {
@@ -384,6 +402,12 @@ func (obj regExpPrototype) toString(a *es.Agent, _ []value.Value) value.Value {
 	return es.Concat(a, es.GoString("/"), pattern, es.GoString("/"), flags).Value()
 }
 
+func (re regExpOrPrototype) unicode(*es.Agent) value.Value { return re.regExpHasFlag(re7es.Unicode) }
+
+func (re regExpOrPrototype) unicodeSets(*es.Agent) value.Value {
+	return re.regExpHasFlag(re7es.UnicodeSets)
+}
+
 // regExpExec is RegExpExec, which returns nil for no match.
 func regExpExec(a *es.Agent, obj *es.Object, s value.String) *es.Object {
 	exec := obj.Get(a, keyExec, obj.Value())
@@ -399,27 +423,6 @@ func regExpExec(a *es.Agent, obj *es.Object, s value.String) *es.Object {
 		a.ThrowTypeError(es.NotA("an object without a callable exec method", obj.Value(), "a RegExp"))
 	}
 	return re.regExpBuiltinExec(a, s)
-}
-
-// unmodifiedRegExp returns the RegExp of obj when RegExpExec of obj would find the built-in exec, through data
-// properties only. The result of a match then reaches no code of a program, so a method whose name ends in Direct may
-// take all of its matches from the matcher in one call.
-func unmodifiedRegExp(a *es.Agent, obj *es.Object) (*regExpObject, bool) {
-	re, ok := asRegExp(a, obj.Value())
-	if !ok || obj.GetPrototypeOf(a) != a.Realm().Intrinsic(es.RegExpPrototype) {
-		return nil, false
-	}
-	if _, own := obj.GetOwnProperty(a, keyExec); own {
-		return nil, false
-	}
-	return re, unmodifiedExec(a)
-}
-
-// unmodifiedExec reports whether %RegExp.prototype% of the current realm has the built-in exec as a data property.
-func unmodifiedExec(a *es.Agent) bool {
-	r := a.Realm()
-	exec, ok := r.Intrinsic(es.RegExpPrototype).GetOwnProperty(a, keyExec)
-	return ok && exec.IsData() && es.ObjectOf(exec.Value) == r.Intrinsic(es.RegExpPrototypeExec)
 }
 
 // regExpBuiltinExec returns nil where the specification returns null.
@@ -543,17 +546,4 @@ func advanceStringIndex(s value.String, index float64, unicode bool) float64 {
 		return index + 2
 	}
 	return index + 1
-}
-
-// compile is RegExp.prototype.compile (B.2.4.1).
-func (obj *regExpObject) compile(a *es.Agent, args []value.Value) value.Value {
-	from, ok := asRegExp(a, es.Argument(args, 0))
-	if !ok {
-		return regExpInitialize(a, obj, es.Argument(args, 0), es.Argument(args, 1)).Value()
-	}
-	if flags := es.Argument(args, 1); !flags.IsUndefined() {
-		a.ThrowTypeError(es.NotA("the flags of RegExp.prototype.compile with a RegExp", flags, "undefined"))
-	}
-	obj.initialize(a, from.originalFlags, func(re7es.Flag) (*re7es.Regexp, error) { return from.matcher.Clone() })
-	return obj.Value()
 }

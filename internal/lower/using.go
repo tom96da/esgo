@@ -22,6 +22,20 @@ func hasAwaitUsing(list []syntax.Stmt) bool {
 	return false
 }
 
+// addDisposableResource adds v to the current resource stack. A message names v by target, which is a name.
+func (l *lowerer) addDisposableResource(v ir.Expr, kind syntax.DeclKind, target syntax.Node, out *[]ir.Stmt) {
+	id, _ := target.(*syntax.Identifier)
+	p := pos(id)
+	disposeKind := "sync-dispose"
+	if kind == syntax.DeclAwaitUsing {
+		disposeKind = "async-dispose"
+	}
+	stack := l.use(l.funcCtx.disposableResourceStack, p)
+	add := op(ir.OpAddDisposableResource, p, stack, v, str(disposeKind, p))
+	add.SourceName = id.Name
+	*out = append(*out, exprStmt(add))
+}
+
 // disposing returns the statements that run body with a new resource stack and dispose of its resources when body
 // completes in any way, as DisposeResources does with the completion.
 func (l *lowerer) disposing(p ir.Pos, async bool, body func(*[]ir.Stmt)) []ir.Stmt {
@@ -92,18 +106,4 @@ func (l *lowerer) disposeAsync(stack, has, errValue *ir.Local, p ir.Pos) *ir.Blo
 		loop,
 		ifStmt(pending(), exprStmt(await(undefined(p), p)), p),
 		ifStmt(l.use(has, p), throw(l.use(errValue, p), p), p))
-}
-
-// addDisposableResource adds v to the current resource stack. A message names v by target, which is a name.
-func (l *lowerer) addDisposableResource(v ir.Expr, kind syntax.DeclKind, target syntax.Node, out *[]ir.Stmt) {
-	id, _ := target.(*syntax.Identifier)
-	p := pos(id)
-	disposeKind := "sync-dispose"
-	if kind == syntax.DeclAwaitUsing {
-		disposeKind = "async-dispose"
-	}
-	stack := l.use(l.funcCtx.disposableResourceStack, p)
-	add := op(ir.OpAddDisposableResource, p, stack, v, str(disposeKind, p))
-	add.SourceName = id.Name
-	*out = append(*out, exprStmt(add))
 }

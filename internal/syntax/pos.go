@@ -91,14 +91,14 @@ func NewError(f *File, pos Pos, msg string, err error) *Error {
 	return &Error{File: f.Name, Line: p.Line, Column: p.Column, Msg: msg, Err: err}
 }
 
-// ErrNesting reports code that nests deeper than the parser allows.
-var ErrNesting = errors.New("the code nests too deeply")
-
-// ErrTooLarge reports a text longer than a Pos can reach.
-var ErrTooLarge = errors.New("the source text is too large")
-
 func (e *Error) Error() string {
 	return "syntax error at " + e.File + ":" + Position{Line: e.Line, Column: e.Column}.String() + ": " + e.Msg
 }
 
 func (e *Error) Unwrap() error { return e.Err }
+
+// ErrNesting reports code that nests deeper than the parser allows.
+var ErrNesting = errors.New("the code nests too deeply")
+
+// ErrTooLarge reports a text longer than a Pos can reach.
+var ErrTooLarge = errors.New("the source text is too large")

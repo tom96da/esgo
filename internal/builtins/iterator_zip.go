@@ -70,7 +70,7 @@ func (iteratorConstructor) zip(a *es.Agent, args []value.Value) value.Value {
 	if thrown != nil {
 		es.IteratorCloseAll(a, open, thrown)
 	}
-	return iteratorZip(a, steps, open[1:])
+	return iteratorZip(a, open[1:], steps)
 }
 
 // paddingFromIterable returns count values of an iterable, with undefined for those that it lacks.
@@ -128,7 +128,7 @@ func (iteratorConstructor) zipKeyed(a *es.Agent, args []value.Value) value.Value
 	if thrown != nil {
 		es.IteratorCloseAll(a, open, thrown)
 	}
-	return iteratorZip(a, steps, open)
+	return iteratorZip(a, open, steps)
 }
 
 // paddingFromObject returns the values of the keys in an object, with undefined for all when there is no object.
@@ -145,7 +145,7 @@ func paddingFromObject(a *es.Agent, source value.Value, keys []value.Key) []valu
 	return padding
 }
 
-func iteratorZip(a *es.Agent, steps *zipSteps, iters []*es.IteratorRecord) value.Value {
+func iteratorZip(a *es.Agent, iters []*es.IteratorRecord, steps *zipSteps) value.Value {
 	steps.iters = iters
 	return createIteratorHelper(a, steps, iters...)
 }

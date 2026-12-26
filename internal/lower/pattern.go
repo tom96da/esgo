@@ -24,18 +24,18 @@ type store func(value ir.Expr, out *[]ir.Stmt)
 // appending the statements to out.
 func (l *lowerer) bindPattern(pattern syntax.Node, value ir.Expr, name string, mode bindMode, out *[]ir.Stmt) {
 	switch t := pattern.(type) {
-	case *syntax.ObjectPattern:
-		l.objectPattern(t, value, name, mode, out)
-	case *syntax.ArrayPattern:
-		l.arrayPattern(t, value, name, mode, out)
-	case *syntax.AssignPattern:
-		l.element(t, func() ir.Expr { return value }, name, mode, out)
 	case *syntax.Identifier:
 		if mode == bindInit {
 			*out = append(*out, exprStmt(initialize(l.ident(t), value, pos(t))))
 		} else {
 			*out = append(*out, exprStmt(set(l.ident(t), value, pos(t))))
 		}
+	case *syntax.ObjectPattern:
+		l.objectPattern(t, value, name, mode, out)
+	case *syntax.ArrayPattern:
+		l.arrayPattern(t, value, name, mode, out)
+	case *syntax.AssignPattern:
+		l.element(t, func() ir.Expr { return value }, name, mode, out)
 	default:
 		*out = append(*out, exprStmt(set(l.target(pattern), value, pos(pattern))))
 	}
@@ -65,8 +65,6 @@ func (l *lowerer) element(node syntax.Node, value func() ir.Expr, name string, m
 func (l *lowerer) prepare(target syntax.Node, name string, mode bindMode, out *[]ir.Stmt) store {
 	p := pos(target)
 	switch t := target.(type) {
-	case *syntax.ObjectPattern, *syntax.ArrayPattern:
-		return func(v ir.Expr, out *[]ir.Stmt) { l.bindPattern(t, v, name, mode, out) }
 	case *syntax.Identifier:
 		ref := l.ident(t)
 		if mode == bindInit {
@@ -84,6 +82,8 @@ func (l *lowerer) prepare(target syntax.Node, name string, mode bindMode, out *[
 		*out = append(*out, exprStmt(set(l.use(obj, p), l.expr(t.Object), p)))
 		var key func() ir.Expr
 		switch property := t.Property.(type) {
+		case *syntax.IdentifierName:
+			key = func() ir.Expr { return str(property.Name, pos(property)) }
 		case *syntax.PrivateIdentifier:
 			return func(v ir.Expr, out *[]ir.Stmt) {
 				m := &ir.PrivateMember{
@@ -91,8 +91,6 @@ func (l *lowerer) prepare(target syntax.Node, name string, mode bindMode, out *[
 				}
 				*out = append(*out, exprStmt(set(m, v, p)))
 			}
-		case *syntax.IdentifierName:
-			key = func() ir.Expr { return str(property.Name, pos(property)) }
 		default:
 			k := l.temp("%k", p)
 			*out = append(*out, exprStmt(set(l.use(k, p), l.expr(asExpr(t.Property)), p)))
@@ -104,6 +102,8 @@ func (l *lowerer) prepare(target syntax.Node, name string, mode bindMode, out *[
 		}
 	case *syntax.SuperProperty:
 		return l.reference(l.superMember(t), p, out)
+	case *syntax.ObjectPattern, *syntax.ArrayPattern:
+		return func(v ir.Expr, out *[]ir.Stmt) { l.bindPattern(t, v, name, mode, out) }
 	}
 	//nolint:forbidigo // an unreachable state, as the parser allows no other target in a pattern
 	panic("lower: a pattern target of an unknown kind")

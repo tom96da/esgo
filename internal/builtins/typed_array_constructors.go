@@ -334,17 +334,17 @@ func (ctor typedArrayConstructor) construct(a *es.Agent, args []value.Value, new
 	first := es.Argument(args, 0)
 	if !first.IsObject() {
 		length := es.ToIndex(a, first, typedArrayRoles[t].firstArgument)
-		return allocateTypedArray(a, ctor.prototype(a, newTarget), t, length).Value()
+		return allocateTypedArray(a, t, ctor.prototype(a, newTarget), length).Value()
 	}
 	proto := ctor.prototype(a, newTarget)
 	if source, ok := es.AsTypedArray(a, first); ok {
-		return initializeTypedArrayFromTypedArray(a, proto, t, typedArrayPrototype{source}).Value()
+		return initializeTypedArrayFromTypedArray(a, t, proto, typedArrayPrototype{source}).Value()
 	}
 	if buffer, ok := es.AsArrayBuffer(a, first); ok {
-		return initializeTypedArrayFromArrayBuffer(a, proto, t, buffer, es.Argument(args, 1), es.Argument(args, 2)).Value()
+		return initializeTypedArrayFromArrayBuffer(a, t, proto, buffer, es.Argument(args, 1), es.Argument(args, 2)).Value()
 	}
 	elements := elementsOf(a, first, typedArrayRoles[t].firstArgument)
-	ta := allocateTypedArray(a, proto, t, elements.length)
+	ta := allocateTypedArray(a, t, proto, elements.length)
 	for k := 0; float64(k) < elements.length; k++ {
 		a.Safepoint()
 		ta.SetElement(a, k, elements.get(a, k))
@@ -357,15 +357,15 @@ func (ctor typedArrayConstructor) prototype(a *es.Agent, newTarget *es.Object) *
 }
 
 // allocateTypedArray is AllocateTypedArray with a length and a prototype.
-func allocateTypedArray(a *es.Agent, proto *es.Object, t es.ElementType, length float64) *es.TypedArray {
+func allocateTypedArray(a *es.Agent, t es.ElementType, proto *es.Object, length float64) *es.TypedArray {
 	block := es.CreateByteDataBlock(a, length*float64(t.Size()))
 	return es.NewTypedArray(a, proto, t, es.NewArrayBuffer(a, block), 0, int(length))
 }
 
 func initializeTypedArrayFromTypedArray(
-	a *es.Agent, proto *es.Object, t es.ElementType, source typedArrayPrototype,
+	a *es.Agent, t es.ElementType, proto *es.Object, source typedArrayPrototype,
 ) *es.TypedArray {
-	ta := allocateTypedArray(a, proto, t, float64(source.validateTypedArrayBounds(a)))
+	ta := allocateTypedArray(a, t, proto, float64(source.validateTypedArrayBounds(a)))
 	requireSameContent(a, t, source.ElementType())
 	from, _ := source.Elements()
 	to, _ := ta.Elements()
@@ -388,7 +388,7 @@ func convertElements(a *es.Agent, t es.ElementType, target []byte, sourceType es
 	}
 }
 
-func initializeTypedArrayFromArrayBuffer(a *es.Agent, proto *es.Object, t es.ElementType, buffer *es.ArrayBuffer,
+func initializeTypedArrayFromArrayBuffer(a *es.Agent, t es.ElementType, proto *es.Object, buffer *es.ArrayBuffer,
 	byteOffset, length value.Value,
 ) *es.TypedArray {
 	size := float64(t.Size())

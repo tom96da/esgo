@@ -51,27 +51,25 @@ func (l *lowerer) resetCompletion(p ir.Pos, out *[]ir.Stmt) {
 //nolint:cyclop,funlen // one case per node type, and a switch in parts no longer shows that every type has one
 func (l *lowerer) stmt(s syntax.Stmt, out *[]ir.Stmt) {
 	switch s := s.(type) {
-	case *syntax.VarDecl:
-		l.varDecl(s, out)
-	case *syntax.ExprStmt:
-		l.exprStmt(s, out)
 	case *syntax.BlockStmt:
 		*out = append(*out, l.scopedBlock(s, s.List))
+	case *syntax.VarDecl:
+		l.varDecl(s, out)
 	case *syntax.EmptyStmt:
-	case *syntax.DebuggerStmt:
-		*out = append(*out, exprStmt(op(ir.OpDebugger, pos(s))))
+	case *syntax.ExprStmt:
+		l.exprStmt(s, out)
 	case *syntax.IfStmt:
 		l.ifStmt(s, out)
+	case *syntax.DoWhileStmt:
+		l.doWhile(s, out)
+	case *syntax.WhileStmt:
+		l.while(s, out)
 	case *syntax.ForStmt:
 		l.forStmt(s, out)
 	case *syntax.ForInStmt:
 		l.forIn(s, out)
 	case *syntax.ForOfStmt:
 		l.forOf(s, out)
-	case *syntax.WhileStmt:
-		l.while(s, out)
-	case *syntax.DoWhileStmt:
-		l.doWhile(s, out)
 	case *syntax.ContinueStmt:
 		j := l.findJump(s.Label, true)
 		if j.normal != nil {
@@ -99,15 +97,38 @@ func (l *lowerer) stmt(s syntax.Stmt, out *[]ir.Stmt) {
 		*out = append(*out, throw(l.expr(s.X), pos(s)))
 	case *syntax.TryStmt:
 		l.try(s, out)
-	case *syntax.ImportDecl, *syntax.ExportNamed, *syntax.ExportAll:
-	case *syntax.ExportDefault:
-		l.exportDefault(s, out)
-	case *syntax.ExportDecl:
-		l.stmt(s.Decl, out)
+	case *syntax.DebuggerStmt:
+		*out = append(*out, exprStmt(op(ir.OpDebugger, pos(s))))
 	case *syntax.Function:
 		l.functionStmt(s, out)
 	case *syntax.Class:
 		*out = append(*out, exprStmt(initialize(l.ident(s.Name), l.class(s, ""), pos(s))))
+	case *syntax.ImportDecl, *syntax.ExportNamed, *syntax.ExportAll:
+	case *syntax.ExportDecl:
+		l.stmt(s.Decl, out)
+	case *syntax.ExportDefault:
+		l.exportDefault(s, out)
+	}
+}
+
+// scopedBlock lowers a statement list in the scope that the scope pass made for node, if it made one.
+func (l *lowerer) scopedBlock(node syntax.Node, list []syntax.Stmt) *ir.Block {
+	b := block(pos(node), nil)
+	if ss := l.info.Scopes[node]; ss != nil && (len(ss.Decls) > 0 || len(ss.Funcs) > 0) {
+		b.Scope = &ir.Scope{}
+		l.declareScope(ss, b.Scope)
+		l.scopeFuncs(ss, b.Scope)
+	}
+	b.List = l.stmtList(list)
+	return b
+}
+
+// scopeFuncs lowers the function declarations that entering the block scope ss initializes.
+func (l *lowerer) scopeFuncs(ss *scope.Scope, s *ir.Scope) {
+	for _, decl := range ss.Funcs {
+		b := ss.Names[declName(decl)]
+		l.blockBindings[decl] = b
+		s.Funcs = append(s.Funcs, ir.FuncInit{Target: ir.RefTo(l.funcCtx.f, l.locals[b]), Fn: l.function(decl, "")})
 	}
 }
 
@@ -147,27 +168,6 @@ func (l *lowerer) exprStmt(s *syntax.ExprStmt, out *[]ir.Stmt) {
 		}
 	}
 	l.complete(l.expr(s.X), out)
-}
-
-// scopedBlock lowers a statement list in the scope that the scope pass made for node, if it made one.
-func (l *lowerer) scopedBlock(node syntax.Node, list []syntax.Stmt) *ir.Block {
-	b := block(pos(node), nil)
-	if ss := l.info.Scopes[node]; ss != nil && (len(ss.Decls) > 0 || len(ss.Funcs) > 0) {
-		b.Scope = &ir.Scope{}
-		l.declareScope(ss, b.Scope)
-		l.scopeFuncs(ss, b.Scope)
-	}
-	b.List = l.stmtList(list)
-	return b
-}
-
-// scopeFuncs lowers the function declarations that entering the block scope ss initializes.
-func (l *lowerer) scopeFuncs(ss *scope.Scope, s *ir.Scope) {
-	for _, decl := range ss.Funcs {
-		b := ss.Names[declName(decl)]
-		l.blockBindings[decl] = b
-		s.Funcs = append(s.Funcs, ir.FuncInit{Target: ir.RefTo(l.funcCtx.f, l.locals[b]), Fn: l.function(decl, "")})
-	}
 }
 
 func (l *lowerer) ifStmt(s *syntax.IfStmt, out *[]ir.Stmt) {

@@ -136,12 +136,8 @@ func IsAnonymousFunctionDefinition(e Expr) bool {
 // BoundNames appends the identifiers that a binding pattern or an import declaration binds.
 func BoundNames(dst []*Identifier, pattern Node) []*Identifier {
 	switch p := pattern.(type) {
-	case *ImportDecl:
-		dst = importBoundNames(dst, p)
 	case *Identifier:
 		dst = append(dst, p)
-	case *AssignPattern:
-		dst = BoundNames(dst, p.Target)
 	case *ObjectPattern:
 		for _, prop := range p.Properties {
 			dst = BoundNames(dst, prop.Value)
@@ -158,6 +154,10 @@ func BoundNames(dst []*Identifier, pattern Node) []*Identifier {
 		if p.Rest != nil {
 			dst = BoundNames(dst, p.Rest)
 		}
+	case *AssignPattern:
+		dst = BoundNames(dst, p.Target)
+	case *ImportDecl:
+		dst = importBoundNames(dst, p)
 	}
 	return dst
 }
