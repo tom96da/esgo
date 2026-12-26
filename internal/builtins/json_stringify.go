@@ -226,9 +226,9 @@ func (state *jsonSerializationRecord) quote(s value.String) {
 // quoteJSONUnits adds s, whose code units are units, with escapes where they are needed.
 func quoteJSONUnits[T byte | uint16](state *jsonSerializationRecord, s value.String, units []T) {
 	start := 0 // Keeps the text between two escapes from being added one code unit at a time.
-	for block := 0; block < len(units); block += jsonBlock {
-		state.agent.Safepoint()
-		for i, unit := range units[block:min(block+jsonBlock, len(units))] {
+	for block := 0; block < len(units); block += unitBlock {
+		state.agent.Safepoint() // Avoids a safepoint for each code unit.
+		for i, unit := range units[block:min(block+unitBlock, len(units))] {
 			if unit >= ' ' && unit != '"' && unit != '\\' && !isLoneSurrogate(units, block+i) {
 				continue
 			}

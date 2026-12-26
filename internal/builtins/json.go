@@ -55,10 +55,6 @@ func isRawJSONEdge(unit int) bool {
 	return unit >= 'a' && unit <= 'z' || unit >= '0' && unit <= '9' || unit == '"'
 }
 
-// jsonBlock is how many code units are read or written before the next safepoint. Lets a long run of them be
-// interrupted without a check for each.
-const jsonBlock = 1 << 12
-
 // jsonWalk goes through the elements of an array, or through the properties of any other object.
 type jsonWalk struct {
 	object  *es.Object

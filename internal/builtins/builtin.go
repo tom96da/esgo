@@ -123,6 +123,9 @@ func appendDoubling[T any](list []T, item T) []T {
 	return append(list, item)
 }
 
+// unitBlock is how many code units are read or written before the next safepoint.
+const unitBlock = 1 << 12
+
 // sharedUTF16 returns the units of s, which the caller must not change. Avoids a copy when s is UTF-16.
 func sharedUTF16(s value.String) []uint16 {
 	if units, ok := s.UTF16(); ok {

@@ -255,8 +255,8 @@ func (p *jsonParser[T]) unit() int {
 
 // block returns the next code units, and none at the end of the text.
 func (p *jsonParser[T]) block() []T {
-	p.agent.Safepoint()
-	return p.text[p.position:min(p.position+jsonBlock, len(p.text))]
+	p.agent.Safepoint() // Avoids a safepoint for each code unit.
+	return p.text[p.position:min(p.position+unitBlock, len(p.text))]
 }
 
 func (p *jsonParser[T]) skipWhiteSpace() {

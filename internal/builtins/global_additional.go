@@ -4,6 +4,10 @@
 package builtins
 
 import (
+	"math"
+	"slices"
+	"unicode/utf8"
+
 	"github.com/tom96da/esgo/internal/es"
 	"github.com/tom96da/esgo/internal/value"
 )
@@ -14,37 +18,44 @@ var escapeBuiltin = es.BuiltinFunction[globalFunctions]{
 	Intrinsic: es.Escape, Name: "escape", Length: 1, Method: globalFunctions.escape,
 }
 
+var escapeUnescapedSet = asciiSet(asciiWordCharacters + "@*+-./")
+
 func (globalFunctions) escape(a *es.Agent, args []value.Value) value.Value {
 	s := es.ToString(a, es.Argument(args, 0))
 	var builder value.Builder
-	start := 0 // Keeps the text between two escapes from being added one code unit at a time.
-	for k := range s.Len() {
-		a.Safepoint()
-		c := s.CharCodeAt(k)
-		if isEscapeUnescaped(c) {
-			continue
-		}
-		addSubstring(a, &builder, s, start, k)
-		builder.AddUnit('%')
-		if c > 0xFF {
-			builder.AddUnit('u')
-			builder.AddUnit(uint16(uppercaseHexDigits[c>>12]))
-			builder.AddUnit(uint16(uppercaseHexDigits[c>>8&0xF]))
-		}
-		builder.AddUnit(uint16(uppercaseHexDigits[c>>4&0xF]))
-		builder.AddUnit(uint16(uppercaseHexDigits[c&0xF]))
-		start = k + 1
+	if units, ok := s.Latin1(); ok { // Avoids converting Latin-1 text to UTF-16.
+		escapeUnits(a, &builder, s, units)
+	} else {
+		escapeUnits(a, &builder, s, sharedUTF16(s))
 	}
-	addSubstring(a, &builder, s, start, s.Len())
 	return buildString(a, &builder).Value()
 }
 
-func isEscapeUnescaped(c int) bool {
-	switch {
-	case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
-		return true
+// escapeUnits adds escape of s, whose code units are units, to builder.
+func escapeUnits[T byte | uint16](a *es.Agent, builder *value.Builder, s value.String, units []T) {
+	start := 0 // Keeps the text between two escapes from being added one code unit at a time.
+	safepoint := 0
+	for k := range units {
+		if k >= safepoint { // Avoids a safepoint for each code unit.
+			a.Safepoint()
+			safepoint = k + unitBlock
+		}
+		unit := uint16(units[k])
+		if unit < utf8.RuneSelf && escapeUnescapedSet[unit] {
+			continue
+		}
+		addSubstring(a, builder, s, start, k)
+		builder.AddUnit('%')
+		if unit > math.MaxUint8 {
+			builder.AddUnit('u')
+			builder.AddUnit(uint16(uppercaseHexDigits[unit>>12]))
+			builder.AddUnit(uint16(uppercaseHexDigits[unit>>8&0xF]))
+		}
+		builder.AddUnit(uint16(uppercaseHexDigits[unit>>4&0xF]))
+		builder.AddUnit(uint16(uppercaseHexDigits[unit&0xF]))
+		start = k + 1
 	}
-	return isOneOf(c, "_@*+-./")
+	addSubstring(a, builder, s, start, len(units))
 }
 
 var unescapeBuiltin = es.BuiltinFunction[globalFunctions]{
@@ -53,17 +64,35 @@ var unescapeBuiltin = es.BuiltinFunction[globalFunctions]{
 
 func (globalFunctions) unescape(a *es.Agent, args []value.Value) value.Value {
 	s := es.ToString(a, es.Argument(args, 0))
-	length := s.Len()
 	var builder value.Builder
+	if units, ok := s.Latin1(); ok { // Avoids converting Latin-1 text to UTF-16.
+		unescapeUnits(a, &builder, s, units)
+	} else {
+		unescapeUnits(a, &builder, s, sharedUTF16(s))
+	}
+	return buildString(a, &builder).Value()
+}
+
+// unescapeUnits adds unescape of s, whose code units are units, to builder.
+func unescapeUnits[T byte | uint16](a *es.Agent, builder *value.Builder, s value.String, units []T) {
+	length := len(units)
 	start := 0 // Keeps the text between two escapes from being added one code unit at a time.
+	safepoint := 0
 	for k := 0; k < length; k++ {
-		a.Safepoint()
-		if s.CharCodeAt(k) != '%' {
+		if k >= safepoint { // Avoids a safepoint for each code unit.
+			a.Safepoint()
+			safepoint = k + unitBlock
+		}
+		// Avoids the work of the loop for each code unit before the next escape.
+		i := slices.Index(units[k:min(safepoint, length)], '%')
+		if i < 0 {
+			k = min(safepoint, length) - 1
 			continue
 		}
+		k += i
 		hexStart, hexLen := 0, 0
 		switch {
-		case k+5 < length && s.CharCodeAt(k+1) == 'u':
+		case k+5 < length && units[k+1] == 'u':
 			hexStart, hexLen = k+2, 4
 		case k+3 <= length:
 			hexStart, hexLen = k+1, 2
@@ -72,13 +101,12 @@ func (globalFunctions) unescape(a *es.Agent, args []value.Value) value.Value {
 		if !ok {
 			continue
 		}
-		addSubstring(a, &builder, s, start, k)
+		addSubstring(a, builder, s, start, k)
 		builder.AddUnit(unit)
 		k = hexStart + hexLen - 1
 		start = k + 1
 	}
-	addSubstring(a, &builder, s, start, length)
-	return buildString(a, &builder).Value()
+	addSubstring(a, builder, s, start, length)
 }
 
 // hexUnit returns the code unit that the n hexadecimal digits of s from start on give, and false when there are none
