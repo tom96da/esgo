@@ -24,11 +24,11 @@ const caseIndent = "  "
 
 // The marks of a case by how it ended.
 const (
-	markPass    = "✓"
-	markFail    = "×"
-	markSkip    = "↓"
-	markNext    = "→"
-	markRunning = "❯"
+	markPass    = "\u2713"
+	markFail    = "\u00d7"
+	markSkip    = "\u2193"
+	markNext    = "\u2192"
+	markRunning = "\u276f"
 )
 
 // summary is what a run found.
