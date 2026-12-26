@@ -34,7 +34,7 @@ type keyedEntry[V any] struct {
 	before int         // The entry before in the bucket, counted from 1, and 0 for none.
 }
 
-const minBuckets = 4
+const minBuckets = 1 << 2
 
 // find returns the index of the entry with the key k, or -1, and the hash of k.
 func (data *keyedCollection[V]) find(k value.Value) (int, int) {

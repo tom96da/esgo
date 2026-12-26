@@ -88,7 +88,7 @@ func parseEntry(line string) (caseID, []Status, string) {
 	case len(fields) > entryFields:
 		return caseID{}, nil, "a space in the path or the statuses"
 	}
-	id := caseID{path: fields[0], mode: parseMode(fields[1])}
+	id := caseID{path: fields[0], mode: Mode(fields[1])}
 	switch id.mode {
 	case Strict, NonStrict, Module, Raw:
 	default:

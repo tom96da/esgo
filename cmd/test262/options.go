@@ -275,13 +275,18 @@ func (o *options) runnerOptions() *test262.Options {
 	}
 }
 
-// colorFromEnvironment turns colors off for NO_COLOR and for a dumb terminal, and on for FORCE_COLOR.
+// colorFromEnvironment turns colors off for NO_COLOR and for a dumb terminal. FORCE_COLOR turns them on when it is
+// empty, 1, true, 2 or 3, and off for any other value.
 func colorFromEnvironment() test262.Color {
 	if _, ok := os.LookupEnv("NO_COLOR"); ok {
 		return test262.ColorOff
 	}
-	if _, ok := os.LookupEnv("FORCE_COLOR"); ok {
-		return test262.ColorOn
+	if force, ok := os.LookupEnv("FORCE_COLOR"); ok {
+		switch force {
+		case "", "1", "true", "2", "3":
+			return test262.ColorOn
+		}
+		return test262.ColorOff
 	}
 	if os.Getenv("TERM") == "dumb" {
 		return test262.ColorOff

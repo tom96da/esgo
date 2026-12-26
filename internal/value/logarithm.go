@@ -70,15 +70,20 @@ func logarithm(n float64) doubled {
 	r := product - 1 + lost
 	rLow := lost - (r - (product - 1))
 
-	// The logarithm of 1 + r is r - r^2/2 + tail. What rounding takes from each sum goes into low.
-	tail := r * r * r * (1.0/3 + r*(-1.0/4+r*(1.0/5+r*(-1.0/6+r*(1.0/7+r*(-1.0/8+r/9))))))
-	start := exp*ln2High + entry.high
+	// The logarithm of 1 + r is r - r^2/2 + tail. What rounding takes from each sum goes into low. The conversions keep
+	// the products from being fused with a sum.
+	series := -1.0/8 + r/9 //nolint:mnd // the coefficients of the series
+	for _, c := range [...]float64{1.0 / 7, -1.0 / 6, 1.0 / 5, -1.0 / 4, 1.0 / 3} {
+		series = c + float64(r*series)
+	}
+	tail := float64(r * r * r * series)
+	start := float64(exp*ln2High) + entry.high
 	sum := start + r
 	minusHalf := -r / 2 //nolint:mnd // a half
 	square := float64(minusHalf * r)
 	high := sum + square
-	low := start - sum + r + (exp*ln2Low + entry.low) + math.FMA(minusHalf, r, -square) + (sum - high + square) +
-		(rLow - r*rLow) + tail
+	low := start - sum + r + (float64(exp*ln2Low) + entry.low) + math.FMA(minusHalf, r, -square) +
+		(sum - high + square) + (rLow - float64(r*rLow)) + tail
 	log := high + low
 	return doubled{high: log, low: high - log + low}
 }
@@ -86,14 +91,17 @@ func logarithm(n float64) doubled {
 // exponential returns the exponential function of x + xLow as a number to scale by a power of 2.
 func exponential(x, xLow float64) (doubled, int) {
 	const toInteger = 0x1.8p52 // Its sum with a number has no bits for a fraction.
-	steps := x*(1/(stepHigh+stepLow)) + toInteger
+	// Keeps the product from being fused with a sum.
+	steps := float64(x*(1/(stepHigh+stepLow))) + toInteger
 	steps -= toInteger
 	n := int(steps)
 	r := math.FMA(-steps, stepLow, math.FMA(-steps, stepHigh, x)) + xLow
 	entry := &expTable[uint(n)%tableSize]
-	square := r * r
-	above := entry.low + r + square*(1.0/2+r/6) + square*square*(1.0/24+r/120+square/720)
-	return doubled{high: entry.high, low: entry.high * above}, n >> tableBits
+	// The conversions keep the products from being fused with a sum.
+	square := float64(r * r)
+	above := entry.low + r + float64(square*(1.0/2+r/6)) + float64(square*square*(1.0/24+r/120+square/720))
+	// Keeps the product from being fused with a sum that takes the result.
+	return doubled{high: entry.high, low: float64(entry.high * above)}, n >> tableBits
 }
 
 // doubled is a number of twice the precision of a float64, the sum of high and of what rounding took from it.
@@ -101,21 +109,22 @@ type doubled struct{ high, low float64 }
 
 func (a doubled) times(b doubled) doubled {
 	product := float64(a.high * b.high)
-	rest := math.FMA(a.high, b.high, -product) + a.high*b.low + a.low*b.high
+	rest := math.FMA(a.high, b.high, -product) + float64(a.high*b.low) + float64(a.low*b.high)
 	high := product + rest
 	return doubled{high: high, low: rest - (high - product)}
 }
 
 func (a doubled) squared() doubled {
 	product := float64(a.high * a.high)
-	rest := math.FMA(a.high, a.high, -product) + (a.high+a.high)*a.low
+	rest := math.FMA(a.high, a.high, -product) + float64((a.high+a.high)*a.low)
 	high := product + rest
 	return doubled{high: high, low: rest - (high - product)}
 }
 
 func (a doubled) reciprocal() doubled {
 	quotient := 1 / a.high
-	return doubled{high: quotient, low: quotient * (math.FMA(-quotient, a.high, 1) - quotient*a.low)}
+	// Keeps the products from being fused with a sum, also one that takes the result.
+	return doubled{high: quotient, low: float64(quotient * (math.FMA(-quotient, a.high, 1) - float64(quotient*a.low)))}
 }
 
 // scale returns the number nearest a 2^exp, where the magnitude of a is from 1/2 to 2.

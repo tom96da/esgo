@@ -340,15 +340,13 @@ func renderWindows(zones *windowsZones) string {
 	b.WriteString("package datetime\n\n")
 	b.WriteString("// windowsZones has the zones of the time zones of Windows in the order of the bytes of their names.\n")
 	b.WriteString("var windowsZones = [...]windowsZone{\n")
-	var rows []string
-	for _, z := range zones.Zones {
-		if z.Territory == worldTerritory {
-			rows = append(rows, fmt.Sprintf("{%+q, %+q},\n", z.Windows, z.IANA))
-		}
-	}
-	slices.Sort(rows)
-	for _, row := range rows {
-		b.WriteString(row)
+	world := slices.DeleteFunc(slices.Clone(zones.Zones), func(z windowsZone) bool {
+		return z.Territory != worldTerritory
+	})
+	// The quotes of the rows would put a name after a longer one that begins with it.
+	slices.SortFunc(world, func(x, y windowsZone) int { return strings.Compare(x.Windows, y.Windows) })
+	for _, z := range world {
+		fmt.Fprintf(&b, "{%+q, %+q},\n", z.Windows, z.IANA)
 	}
 	b.WriteString("}\n")
 	return b.String()

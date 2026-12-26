@@ -34,23 +34,6 @@ const (
 	Raw       Mode = "raw"
 )
 
-// sloppyMode is an alias of NonStrict.
-const sloppyMode = "sloppy"
-
-// parseMode reads the name of a mode, where "sloppy" names the non-strict mode.
-func parseMode(name string) Mode {
-	if name == sloppyMode {
-		return NonStrict
-	}
-	return Mode(name)
-}
-
-// UnmarshalText reads the mode of a record of results.
-func (m *Mode) UnmarshalText(text []byte) error {
-	*m = parseMode(string(text))
-	return nil
-}
-
 // Test is a case as an engine gets it, a test file in one mode.
 type Test struct {
 	// Path is relative to Test262's test/ directory, with forward slashes.

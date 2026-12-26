@@ -8,7 +8,7 @@ import "github.com/tom96da/esgo/internal/value"
 // The numbers of values in the chunks of the value stack.
 const (
 	firstStackChunk = 256 // Keeps an agent small that runs little.
-	stackChunk      = 4096
+	stackChunk      = 1 << 12
 )
 
 // Stack holds call frames in chunks that never move, so a frame stays valid while the stack

@@ -67,7 +67,7 @@ func multipliedPower(base float64, n int64) (float64, bool) {
 // integerPower returns base to the power n, for any finite base but 0.
 func integerPower(base float64, n int64) float64 {
 	power, exp, relativeError := logarithmicPower(math.Abs(base), float64(n))
-	doubt := power.high * relativeError
+	doubt := float64(power.high * relativeError) // Keeps the product from being fused with a sum.
 	isDoubtful := power.high+(power.low-doubt) != power.high+(power.low+doubt)
 	if (isDoubtful || exp < minNormalExponent) && n > -maxExactExponent && n < maxExactExponent {
 		return exactPower(base, n)
@@ -95,9 +95,11 @@ func logarithmicPower(base, exponent float64) (doubled, int, float64) {
 	if math.Abs(x) >= overflow {
 		return doubled{high: 1}, int(math.Copysign(overflowScale, x)), 0
 	}
-	xLow := exponent*logBase.low + math.FMA(exponent, logBase.high, -x)
+	// Keeps the product from being fused with a sum.
+	xLow := float64(exponent*logBase.low) + math.FMA(exponent, logBase.high, -x)
 	power, exp := exponential(x, xLow)
-	return power, exp, exponentialError + math.Abs(x)*logarithmError
+	// Keeps the product from being fused with a sum.
+	return power, exp, exponentialError + float64(math.Abs(x)*logarithmError)
 }
 
 // exactPower returns base to the power n by repeated multiplication, for any finite base but 0.

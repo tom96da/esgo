@@ -55,9 +55,12 @@ func loadSystemTimeZone() (*time.Location, string) {
 func timeZoneInformation() (dynamicTimeZoneInformation, bool) {
 	var info dynamicTimeZoneInformation
 	proc := syscall.NewLazyDLL("kernel32.dll").NewProc("GetDynamicTimeZoneInformation")
+	if proc.Find() != nil {
+		return info, false
+	}
 	//nolint:gosec // the system call fills the structure that the pointer points to
 	result, _, _ := proc.Call(uintptr(unsafe.Pointer(&info)))
-	return info, result != timeZoneIDInvalid
+	return info, uint32(result) != timeZoneIDInvalid //nolint:gosec // the call returns a DWORD in the low 32 bits
 }
 
 // zoneIDOf returns the identifier of the zone that stands for a time zone of Windows, whose name in the registry does

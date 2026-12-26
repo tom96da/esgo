@@ -84,7 +84,7 @@ const (
 	symbolIDBit = 1 << 31
 	// The header of a string keeps the id of its atom at atomWordOffset before the payload, after the hash.
 	atomWordOffset = 4
-	tableInitial   = 1024
+	tableInitial   = 1 << 10
 	loadPercent    = 75
 	percent        = 100
 )

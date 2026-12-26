@@ -19,13 +19,13 @@ const (
 	DefaultDepthLimit = 10_000
 	numberCacheBits   = 12
 	numberCacheSize   = 1 << numberCacheBits // The most entries of the cache.
-	numberCacheFirst  = 64                   // The entries of a new cache.
+	numberCacheFirst  = 1 << 6               // The entries of a new cache.
 	numberCacheGrowth = 4
 	fibonacciHash     = 0x9E37_79B9_7F4A_7C15
 	float64Bits       = 64
 	// The loop back edges between two yields of the processor, which keep CPU-bound agents from starving other
 	// goroutines.
-	yieldEvery = 4096
+	yieldEvery = 1 << 12
 )
 
 // Job is work that an agent runs, from its microtask queue or at a safepoint.

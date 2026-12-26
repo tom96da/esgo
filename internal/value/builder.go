@@ -13,7 +13,7 @@ const (
 	// A chunk of a builder grows by doubling up to chunkCopied units. After that a new one follows it, as long as what
 	// the builder holds and at most chunkMax, which keeps what is there from being copied again.
 	chunkFirst  = 32
-	chunkCopied = 4096
+	chunkCopied = 1 << 12
 	chunkMax    = 1 << 20
 	// A chunk of which more than 1/wasteFraction is empty is copied to its size when it is done.
 	wasteFraction = 4

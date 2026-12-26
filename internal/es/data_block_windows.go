@@ -18,6 +18,10 @@ func mappable(size int, memory bool) bool {
 		memCommit, memReserve, memRelease = 0x1000, 0x2000, 0x8000
 		pageNoAccess, pageReadWrite       = 0x01, 0x04
 	)
+	if virtualAlloc.Find() != nil || virtualFree.Find() != nil {
+		const addresses = 1 << 47
+		return size < addresses // Without the calls only the addresses of a process are known.
+	}
 	kind, protection := uintptr(memReserve), uintptr(pageNoAccess)
 	if memory {
 		kind, protection = memReserve|memCommit, pageReadWrite
