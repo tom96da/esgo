@@ -21,7 +21,6 @@ var (
 	keyWritten           = value.KeyFromGo("written")
 )
 
-// uint8Array is the Uint8Array that a method of Uint8Array.prototype is called on.
 type uint8ArrayPrototype struct{ typedArrayPrototype }
 
 // asUint8ArrayPrototype is ValidateUint8Array, and returns false where that throws.
@@ -112,7 +111,6 @@ func (ta uint8ArrayPrototype) toHex(a *es.Agent, _ []value.Value) value.Value {
 	return ta.toText(a, hex.EncodedLen, func(text, elements []byte) { hex.Encode(text, elements) })
 }
 
-// toText returns the string of length characters that encoder writes for the elements.
 func (ta uint8ArrayPrototype) toText(
 	a *es.Agent, length func(n int) int, encoder func(text, elements []byte),
 ) value.Value {
@@ -135,15 +133,15 @@ type decodedBytes struct {
 	err   string // The message of the SyntaxError, or empty.
 }
 
-// newUint8Array is the part of Uint8Array.fromBase64 and Uint8Array.fromHex after the decoding.
+// newUint8Array returns a Uint8Array of the decoded bytes, or throws the error of the decoding.
 func (d *decodedBytes) newUint8Array(a *es.Agent) value.Value {
 	d.throwError(a)
 	proto := a.Realm().Intrinsic(es.Uint8ArrayPrototype)
 	return es.NewTypedArray(a, proto, es.Uint8, es.NewArrayBuffer(a, d.bytes), 0, len(d.bytes)).Value()
 }
 
-// readAndWritten is the part of the methods that decode into a Uint8Array after the decoding, which has stored the
-// bytes before an error too.
+// readAndWritten returns how many units were read and bytes written, or throws the error of the decoding once the
+// bytes before it are stored.
 func (d *decodedBytes) readAndWritten(a *es.Agent) value.Value {
 	d.throwError(a)
 	obj := es.OrdinaryObjectCreate(a, a.Realm().Intrinsic(es.ObjectPrototype))
@@ -180,7 +178,6 @@ const (
 	bitsOfDigit   = 6
 )
 
-// skipASCIIWhitespace is SkipAsciiWhitespace.
 func (d *base64Decoder[T]) skipASCIIWhitespace() {
 	for ; d.index < len(d.text); d.index++ {
 		switch d.text[d.index] {
@@ -208,7 +205,7 @@ func (d *base64Decoder[T]) decodeFinalBase64Chunk(bits uint32, length int) {
 	d.read = len(d.text)
 }
 
-// fromBase64 adds the bytes to the empty into, up to its capacity.
+// fromBase64 decodes text into an empty slice up to its capacity.
 func fromBase64(a *es.Agent, text value.String, url bool, handling lastChunkHandling, into []byte) decodedBytes {
 	if cap(into) == 0 {
 		return decodedBytes{bytes: into}
@@ -315,7 +312,7 @@ func (d *base64Decoder[T]) endWithPadding(bits uint32, length int) {
 
 const hexOfByte = 2 // The digits that stand for a byte.
 
-// fromHex adds the bytes to the empty into, up to its capacity.
+// fromHex decodes text into an empty slice up to its capacity.
 func fromHex(a *es.Agent, text value.String, into []byte) decodedBytes {
 	result := decodedBytes{bytes: into}
 	if text.Len()%hexOfByte != 0 {

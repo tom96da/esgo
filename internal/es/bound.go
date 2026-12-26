@@ -51,13 +51,11 @@ func unbind(first *Object, args []value.Value) (*Object, *boundFunction, []value
 	return last.target, last, all
 }
 
-// boundCall is [[Call]] of a bound function.
 func boundCall(a *Agent, o *Object, _ value.Value, args []value.Value) value.Value {
 	target, last, args := unbind(o, args)
 	return Call(a, target.Value(), last.this, args...)
 }
 
-// boundConstruct is [[Construct]] of a bound function.
 func boundConstruct(a *Agent, o *Object, args []value.Value, newTarget *Object) value.Value {
 	for bound := boundOf(o); bound != nil; bound = boundOf(bound.target) {
 		if newTarget == &bound.Object {

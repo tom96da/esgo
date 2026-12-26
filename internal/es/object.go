@@ -22,7 +22,7 @@ type Object struct {
 	ext   *objectExt
 }
 
-const objectLazy uint8 = 1 << iota // The own properties are installed on first use by ext.lazy.
+const objectLazy uint8 = 1 << iota // The own properties are installed on first use.
 
 // objectExt holds the parts that few objects need.
 type objectExt struct {
@@ -58,7 +58,6 @@ func OrdinaryObjectCreate(a *Agent, proto *Object) *Object {
 	return &o.Object
 }
 
-// OrdinaryCreateFromConstructor returns an ordinary object.
 func OrdinaryCreateFromConstructor(a *Agent, ctor *Object, fallback Intrinsic) *Object {
 	return OrdinaryObjectCreate(a, GetPrototypeFromConstructor(a, ctor, fallback))
 }
@@ -72,7 +71,7 @@ func GetPrototypeFromConstructor(a *Agent, ctor *Object, fallback Intrinsic) *Ob
 	return GetFunctionRealm(a, ctor).Intrinsic(fallback)
 }
 
-// InitHeader prepares the header of a new object of kind with the prototype proto. A kind's constructor calls it.
+// InitHeader prepares the header of a new object of kind with the prototype proto.
 func InitHeader(a *Agent, o, proto *Object, kind *ObjectKind) {
 	o.shape = rootShape(a, proto, kind)
 }

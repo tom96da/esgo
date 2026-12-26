@@ -34,7 +34,7 @@ func (l *lowerer) namedValue(node syntax.Expr, name string) ir.Expr {
 	return l.expr(node)
 }
 
-//nolint:cyclop,funlen // one case per node type, and a switch in parts no longer shows that every type has one
+//nolint:cyclop,funlen // a switch split in parts would no longer show one case for every node type
 func (l *lowerer) expr(node syntax.Expr) ir.Expr {
 	p := pos(node)
 	switch node := node.(type) {
@@ -133,12 +133,11 @@ func (l *lowerer) expr(node syntax.Expr) ir.Expr {
 	case *syntax.AwaitExpr:
 		return await(l.expr(node.X), p)
 	}
-	//nolint:forbidigo // an unreachable state, as the parser makes no other expression
+	//nolint:forbidigo // the syntax has no other expression
 	panic("lower: an expression of an unknown kind")
 }
 
-// bigIntText returns the text of a BigInt literal without numeric separators and suffix, which is converted when
-// the literal is first evaluated, where a long conversion can stop for interrupts.
+// bigIntText returns the text of a BigInt literal without numeric separators and suffix.
 func bigIntText(raw string) string {
 	return strings.ReplaceAll(strings.TrimSuffix(raw, "n"), "_", "")
 }
@@ -252,8 +251,8 @@ func keyComputed(key syntax.Node, computed bool) bool {
 	return computed
 }
 
-// bigIntRadixPrefixed reports whether a BigInt literal has a base prefix, 0x, 0o or 0b, as only a decimal literal
-// starts with 0 and ends there.
+// bigIntRadixPrefixed reports whether a BigInt literal has a base prefix, as the only decimal one that starts with 0
+// is 0n.
 func bigIntRadixPrefixed(raw string) bool { return len(raw) > len("0n") && raw[0] == '0' }
 
 func methodPrefix(k syntax.FuncKind) string {
@@ -314,7 +313,7 @@ func (l *lowerer) target(n syntax.Node) ir.Expr {
 	case *syntax.SuperProperty:
 		return l.superMember(t)
 	}
-	//nolint:forbidigo // an unreachable state, as the parser allows no other simple assignment target
+	//nolint:forbidigo // the syntax allows no other simple assignment target
 	panic("lower: an assignment target of an unknown kind")
 }
 
@@ -336,7 +335,6 @@ func (l *lowerer) unary(e *syntax.UnaryExpr) ir.Expr {
 	return &ir.Unary{Meta: ir.Meta{P: p}, Op: unaryOp(e.Op), X: l.expr(x)}
 }
 
-// unaryOp names each operator of the syntax tree by its operator of the IR.
 func unaryOp(op syntax.UnaryOp) ir.UnaryOp {
 	switch op {
 	case syntax.UnaryDelete:
@@ -356,9 +354,7 @@ func unaryOp(op syntax.UnaryOp) ir.UnaryOp {
 	return ir.UnaryNot
 }
 
-// binaryOp names each operator of the syntax tree by its operator of the IR.
-//
-//nolint:cyclop,funlen // one case per operator, which exhaustive checks against the syntax tree's list
+//nolint:cyclop,funlen // a switch split in parts would no longer show one case for every operator
 func binaryOp(op syntax.BinaryOp) ir.BinaryOp {
 	switch op {
 	case syntax.BinaryExp:
@@ -413,7 +409,6 @@ func (l *lowerer) privateName(name *syntax.PrivateIdentifier) *ir.Ident {
 	return &ir.Ident{Meta: ir.Meta{P: pos(name)}, Ref: l.bindingRef(b, b.Name, false)}
 }
 
-// logicalOp names each operator of the syntax tree by its operator of the IR.
 func logicalOp(op syntax.LogicalOp) ir.LogicalOp {
 	switch op {
 	case syntax.LogicalAnd:

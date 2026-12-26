@@ -3,22 +3,20 @@
 
 package syntax
 
-// BlockStmt is { List }.
 type BlockStmt struct {
 	Span
 
 	List []Stmt
 }
 
-// DeclKind is in the order of the specification's declarations, from LexicalDeclaration to VariableStatement.
 type DeclKind uint8
 
 const (
-	DeclLet        DeclKind = iota // A LexicalDeclaration with let.
-	DeclConst                      // A LexicalDeclaration with const.
-	DeclUsing                      // A UsingDeclaration.
-	DeclAwaitUsing                 // An AwaitUsingDeclaration.
-	DeclVar                        // A VariableStatement.
+	DeclLet DeclKind = iota
+	DeclConst
+	DeclUsing
+	DeclAwaitUsing
+	DeclVar
 )
 
 func (k DeclKind) String() string {
@@ -41,11 +39,10 @@ func (k DeclKind) String() string {
 type Declarator struct {
 	Span
 
-	Target      Node // A binding pattern.
+	Target      Node // A binding identifier or pattern.
 	Initializer Expr // May be nil.
 }
 
-// VarDecl is a declaration of Kind.
 type VarDecl struct {
 	Span
 
@@ -53,10 +50,8 @@ type VarDecl struct {
 	List []*Declarator
 }
 
-// EmptyStmt is ;.
 type EmptyStmt struct{ Span }
 
-// ExprStmt is an ExpressionStatement.
 type ExprStmt struct {
 	Span
 
@@ -72,7 +67,6 @@ type IfStmt struct {
 	Then, Else Stmt
 }
 
-// DoWhileStmt is do Body while (Test).
 type DoWhileStmt struct {
 	Span
 
@@ -80,7 +74,6 @@ type DoWhileStmt struct {
 	Test Expr
 }
 
-// WhileStmt is while (Test) Body.
 type WhileStmt struct {
 	Span
 
@@ -98,21 +91,21 @@ type ForStmt struct {
 	Body   Stmt
 }
 
-// ForInStmt is for (Left in Right) Body.
 type ForInStmt struct {
 	Span
 
-	Left  Node // A VarDecl of one declarator, whose Init only non-strict code allows (B.3.5), or an assignment target.
+	// A VarDecl of one declarator, or an assignment pattern or target. Only non-strict code gives the declarator an
+	// initializer (B.3.5).
+	Left  Node
 	Right Expr
 	Body  Stmt
 }
 
-// ForOfStmt is for (Left of Right) Body, or for await when Await is set.
 type ForOfStmt struct {
 	Span
 
 	Await bool
-	Left  Node // A VarDecl of one declarator without Init, or an assignment pattern or target.
+	Left  Node // A VarDecl of one declarator without an initializer, or an assignment pattern or target.
 	Right Expr
 	Body  Stmt
 }
@@ -138,7 +131,6 @@ type ReturnStmt struct {
 	X Expr
 }
 
-// WithStmt is with (Object) Body.
 type WithStmt struct {
 	Span
 
@@ -154,7 +146,6 @@ type SwitchCase struct {
 	List []Stmt
 }
 
-// SwitchStmt is switch (Discriminant) { Cases }.
 type SwitchStmt struct {
 	Span
 
@@ -170,7 +161,6 @@ type LabelledStmt struct {
 	Body  Stmt
 }
 
-// ThrowStmt is throw X.
 type ThrowStmt struct {
 	Span
 
@@ -188,7 +178,6 @@ type TryStmt struct {
 	Finally *BlockStmt
 }
 
-// DebuggerStmt is debugger;.
 type DebuggerStmt struct{ Span }
 
 // ImportAttribute is key: "value" of a WithClause.
@@ -198,7 +187,6 @@ type ImportAttribute struct {
 	Pos   Pos
 }
 
-// ImportSpecifier is Imported as Local.
 type ImportSpecifier struct {
 	Span
 

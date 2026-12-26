@@ -10,8 +10,8 @@ import (
 	"github.com/tom96da/esgo/internal/syntax"
 )
 
-// lowerer lowers one unit. Its input is a program without early errors whose scopes Analyze built, so lowering
-// cannot fail.
+// lowerer lowers one unit. Its input is a program without early errors, with its scopes analyzed, so lowering cannot
+// fail.
 type lowerer struct {
 	info          *scope.Info
 	module        *ir.Module   // Nil outside module code.
@@ -19,7 +19,7 @@ type lowerer struct {
 	templates     []*ir.Template
 	nextFunc      int
 	locals        map[*scope.Binding]*ir.Local
-	outer         map[int]*ir.Local                   // The eval code locals of EvalContext.Visible.
+	outer         map[int]*ir.Local                   // The eval code locals of the bindings visible at the direct eval.
 	tailCalls     map[syntax.Node]bool                // The calls in tail position.
 	funcCtx       *functionContext                    // The function being lowered.
 	blockBindings map[*syntax.Function]*scope.Binding // The block binding of each function declaration in a block.
@@ -32,7 +32,6 @@ type visibleKey struct {
 	inParams bool
 }
 
-// functionContext is the state of one function being lowered.
 type functionContext struct {
 	f                       *ir.Function
 	parent                  *functionContext
@@ -48,7 +47,6 @@ type functionContext struct {
 	disposableResourceStack *ir.Local
 }
 
-// jump is a target of break and continue.
 type jump struct {
 	labels []string
 	id     int
@@ -97,12 +95,10 @@ func (l *lowerer) enter(f *ir.Function) *functionContext {
 
 func (l *lowerer) leave() { l.funcCtx = l.funcCtx.parent }
 
-// temp declares a temporary of the current function.
 func (l *lowerer) temp(name string, p ir.Pos) *ir.Local {
 	return l.funcCtx.f.NewLocal(l.funcCtx.temps, name, ir.LocalTemp, p)
 }
 
-// use returns a read of a local from the current function.
 func (l *lowerer) use(local *ir.Local, p ir.Pos) *ir.Ident {
 	return &ir.Ident{Meta: ir.Meta{P: p}, Ref: ir.RefTo(l.funcCtx.f, local)}
 }

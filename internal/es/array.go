@@ -10,7 +10,7 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// An Array keeps its length as the ordinary property in its first slot, which ArrayCreate defines first and which
+// An Array keeps its length as the ordinary property in its first slot, which every Array defines first and which
 // is never configurable, so it stays there.
 const arrayLengthSlot = 0
 
@@ -38,7 +38,6 @@ func arrayDefineOwnProperty(a *Agent, o *Object, k value.Key, desc PropertyDescr
 	return true
 }
 
-// ThrowInvalidArrayLength throws RangeError for a length that no array can have.
 func ThrowInvalidArrayLength(a *Agent) { a.ThrowRangeError("invalid array length") }
 
 // ArrayCreate returns an Array of length with the prototype proto, or %Array.prototype% when proto is nil.
@@ -60,8 +59,6 @@ func newArray(a *Agent, proto *Object, length float64) *Object {
 	return &array.Object
 }
 
-// ArraySpeciesCreate returns a new array of length that the constructor of originalArray makes, which is an Array
-// of the current realm when originalArray is not an Array or its constructor gives no other.
 func ArraySpeciesCreate(a *Agent, originalArray *Object, length float64) *Object {
 	if !IsArray(a, originalArray.Value()) {
 		return ArrayCreate(a, length, nil)
@@ -129,7 +126,6 @@ func ArraySetLength(a *Agent, array *Object, desc PropertyDescriptor) bool {
 	return true
 }
 
-// ArrayLength returns the length of the Array o.
 func ArrayLength(o *Object) uint32 {
 	return uint32(o.slots[arrayLengthSlot].Float())
 }
@@ -147,7 +143,6 @@ func CreateArrayFromList(a *Agent, list []value.Value) *Object {
 	return array
 }
 
-// IsArray reports whether v is an Array or a proxy for one, and throws TypeError for a proxy that was revoked.
 func IsArray(a *Agent, v value.Value) bool {
 	o := ObjectOf(v)
 	for o != nil && o.shape.kind.proxy {

@@ -15,8 +15,12 @@ const (
 	rightAngleHigh   = 0x1.921fb54442d18p+0
 	rightAngleMiddle = 0x1.1a62633145c07p-54
 	rightAngleLow    = -0x1.f1976b7ed8fbcp-110
-	largeAngle       = 1 << 45 // From here on, the rounded count of right angles could leave much more than half of one.
-	smallTangent     = 0x1p-20 // Below this, the first two terms of the series give all digits of a tangent.
+)
+
+const (
+	// From here on, rounding the count of right angles can leave a rest far beyond half a right angle.
+	largeAngle   = 1 << 45
+	smallTangent = 0x1p-20 // Below this, the first two terms of the series give all digits of a tangent.
 )
 
 func cosine(angle float64) float64 {
@@ -35,7 +39,7 @@ func cosine(angle float64) float64 {
 	return sineOfRest(high, low)
 }
 
-// isReduced reports whether reduceAngle takes angle.
+// isReduced reports whether angle is brought nearer to zero before its sine, cosine or tangent is computed.
 func isReduced(angle float64) bool {
 	return math.Abs(angle) > math.Pi/4 && !math.IsInf(angle, 0)
 }
@@ -59,8 +63,8 @@ func reduceAngle(angle float64) (int, float64, float64) {
 	return int(count) & 3, sum, low - (sum - high)
 }
 
-// reduceLargeAngle is reduceAngle for a positive large angle. It multiplies the angle by the bits of 2/pi that count
-// for the quadrant and the fraction (M. H. Payne and R. N. Hanek, Radian Reduction for Trigonometric Functions, 1983).
+// reduceLargeAngle returns how many right angles a large positive angle holds, modulo 4, and what is left as a sum of
+// two numbers (M. H. Payne and R. N. Hanek, Radian Reduction for Trigonometric Functions, 1983).
 func reduceLargeAngle(angle float64) (int, float64, float64) {
 	const (
 		wordBits     = 64
@@ -96,7 +100,7 @@ func reduceLargeAngle(angle float64) (int, float64, float64) {
 	high := math.Ldexp(float64(top>>spareBits), -mantissaBits-zeros)
 	low := math.Ldexp(float64(top<<mantissaBits|middle>>spareBits), -mantissaBits-wordBits-zeros)
 
-	product := float64(high * rightAngleHigh) // As above.
+	product := float64(high * rightAngleHigh) // Keeps Go from fusing it with the sums that take its rounding error.
 	lost := math.FMA(high, rightAngleHigh, -product) + high*rightAngleMiddle + low*rightAngleHigh
 	sum := product + lost
 	return quadrant, sign * sum, sign * (lost - (sum - product))

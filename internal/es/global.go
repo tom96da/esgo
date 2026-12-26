@@ -88,21 +88,17 @@ func (r *Realm) DeleteBinding(a *Agent, name *value.Atom) bool {
 	return true
 }
 
-// HasLexicalDeclaration is the method of that name of the global Environment Record.
 func (r *Realm) HasLexicalDeclaration(name *value.Atom) bool { return r.lexical[name] != nil }
 
-// HasRestrictedGlobalProperty is the method of that name of the global Environment Record.
 func (r *Realm) HasRestrictedGlobalProperty(a *Agent, name *value.Atom) bool {
 	existing, ok := r.globalObject.GetOwnProperty(a, value.AtomKey(name))
 	return ok && existing.Attrs&AttrConfigurable == 0
 }
 
-// CanDeclareGlobalVar is the method of that name of the global Environment Record.
 func (r *Realm) CanDeclareGlobalVar(a *Agent, name *value.Atom) bool {
 	return HasOwnProperty(a, r.globalObject, value.AtomKey(name)) || r.globalObject.IsExtensible(a)
 }
 
-// CanDeclareGlobalFunction is the method of that name of the global Environment Record.
 func (r *Realm) CanDeclareGlobalFunction(a *Agent, name *value.Atom) bool {
 	existing, ok := r.globalObject.GetOwnProperty(a, value.AtomKey(name))
 	switch {
@@ -114,7 +110,6 @@ func (r *Realm) CanDeclareGlobalFunction(a *Agent, name *value.Atom) bool {
 	return existing.IsData() && existing.Attrs&(AttrWritable|AttrEnumerable) == AttrWritable|AttrEnumerable
 }
 
-// CreateGlobalVarBinding is the method of that name of the global Environment Record.
 func (r *Realm) CreateGlobalVarBinding(a *Agent, name *value.Atom, deletable bool) {
 	k := value.AtomKey(name)
 	if HasOwnProperty(a, r.globalObject, k) || !r.globalObject.IsExtensible(a) {
@@ -128,7 +123,6 @@ func (r *Realm) CreateGlobalVarBinding(a *Agent, name *value.Atom, deletable boo
 	ObjectEnvironmentSetMutableBinding(a, r.globalObject, name, value.Undefined(), false)
 }
 
-// CreateGlobalFunctionBinding is the method of that name of the global Environment Record.
 func (r *Realm) CreateGlobalFunctionBinding(a *Agent, name *value.Atom, val value.Value, deletable bool) {
 	k := value.AtomKey(name)
 	desc := PropertyDescriptor{Value: val, Has: HasValue}

@@ -47,7 +47,7 @@ func (act *activation) Resume(a *es.Agent, t es.CompletionType, v value.Value) (
 	if act.async {
 		act.caller = saved
 		act.step(a, t, v)
-		a.Leave(saved, act.weight)
+		a.Leave(saved, act.weight) // Avoids a defer per call, as the catch of a throw restores the depth and the realm.
 		return value.Undefined(), false
 	}
 	act.mode, act.sent = t, v
@@ -63,7 +63,7 @@ func (act *activation) Resume(a *es.Agent, t es.CompletionType, v value.Value) (
 		result = act.frm.ret
 	case ctlNormal, ctlBreak, ctlContinue:
 	}
-	a.Leave(saved, act.weight)
+	a.Leave(saved, act.weight) // Avoids a defer per call, as the catch of a throw restores the depth and the realm.
 	return result, done
 }
 
@@ -83,7 +83,6 @@ func (act *activation) popSaved() any {
 
 func (act *activation) suspend(kind suspendKind, v value.Value) { act.kind, act.out = kind, v }
 
-// newActivation makes the heap frame of an activation of fn.
 func (fn *function) newActivation(a *es.Agent, f *es.Function, realm *es.Realm) *activation {
 	act := &activation{body: fn.body, realm: realm, weight: fn.weight, async: fn.src.Async}
 	frm := &frame{agent: a, fn: fn, obj: f, slots: make([]value.Value, fn.layout.Slots), ret: value.Undefined(), act: act}
@@ -121,11 +120,9 @@ func (act *activation) resumeFromJob(a *es.Agent, t es.CompletionType, v value.V
 	saved := a.Enter(act.realm, act.weight)
 	act.caller = saved
 	act.step(a, t, v)
-	a.Leave(saved, act.weight)
+	a.Leave(saved, act.weight) // Avoids a defer per call, as the catch of a throw restores the depth and the realm.
 }
 
-// step runs an async body with a completion until it suspends at an await, at a yield that no request follows, or
-// ends.
 func (act *activation) step(a *es.Agent, t es.CompletionType, val value.Value) {
 	for {
 		act.mode, act.sent = t, val
@@ -187,7 +184,6 @@ const (
 	delegateAwaitClose
 )
 
-// delegation is the state of a yield*.
 type delegation struct {
 	rec      *es.IteratorRecord
 	async    bool
@@ -202,7 +198,6 @@ var (
 	keyReturn = value.KeyFromGo("return")
 )
 
-// yieldStar is yield*, sync or async.
 func yieldStar(arg expr, name string, async bool) rexpr {
 	return func(frm *frame) (value.Value, ctl) {
 		act := frm.act

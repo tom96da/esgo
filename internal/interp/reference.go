@@ -35,7 +35,7 @@ type reference struct {
 	place   place
 }
 
-// reference compiles the evaluation of e as a reference, which evaluates its parts but reads nothing through it.
+// reference compiles the evaluation of target as a reference, which evaluates its parts but reads nothing through it.
 func (cp *compiler) reference(target ir.Expr) func(frm *frame) reference {
 	strict := cp.src.Strict
 	switch node := target.(type) {
@@ -78,7 +78,7 @@ func (cp *compiler) reference(target ir.Expr) func(frm *frame) reference {
 	}
 }
 
-// superReference evaluates a super property and is MakeSuperPropertyReference, whose key ToPropertyKey converts
+// superReference compiles a super property, MakeSuperPropertyReference, whose key ToPropertyKey converts
 // only at GetValue or PutValue.
 func (cp *compiler) superReference(node *ir.SuperMember) func(frm *frame) reference {
 	this, home := cp.binding(node.This), cp.binding(node.HomeObject)
@@ -115,7 +115,6 @@ func (r *reference) thisValue() value.Value {
 	return r.base
 }
 
-// getValue is GetValue.
 func (r *reference) getValue(frm *frame) value.Value {
 	a := frm.agent
 	switch r.kind {
@@ -130,7 +129,6 @@ func (r *reference) getValue(frm *frame) value.Value {
 	return baseObj.Get(a, r.propertyKey(a), r.thisValue())
 }
 
-// putValue is PutValue.
 func (r *reference) putValue(frm *frame, val value.Value) {
 	a := frm.agent
 	switch r.kind {

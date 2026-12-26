@@ -9,9 +9,7 @@ import (
 )
 
 // resolve resolves an identifier to the binding of the innermost scope that declares it, and records the dynamic
-// scopes on the way. A reference needs no check of the temporal dead zone where it provably follows the
-// initialization, which is in the same function, after the end of the initialization, outside a switch and with no
-// dynamic scope between.
+// scopes on the way.
 func (an *analyzer) resolve(id *syntax.Identifier) {
 	ref := &Reference{Function: an.fn}
 	for s := an.cur; s != nil; s = s.Parent {
@@ -34,13 +32,14 @@ func (an *analyzer) resolve(id *syntax.Identifier) {
 	ref.Check = b.Uninit && !an.initialized(b, ref, id.Start)
 }
 
-// initialized reports whether a reference at pos provably runs after the initialization of b.
+// initialized reports whether a reference at pos provably runs after the initialization of b, which then needs no
+// check of the temporal dead zone.
 func (an *analyzer) initialized(b *Binding, ref *Reference, pos syntax.Pos) bool {
 	return b.Function == an.fn && b.InitEnd != 0 && pos >= b.InitEnd && len(ref.Dynamic) == 0 &&
 		b.Scope.Kind != KindSwitch && b.Scope.Kind != KindScript && b.Kind != BindImport && b.Kind != BindOuter
 }
 
-// resolvePrivate resolves a private name, which the parser checked an enclosing class to declare.
+// resolvePrivate resolves a private name, which an enclosing class declares.
 func (an *analyzer) resolvePrivate(name *syntax.PrivateIdentifier) {
 	for s := an.cur; s != nil; s = s.Parent {
 		if b := s.Names[name.Name]; b != nil && b.Kind == BindPrivateName {

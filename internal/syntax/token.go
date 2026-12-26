@@ -126,14 +126,14 @@ const (
 	lastReservedWord  = tokenWith
 )
 
-//nolint:gochecknoglobals // a fixed table of the reserved words, read by the scanner and the error messages
+//nolint:gochecknoglobals // a table that nothing writes to
 var reservedWords = [...]string{
 	"break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else", "enum",
 	"export", "extends", "false", "finally", "for", "function", "if", "import", "in", "instanceof", "new", "null",
 	"return", "super", "switch", "this", "throw", "true", "try", "typeof", "var", "void", "while", "with",
 }
 
-//nolint:gochecknoglobals // a fixed table, built once, that the scanner reads for every identifier
+//nolint:gochecknoglobals // a table that nothing writes to
 var reservedWordKinds = func() map[string]tokenKind {
 	kinds := make(map[string]tokenKind, len(reservedWords))
 	for i, word := range reservedWords {
@@ -147,7 +147,7 @@ func (k tokenKind) isReservedWord() bool { return firstReservedWord <= k && k <=
 // isIdentifierName reports whether a token of kind k is an IdentifierName, as a property name is.
 func (k tokenKind) isIdentifierName() bool { return k == tokenIdentifier || k.isReservedWord() }
 
-// isStrictReservedWord reports a word that strict mode code reserves besides yield, which the context decides.
+// isStrictReservedWord reports a word that strict mode code reserves.
 func isStrictReservedWord(s string) bool {
 	switch s {
 	case "implements", "interface", "let", "package", "private", "protected", "public", "static", "yield":
@@ -166,7 +166,6 @@ const (
 	flagNotEscape                          // A template with a NotEscapeSequence, whose cooked value is undefined.
 )
 
-// token is a scanned input element.
 type token struct {
 	kind    tokenKind
 	flags   tokenFlags
@@ -214,7 +213,7 @@ type binaryOperator struct {
 	logicalOp  LogicalOp
 }
 
-//nolint:gochecknoglobals // a fixed table of the binary operators, read for every operator the parser meets
+//nolint:gochecknoglobals // a table that nothing writes to
 var binaryOperators = [tokenKindCount]binaryOperator{
 	tokenQuestionQuestion:   {precedence: precedenceCoalesce, logical: true, logicalOp: LogicalCoalesce},
 	tokenBarBar:             {precedence: precedenceLogicalOr, logical: true, logicalOp: LogicalOr},
@@ -250,7 +249,7 @@ type assignOperator struct {
 	binary BinaryOp
 }
 
-//nolint:gochecknoglobals // a fixed table of the assignment operators, read after every operand
+//nolint:gochecknoglobals // a table that nothing writes to
 var assignOperators = [tokenKindCount]assignOperator{
 	tokenAssign:                   {ok: true, op: AssignSet},
 	tokenStarAssign:               {ok: true, op: AssignCompound, binary: BinaryMul},

@@ -24,7 +24,6 @@ type IteratorRecord struct {
 	Done       bool
 }
 
-// IteratorKind is the kind of GetIterator.
 type IteratorKind uint8
 
 const (
@@ -34,12 +33,10 @@ const (
 
 // The operations on iterator objects, in the order of their section (7.4).
 
-// GetIteratorDirect returns the record of an object that is an iterator.
 func GetIteratorDirect(a *Agent, obj *Object) *IteratorRecord {
 	return &IteratorRecord{Iterator: obj, NextMethod: obj.Get(a, keyNext, obj.Value())}
 }
 
-// GetIteratorFromMethod calls method on obj and checks that it returns an object.
 func GetIteratorFromMethod(a *Agent, obj, method value.Value) *IteratorRecord {
 	result := Call(a, method, obj)
 	iterator := ObjectOf(result)
@@ -53,7 +50,7 @@ func GetIteratorFromMethod(a *Agent, obj, method value.Value) *IteratorRecord {
 // names obj by its source name, or by its role when the source gives it none.
 func GetIterator(a *Agent, obj value.Value, kind IteratorKind, name, role string) *IteratorRecord {
 	if obj.IsNullish() {
-		// Throws where GetMethod would throw, with the message of a value that is not iterable.
+		// Throws where reading the method would throw, with the message of a value that is not iterable.
 		throwNotIterable(a, obj, kind, NameOr(name, role))
 	}
 	if kind == IteratorAsync {
@@ -125,12 +122,10 @@ func CheckIteratorResult(a *Agent, result value.Value) *Object {
 	return o
 }
 
-// IteratorComplete reads the done property of an iterator result as a boolean.
 func IteratorComplete(a *Agent, result *Object) bool {
 	return ToBoolean(result.Get(a, keyDone, result.Value()))
 }
 
-// IteratorValue reads the value property of an iterator result.
 func IteratorValue(a *Agent, result *Object) value.Value {
 	return result.Get(a, keyValue, result.Value())
 }
@@ -175,7 +170,6 @@ func CheckReturnResult(a *Agent, result value.Value) {
 	}
 }
 
-// ThrowNoThrowMethod throws TypeError for an iterator that has no throw method to receive a throw.
 func ThrowNoThrowMethod(a *Agent) {
 	a.ThrowTypeError("the iterator has no throw method")
 }
@@ -235,15 +229,13 @@ func EachIteratorValue(a *Agent, rec *IteratorRecord, visit func(v value.Value, 
 	return stopped
 }
 
-// CreateIteratorResultObject returns a new object whose value and done properties hold v and done.
 func CreateIteratorResultObject(a *Agent, v value.Value, done bool) *Object {
 	o := OrdinaryObjectCreate(a, a.realm.Intrinsic(ObjectPrototype))
-	o.store(keyValue, DataDescriptor(v, AttrDefault), false)
+	o.store(keyValue, DataDescriptor(v, AttrDefault), false) // Avoids the checks of a definition on a new object.
 	o.store(keyDone, DataDescriptor(value.Bool(done), AttrDefault), false)
 	return o
 }
 
-// IteratorToList returns the remaining values.
 func IteratorToList(a *Agent, rec *IteratorRecord) []value.Value {
 	var list []value.Value
 	for {

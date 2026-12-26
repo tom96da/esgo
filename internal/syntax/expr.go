@@ -5,7 +5,6 @@ package syntax
 
 import "github.com/tom96da/esgo/internal/chars"
 
-// parseExpression parses an Expression, which is a comma sequence.
 func (p *parser) parseExpression() Expr {
 	start := p.tok.start
 	e := p.parseAssignment(false)
@@ -51,8 +50,7 @@ func isObjectOrArrayLit(e Expr) bool {
 }
 
 // parseAssignment parses an AssignmentExpression. When maybePattern is set, the result may still become a pattern,
-// as an element of an array literal, a property value or a parenthesized arrow parameter is, so an object or array
-// literal passes its cover error on to the caller.
+// so an object or array literal passes its cover error on to the caller.
 func (p *parser) parseAssignment(maybePattern bool) Expr {
 	p.nest()
 	defer p.unnest()
@@ -85,7 +83,6 @@ func (p *parser) parseAssignment(maybePattern bool) Expr {
 	return left
 }
 
-// parseAssignmentRest parses the operator and the right side of an assignment whose left side is left.
 func (p *parser) parseAssignmentRest(start Pos, left Expr, outer coverError) Expr {
 	operator := assignOperators[p.tok.kind]
 	var target Node
@@ -126,7 +123,7 @@ func (p *parser) checkTarget(expr Expr, webCompat bool) Expr {
 	return nil
 }
 
-//nolint:gochecknoglobals // a fixed table of the tokens that can start an expression, read after yield
+//nolint:gochecknoglobals // a table that nothing writes to
 var startsExpression = func() [tokenKindCount]bool {
 	var starts [tokenKindCount]bool
 	for _, k := range []tokenKind{
@@ -177,8 +174,6 @@ func (p *parser) parseConditional() Expr {
 	return &ConditionalExpr{Span: p.span(start), Test: test, Then: then, Else: els}
 }
 
-// parseShortCircuit parses a ShortCircuitExpression, and a PrivateIdentifier in ShiftExpression where a
-// RelationalExpression may start.
 func (p *parser) parseShortCircuit() Expr {
 	return p.parseBinary(precedenceCoalesce)
 }

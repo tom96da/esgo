@@ -10,7 +10,6 @@ import (
 
 // Array Iterator Objects (23.1.5).
 
-// createArrayIterator is CreateArrayIterator.
 func createArrayIterator(a *es.Agent, array *es.Object, kind iterationKind) value.Value {
 	proto := a.Realm().Intrinsic(es.ArrayIteratorPrototype)
 	_, ofTypedArray := es.AsTypedArray(a, array.Value())
@@ -30,7 +29,6 @@ type arrayIteratorObject struct {
 
 var arrayIteratorKind = &es.ObjectKind{Name: "Array Iterator"}
 
-// asArrayIterator returns the Array Iterator in v, and false when v is none.
 func asArrayIterator(_ *es.Agent, v value.Value) (*arrayIteratorObject, bool) {
 	return es.OfKind[arrayIteratorObject](v, arrayIteratorKind)
 }

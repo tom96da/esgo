@@ -6,8 +6,8 @@ package es
 import "github.com/tom96da/esgo/internal/value"
 
 // ObjectKind is the table of the internal methods in which a kind of object differs from an ordinary object. A nil
-// entry means the ordinary algorithm, so ordinary objects take direct calls and only exotic objects pay an indirect
-// one. A kind without Call is not callable, and one without Construct is not a constructor.
+// entry means the ordinary algorithm, which avoids an indirect call for an ordinary object. A kind without Call is not
+// callable, and one without Construct is not a constructor.
 type ObjectKind struct {
 	Name string
 

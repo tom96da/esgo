@@ -54,7 +54,7 @@ type PrivateInfo struct {
 	Static bool
 }
 
-// Local is a binding of a function frame, declared in exactly one scope of its function.
+// Local is a binding of a function frame, declared in at most one scope of its function.
 type Local struct {
 	Name    string
 	Kind    LocalKind
@@ -85,9 +85,9 @@ type Ref struct {
 	Kind     RefKind
 	Local    *Local // For RefLocal.
 	Index    int    // For RefCapture.
-	Name     string // The cell key for RefCell, and the name for RefGlobal and RefDynamic.
-	Dynamic  []Ref  // For RefDynamic, the with objects and eval variable objects to consult, innermost first.
-	Fallback *Ref   // For RefDynamic, the static resolution when no scope has the name.
+	Name     string // The cell key of a cell, and the name of a global or a dynamic reference.
+	Dynamic  []Ref  // For a dynamic reference, the with objects and eval variable objects to consult, innermost first.
+	Fallback *Ref   // For a dynamic reference, the static resolution when no scope has the name.
 	Check    bool   // The access checks the temporal dead zone.
 }
 
@@ -109,7 +109,7 @@ func RefTo(site *Function, local *Local) Ref {
 		return LocalRef(local)
 	}
 	if site.Parent == nil {
-		//nolint:forbidigo // an unreachable state, as a reference names only a local of an enclosing function
+		//nolint:forbidigo // a reference names only a local of an enclosing function
 		panic("ir: the local " + local.Name + " is not in a function enclosing the reference")
 	}
 	local.Boxed = true
@@ -127,12 +127,12 @@ func CellRef(key string, check bool) Ref { return Ref{Kind: RefCell, Name: key, 
 
 func GlobalRef(name string) Ref { return Ref{Kind: RefGlobal, Name: name, Check: true} }
 
-// Capture is an entry of a function's capture list.
 type Capture struct {
 	Name string
 	// Local is the captured binding, never nil, and for eval code a boxed Local without an owner.
 	Local *Local
-	// From is how the enclosing function reaches the binding, and RefNone for eval code, which matches by name.
+	// From is how the enclosing function reaches the binding, and none for eval code, whose captures are matched by
+	// index.
 	From Ref
 }
 

@@ -10,7 +10,6 @@ import (
 
 // Boolean Objects (20.3).
 
-// booleanConstructor is the Boolean constructor. Its methods are the functions of Boolean.
 type booleanConstructor struct{}
 
 // booleanPrototype is the Boolean that the this value of a method of Boolean.prototype is or wraps.

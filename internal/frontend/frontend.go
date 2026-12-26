@@ -13,8 +13,7 @@ import (
 	"github.com/tom96da/esgo/internal/syntax"
 )
 
-// Script parses, analyzes, lowers and normalizes the source text of a script, which is WTF-8, and returns the first
-// early error it finds.
+// Script takes the source text of a script in WTF-8, and returns the first early error it finds.
 func Script(name, text string, features feature.Set) (*ir.Script, error) {
 	info, err := analyze(name, text, syntax.Options{Features: features}, scope.Options{})
 	if err != nil {
@@ -33,8 +32,7 @@ func analyze(name, text string, syntaxOptions syntax.Options, scopeOptions scope
 	return scope.Analyze(prog, scopeOptions)
 }
 
-// Module parses, analyzes, lowers and normalizes the source text of a module, which is WTF-8, and returns the first
-// early error it finds.
+// Module takes the source text of a module in WTF-8, and returns the first early error it finds.
 func Module(name, text string, features feature.Set) (*ir.Module, error) {
 	info, err := analyze(name, text, syntax.Options{Module: true, Features: features}, scope.Options{Module: true})
 	if err != nil {
@@ -45,8 +43,7 @@ func Module(name, text string, features feature.Set) (*ir.Module, error) {
 	return module, nil
 }
 
-// Eval parses, analyzes, lowers and normalizes eval code, which is WTF-8, in the context of its eval, and returns the
-// first early error it finds.
+// Eval takes eval code in WTF-8 in the context of its eval, and returns the first early error it finds.
 func Eval(name, text string, ctx *lower.EvalContext, features feature.Set) (*ir.Eval, error) {
 	syntaxOptions, scopeOptions := ctx.Options()
 	syntaxOptions.Features = features
@@ -66,9 +63,9 @@ const (
 	dynamicEnd    = "\n})"
 )
 
-// DynamicFunction parses, analyzes, lowers and normalizes a script whose completion value is a function with the
-// parameters params and the body body, which are WTF-8, and returns the first early error it finds. The parameters
-// and the body must each be complete on their own, as one could otherwise close the other.
+// DynamicFunction takes the source text of the parameters and of the body of a function in WTF-8, and returns a
+// script whose completion value is the function, or the first early error it finds. The parameters and the body must
+// each be complete on their own, as one could otherwise close the other.
 func DynamicFunction(async, generator bool, params, body string, features feature.Set) (*ir.Script, error) {
 	dynamicStart := "(function ("
 	switch {

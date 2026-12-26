@@ -159,7 +159,6 @@ func hasSuspension(e ir.Expr) bool {
 	return found
 }
 
-// eachFunction calls visit on a function and on every function nested in it.
 func eachFunction(function *ir.Function, visit func(*ir.Function)) {
 	visit(function)
 	inner := func(e ir.Expr) bool {

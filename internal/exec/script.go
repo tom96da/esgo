@@ -11,7 +11,6 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// Script is a Script Record.
 type Script struct {
 	Realm          *es.Realm
 	ECMAScriptCode *ir.Script
@@ -58,7 +57,6 @@ func checkGlobalDeclarations(a *es.Agent, r *es.Realm, script *ir.Script) {
 	CheckGlobalDefinable(a, r, script.Funcs, script.VarNames)
 }
 
-// FuncNames returns the names of the functions that funcs declare.
 func FuncNames(funcs []ir.FuncInit) []string {
 	names := make([]string, len(funcs))
 	for i, init := range funcs {

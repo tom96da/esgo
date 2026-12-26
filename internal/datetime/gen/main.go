@@ -36,9 +36,9 @@ const (
 	rootFile      = "common/main/root.xml"
 	timezoneFile  = "common/bcp47/timezone.xml"
 	windowsFile   = "common/supplemental/windowsZones.xml"
-
-	worldTerritory = "001" // The territory of the zone that stands for a Windows time zone everywhere.
 )
+
+const worldTerritory = "001" // The territory of the zone that stands for a Windows time zone everywhere.
 
 var errChanged = errors.New("the file is not the one this program was written against")
 
@@ -343,7 +343,7 @@ func renderWindows(zones *windowsZones) string {
 	world := slices.DeleteFunc(slices.Clone(zones.Zones), func(z windowsZone) bool {
 		return z.Territory != worldTerritory
 	})
-	// The quotes of the rows would put a name after a longer one that begins with it.
+	// Keeps a name before a longer one that begins with it.
 	slices.SortFunc(world, func(x, y windowsZone) int { return strings.Compare(x.Windows, y.Windows) })
 	for _, z := range world {
 		fmt.Fprintf(&b, "{%+q, %+q},\n", z.Windows, z.IANA)

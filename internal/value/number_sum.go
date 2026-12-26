@@ -13,10 +13,9 @@ type ExactSum struct {
 	special float64 // The sum of the infinities and NaN, and 0 without any.
 	started bool    // Whether a number other than -0 was added.
 	units   big.Int // The sum of the finite numbers in units of the smallest number.
-	term    big.Int
+	term    big.Int // Avoids an allocation in each addition.
 }
 
-// Add adds n to the sum.
 func (sum *ExactSum) Add(n float64) {
 	switch {
 	case math.IsInf(n, 0), math.IsNaN(n):
@@ -34,7 +33,6 @@ func (sum *ExactSum) Add(n float64) {
 	sum.started = sum.started || n != 0 || !math.Signbit(n)
 }
 
-// Float64 returns the number nearest the sum.
 func (sum *ExactSum) Float64() float64 {
 	if sum.special != 0 {
 		return sum.special

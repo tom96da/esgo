@@ -8,7 +8,6 @@ import (
 	"strings"
 )
 
-// Status is the outcome of a case.
 type Status string
 
 // The outcomes of a case. Fail, Timeout and Crash are failures.

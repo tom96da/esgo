@@ -84,8 +84,8 @@ var libraryBuiltins = []interface {
 	&proxyBuiltin,
 }
 
-// CreateIntrinsics adds the library's intrinsics to the realm r and gives the intrinsics that es made their
-// properties. Each object gets its properties on its first touch.
+// CreateIntrinsics adds the library's intrinsics to the realm r, and the properties of those it already has. Each
+// object gets its properties on its first touch.
 func CreateIntrinsics(a *es.Agent, r *es.Realm) {
 	a.RegExpCreate = regExpLiteral
 	for _, builtin := range libraryBuiltins {

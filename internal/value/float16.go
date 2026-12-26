@@ -58,7 +58,7 @@ func Float16FromBits(b uint16) float64 {
 	case exp == exponentMask && mantissa != 0:
 		return math.NaN()
 	case exp == exponentMask:
-		exp += float64Bias - float16Bias // Makes the exponent below that of infinity.
+		exp += float64Bias - float16Bias // Makes the exponent that the next line computes the one of infinity.
 	}
 	bits := (exp+float64Bias-float16Bias)<<float64Mantissa | mantissa<<(float64Mantissa-float16Mantissa)
 	return math.Float64frombits(uint64(b&float16Sign)<<signShift | bits)

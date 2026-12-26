@@ -14,7 +14,7 @@ type ResolvedBinding struct {
 	Namespace   bool
 }
 
-// resolution is what resolveExport gives, where ambiguous stands for ~ambiguous~ and a nil binding for null.
+// resolution is the result of ResolveExport, where ambiguous stands for ~ambiguous~ and a nil binding for null.
 type resolution struct {
 	binding   *ResolvedBinding
 	ambiguous bool
@@ -27,7 +27,6 @@ type resolveEntry struct {
 
 const defaultExport = "default"
 
-// Link links mod. A cyclic module whose linking throws is left unlinked.
 func Link(a *es.Agent, mod *Module, tier Tier) {
 	if !mod.isCyclic() {
 		return // A synthetic module has its environment from its creation.
@@ -41,7 +40,6 @@ func Link(a *es.Agent, mod *Module, tier Tier) {
 	}
 }
 
-// innerModuleLinking is InnerModuleLinking.
 func innerModuleLinking(a *es.Agent, mod *Module, stack *[]*Module, index int, tier Tier) int {
 	if !mod.isCyclic() {
 		return index
@@ -74,7 +72,6 @@ func innerModuleLinking(a *es.Agent, mod *Module, stack *[]*Module, index int, t
 	return index
 }
 
-// GetExportedNames is GetExportedNames.
 func GetExportedNames(mod *Module) []string {
 	return exportedNames(mod, map[*Module]bool{})
 }
@@ -108,7 +105,6 @@ func exportedNames(mod *Module, starSet map[*Module]bool) []string {
 	return names
 }
 
-// resolveExport is ResolveExport.
 func resolveExport(mod *Module, name string) resolution {
 	return resolveIn(mod, name, map[resolveEntry]bool{})
 }
@@ -159,7 +155,6 @@ func resolveStar(mod *Module, name string, resolveSet map[resolveEntry]bool) res
 	return resolution{binding: star}
 }
 
-// initializeEnvironment is InitializeEnvironment of a Source Text Module Record.
 func initializeEnvironment(a *es.Agent, mod *Module, tier Tier) {
 	for _, entry := range mod.ECMAScriptCode.IndirectExports {
 		if r := resolveExport(mod, entry.ExportName); r.binding == nil {

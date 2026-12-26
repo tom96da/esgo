@@ -10,7 +10,6 @@ import (
 
 // WeakSet Objects (24.4).
 
-// weakSetObject is a WeakSet with its [[WeakSetData]].
 type weakSetObject struct {
 	es.Object
 
@@ -19,12 +18,10 @@ type weakSetObject struct {
 
 var weakSetKind = &es.ObjectKind{Name: "WeakSet"}
 
-// asWeakSet returns the WeakSet in v, and false when v is none.
 func asWeakSet(_ *es.Agent, v value.Value) (*weakSetObject, bool) {
 	return es.OfKind[weakSetObject](v, weakSetKind)
 }
 
-// weakSetConstructor is the WeakSet constructor.
 type weakSetConstructor struct{}
 
 var weakSetBuiltin = es.BuiltinClass{

@@ -27,7 +27,6 @@ const (
 	escapeSize      = 2    // A backslash and the character after it.
 )
 
-// scanString scans a StringLiteral quoted by q.
 func (s *scanner) scanString(quote byte) {
 	start := s.pos
 	text := s.text
@@ -120,7 +119,6 @@ func (s *scanner) commonEscape(i int) (rune, int, bool) {
 	return 0, 0, false
 }
 
-// legacyOctalEscape decodes the LegacyOctalEscapeSequence at i.
 func (s *scanner) legacyOctalEscape(buf []byte, i int) ([]byte, int) {
 	digits := maxOctalEscape
 	if s.text[i] >= firstShortOctal {
@@ -152,7 +150,7 @@ func (s *scanner) characterEscape(buf []byte, i int) ([]byte, int) {
 	return utf8.AppendRune(buf, r), i + size
 }
 
-// rescanRegExp scans the / or /= token at start as a RegularExpressionLiteral. The parser validates the pattern.
+// rescanRegExp scans the / or /= token at start as a RegularExpressionLiteral, without validating the pattern.
 func (s *scanner) rescanRegExp(start Pos) {
 	end := s.regExpBodyEnd(int(start))
 	flagsStart := end + 1
@@ -281,7 +279,7 @@ func (s *scanner) templateEscape(buf []byte, i int) ([]byte, int) {
 func (s *scanner) notEscape(i int) {
 	if s.tok.flags&flagNotEscape == 0 {
 		s.tok.flags |= flagNotEscape
-		s.tok.notEscapeAt = Pos(i) //nolint:gosec // Parse limits the text to a Pos
+		s.tok.notEscapeAt = Pos(i) //nolint:gosec // a text is limited to what a Pos holds
 	}
 }
 

@@ -47,8 +47,6 @@ func returnSuspension(r *Return) Expr {
 }
 
 // Suspends reports whether a statement of the normal form suspends, at its own level or in a statement it holds.
-// Only a Block, an If, a Loop, a Label and a Try hold statements that suspend, and the test and the update of a Loop
-// never do.
 func Suspends(s Stmt) bool {
 	switch node := s.(type) {
 	case *Block:

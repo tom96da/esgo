@@ -66,11 +66,10 @@ func catchError(parse func()) (err error) {
 	return nil
 }
 
-// parser is a recursive-descent parser over the scanner's tokens.
 type parser struct {
 	s       scanner
 	tok     *token // The current token, which is the scanner's.
-	prevEnd Pos    // The end of the previous token.
+	prevEnd Pos
 	opts    Options
 	prog    *Program
 	g       grammar
@@ -78,7 +77,7 @@ type parser struct {
 	funcs   []*Function // The enclosing functions, innermost last.
 	classes []*privateScope
 	nodes   nodeAllocator
-	depth   int // The nesting of the node being parsed, which maxNesting bounds.
+	depth   int // The nesting of the node being parsed.
 }
 
 // maxNesting bounds the depth of the syntax tree. Every pass over the tree recurses on it, and the Go stack that the
@@ -93,7 +92,6 @@ func (p *parser) nest() {
 	}
 }
 
-// unnest leaves a level of nesting.
 func (p *parser) unnest() { p.depth-- }
 
 // grammar holds the grammatical parameters and the restrictions of the code being parsed.
@@ -121,8 +119,8 @@ type funcState struct {
 	noIn          bool // [~In], as in the head of a for statement.
 	arrowStart    Pos  // The start of the current AssignmentExpression, where an arrow function may start.
 	cover         coverError
-	// The positions after the latest yield and await expressions and await identifier, which an arrow function
-	// whose parameters hold them rejects.
+	// One more than the starts of the latest yield and await expressions and await identifier, which an arrow
+	// function whose parameters hold them rejects.
 	lastYield, lastAwait, lastAwaitIdent Pos
 	// A direct eval candidate of the current function's own code sets directEval, which arrow parameters move to the
 	// arrow.
@@ -162,7 +160,7 @@ func (p *parser) parseProgram(file *File) *Program {
 	p.next()
 	prog.Body = p.parseBody(tokenEOF, nil)
 	prog.Strict = p.g.strict
-	prog.Span = Span{0, Pos(len(file.Text))} //nolint:gosec // Parse limits the text to a Pos
+	prog.Span = Span{0, Pos(len(file.Text))} //nolint:gosec // a text is limited to what a Pos holds
 	if p.opts.Eval != nil && len(p.opts.Eval.PrivateNames) > 0 {
 		p.resolvePrivateNames(p.classes[0], true)
 	}

@@ -13,7 +13,6 @@ import (
 
 // BigInt Objects (21.2).
 
-// bigIntConstructor is the BigInt constructor. Its methods are the functions of BigInt.
 type bigIntConstructor struct{}
 
 // bigIntPrototype is the BigInt that the this value of a method of BigInt.prototype is or wraps.
@@ -62,7 +61,6 @@ func (bigIntConstructor) construct(a *es.Agent, args []value.Value, newTarget *e
 	return value.FromBigInt(es.ToBigInt(a, prim))
 }
 
-// numberToBigInt is NumberToBigInt, which throws RangeError for a number that is not an integer.
 func numberToBigInt(a *es.Agent, n float64) *big.Int {
 	if n != math.Trunc(n) || math.IsInf(n, 0) {
 		a.ThrowRangeError(es.NotA("", value.Number(n), "an integer"))

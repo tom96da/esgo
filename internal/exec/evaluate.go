@@ -10,7 +10,6 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// Evaluate returns the promise of the evaluation of mod.
 func Evaluate(a *es.Agent, state *State, mod *Module, tier Tier) *es.Object {
 	if !mod.isCyclic() {
 		return evaluateSynthetic(a, mod)
@@ -41,7 +40,6 @@ func Evaluate(a *es.Agent, state *State, mod *Module, tier Tier) *es.Object {
 	return capability.Promise
 }
 
-// innerModuleEvaluation is InnerModuleEvaluation.
 func innerModuleEvaluation(a *es.Agent, state *State, mod *Module, stack *[]*Module, index int, tier Tier) int {
 	if !mod.isCyclic() {
 		mod.EvaluationSteps(mod) // Avoids a promise that nothing reads, as the steps do not throw.
@@ -118,9 +116,9 @@ func popComponent(mod *Module, stack *[]*Module) {
 	}
 }
 
-// executeAsyncModule is ExecuteAsyncModule. Its reactions are Go functions, which no program can reach.
 func executeAsyncModule(a *es.Agent, state *State, mod *Module, tier Tier) {
 	capability := es.NewPromiseCapabilityIntrinsic(a)
+	// Avoids function objects for the reactions, which no program reaches.
 	es.PerformPromiseThenNative(a, capability.Promise,
 		func(a *es.Agent, _ value.Value) { asyncModuleExecutionFulfilled(a, state, mod, tier) },
 		func(a *es.Agent, err value.Value) { asyncModuleExecutionRejected(a, mod, err) })
@@ -145,7 +143,6 @@ func gatherAvailableAncestors(mod *Module, execList *[]*Module) {
 	}
 }
 
-// asyncModuleExecutionFulfilled is AsyncModuleExecutionFulfilled.
 func asyncModuleExecutionFulfilled(a *es.Agent, state *State, mod *Module, tier Tier) {
 	if mod.Status == StatusEvaluated {
 		return
@@ -177,7 +174,6 @@ func asyncModuleExecutionFulfilled(a *es.Agent, state *State, mod *Module, tier 
 	}
 }
 
-// asyncModuleExecutionRejected is AsyncModuleExecutionRejected.
 func asyncModuleExecutionRejected(a *es.Agent, mod *Module, err value.Value) {
 	if mod.Status == StatusEvaluated {
 		return

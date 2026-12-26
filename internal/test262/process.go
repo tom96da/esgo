@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// exitWait is how long a worker that ended its output may take to exit before it is killed.
+// exitWait is how long a worker may take to exit before it is killed.
 const exitWait = 2 * time.Second
 
 // processPool runs cases in worker processes, each running one case at a time. A worker that crashes or times out
@@ -73,7 +73,6 @@ func (p *processPool) work(ctx context.Context, plan *schedule, events chan<- ev
 	}
 }
 
-// overLimit reports whether a worker that holds memory after a case is to be replaced.
 func (p *processPool) overLimit(memory uint64) bool {
 	return (p.workerLimit > 0 && memory > p.workerLimit) || (p.memoryLimit > 0 && memory > p.memoryLimit)
 }
@@ -267,7 +266,7 @@ func (t *outputTail) Write(p []byte) (int, error) {
 		p = p[k:]
 	}
 	t.tail = append(t.tail, p...)
-	if len(t.tail) > 2*tailSize {
+	if len(t.tail) > 2*tailSize { // Avoids a copy for each write.
 		t.tail = append(t.tail[:0], t.tail[len(t.tail)-tailSize:]...)
 	}
 	return n, nil

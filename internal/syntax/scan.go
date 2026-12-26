@@ -10,8 +10,8 @@ import (
 	"github.com/tom96da/esgo/internal/chars"
 )
 
-// scanner reads the input elements of a source text. It is a value, so that the parser can look ahead by copying it.
-// It scans with the goal InputElementDiv, and the parser rescans a / as a regular expression and a } as the rest of a
+// scanner reads the input elements of a source text. It is a value, which a copy saves for looking ahead.
+// It scans with the goal InputElementDiv, and a / is rescanned as a regular expression and a } as the rest of a
 // template where the grammar expects them.
 type scanner struct {
 	file   *File
@@ -21,21 +21,20 @@ type scanner struct {
 	tok    token
 	// The first token sets scanned, after which an HTML close comment starts only at the start of a line.
 	scanned bool
-	buf     []byte // Reused for decoding values with escapes.
+	buf     []byte // Avoids an allocation for each value with escapes.
 }
 
 func (s *scanner) fail(off int, msg string) {
 	raise(NewError(s.file, Pos(off), msg, nil)) //nolint:gosec // a text is limited to what a Pos holds
 }
 
-func (s *scanner) setStart(off int) { s.tok.start = Pos(off) } //nolint:gosec // Parse limits the text to a Pos
+func (s *scanner) setStart(off int) { s.tok.start = Pos(off) } //nolint:gosec // a text is limited to what a Pos holds
 
 func (s *scanner) setEnd(off int) {
 	s.pos = off
-	s.tok.end = Pos(off) //nolint:gosec // Parse limits the text to a Pos
+	s.tok.end = Pos(off) //nolint:gosec // a text is limited to what a Pos holds
 }
 
-// next scans the next token.
 func (s *scanner) next() {
 	newline := s.skipSpace()
 	t := &s.tok
@@ -285,13 +284,14 @@ func (s *scanner) scanPrivateIdentifier() {
 	s.setEnd(s.pos)
 }
 
-// punctuator is the spelling of a punctuator, where the candidates for one first byte are listed longest first.
 type punctuator struct {
 	text string
 	kind tokenKind
 }
 
-//nolint:gochecknoglobals // a fixed table of the punctuators by their first byte, read for every punctuator
+// The candidates for one first byte are listed longest first.
+//
+//nolint:gochecknoglobals // a table that nothing writes to
 var punctuators = [utf8.RuneSelf][]punctuator{
 	'{': {{"{", tokenLeftBrace}},
 	'}': {{"}", tokenRightBrace}},

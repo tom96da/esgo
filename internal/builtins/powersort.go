@@ -6,16 +6,18 @@ package builtins
 import "slices"
 
 // A powersort (J. Ian Munro and Sebastian Wild, Nearly-Optimal Mergesorts, 2018) with the galloping merges of Timsort
-// (Tim Peters, listsort.txt of CPython, 2002). Avoids package slices, which compares more often for most arrays, as
-// each comparison may run code of a program. The item that came first is always the first argument of compare.
+// (Tim Peters, listsort.txt of CPython, 2002). Avoids the sort of package slices, which compares more often for most
+// arrays, as each comparison may run code of a program. The item that came first is always the first argument of
+// compare.
 
 const (
 	minSortedRun = 24 // A run shorter than about this is made longer by inserting the items after it.
 	nearShare    = 8  // An item is sought from the end of its run after one that moved less than this share of it.
 	minGallop    = 7  // The items in a row from one run after which a merge first searches for the end of the row.
 	mergeStep    = 2  // The step of the searches of a merge.
-	bufferShare  = 8  // The buffer holds one item in this many, as a smaller one made small arrays slower.
-	maxRuns      = 64 // Bounds the runs that wait for a merge, as their powers grow and have at most the bits of an int.
+	// The buffer holds one item in this many. Avoids the merges in place that a smaller one needs for small arrays.
+	bufferShare = 8
+	maxRuns     = 64 // Bounds the runs that wait for a merge, as their powers grow and have at most the bits of an int.
 )
 
 // sortStable sorts the items in place.
@@ -119,7 +121,7 @@ func mergePower(start, middle, end, n int) int {
 	}
 }
 
-// merger is what one merge leaves to the next. Keeps compare out, which would move it to the heap.
+// merger is what one merge leaves to the next. Keeps the merger off the heap, as it holds no compare.
 type merger[T any] struct {
 	buffer      []T
 	gallopAfter int // Grows while searches for the end of a row find short ones.
@@ -146,8 +148,7 @@ func (m *merger[T]) mergeRuns(items []T, middle int, compare func(x, y T) int) {
 	m.merge(items, m.buffer[:copy(m.buffer, x)], y, compare)
 }
 
-// mergeHalves is mergeRuns for a first run that the buffer cannot hold. It changes the places of the upper half of the
-// first run and of the items of the second run below that half, which leaves two smaller merges.
+// mergeHalves merges the runs before and after middle in place when the buffer cannot hold the first.
 func (m *merger[T]) mergeHalves(items []T, middle int, compare func(x, y T) int) {
 	half, y := middle/2, items[middle:]
 	above := items[half]
@@ -198,8 +199,8 @@ func (m *merger[T]) merge(merged, x, y []T, compare func(x, y T) int) {
 	copy(merged, x)
 }
 
-// gallop returns how many of the first n indices pass, all of which come before those that do not. It asks for the
-// fewer the sooner they end. A smaller step finds an end near the start with fewer, and a later one with more.
+// gallop returns how many of the first n indices pass, all of which come before those that do not. It calls passes few
+// times when few pass, and step sets how fast the search widens.
 func gallop(n, step int, passes func(i int) bool) int {
 	low, high := 0, 0
 	for high < n && passes(high) {
@@ -208,7 +209,8 @@ func gallop(n, step int, passes func(i int) bool) int {
 	return countPassing(low, min(high, n), passes)
 }
 
-// countPassing is gallop for a count from low to high, all of which are as likely.
+// countPassing returns the first index from low up to high that does not pass, and high when all pass. All that pass
+// come before those that do not.
 func countPassing(low, high int, passes func(i int) bool) int {
 	for low < high {
 		middle := int(uint(low+high) / 2)

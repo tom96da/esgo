@@ -10,7 +10,6 @@ import (
 	"github.com/tom96da/esgo/internal/es"
 )
 
-// minDelay is the shortest delay of a timer.
 const minDelay = time.Millisecond
 
 type timer struct {
@@ -51,7 +50,6 @@ func (h *timerHeap) Pop() any {
 	return t
 }
 
-// first returns the earliest timer, and nil when there is none.
 func (h *timerHeap) first() *timer {
 	if len(*h) == 0 {
 		return nil
@@ -59,7 +57,6 @@ func (h *timerHeap) first() *timer {
 	return (*h)[0]
 }
 
-// due removes and returns the first timer if its time has come.
 func (h *timerHeap) due(now time.Time) *timer {
 	if t := h.first(); t != nil && !t.at.After(now) {
 		popped, _ := heap.Pop(h).(*timer)
@@ -68,7 +65,7 @@ func (h *timerHeap) due(now time.Time) *timer {
 	return nil
 }
 
-// SetTimer runs task after delay, which is at least one millisecond, and returns the id that ClearTimer takes.
+// SetTimer runs task after delay, which is at least one millisecond, and returns the id that clears it.
 func (l *Loop) SetTimer(delay time.Duration, task es.Job) int {
 	l.lastID++
 	// A shorter delay counts as 1 ms, so that timers set below 1 ms and at 1 ms run in the order they were set.

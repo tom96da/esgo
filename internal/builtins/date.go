@@ -13,7 +13,6 @@ import (
 
 // Date Objects (21.4).
 
-// dateObject is a Date object with its [[DateValue]].
 type dateObject struct {
 	es.Object
 
@@ -22,14 +21,12 @@ type dateObject struct {
 
 var dateKind = &es.ObjectKind{Name: "Date"}
 
-// asDate returns the Date in v, and false when v is none.
 func asDate(_ *es.Agent, v value.Value) (*dateObject, bool) {
 	return es.OfKind[dateObject](v, dateKind)
 }
 
 func now() float64 { return float64(time.Now().UnixMilli()) }
 
-// dateConstructor is the Date constructor. Its methods are the functions of Date.
 type dateConstructor struct{}
 
 var dateBuiltin = es.BuiltinClass{
@@ -83,9 +80,8 @@ func (dateConstructor) parse(a *es.Agent, args []value.Value) value.Value {
 	return value.Number(parseDate(a, es.ToString(a, es.Argument(args, 0))))
 }
 
-// parseDate returns the time value of a date in a string.
 func parseDate(a *es.Agent, s value.String) float64 {
-	// Reading the string in place avoids a copy of a long one.
+	// Avoids a copy of a long string.
 	if text, ok := s.Latin1(); ok {
 		return datetime.Parse(text, a.SafepointFunc())
 	}

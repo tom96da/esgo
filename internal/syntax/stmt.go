@@ -127,8 +127,8 @@ func (p *parser) parseLexicalDeclaration(kind DeclKind) *VarDecl {
 	return decl
 }
 
-// parseDeclarators parses the declarators after the keywords of a declaration. In the head of a for statement the
-// caller checks the initializers, as for-in and for-of differ.
+// parseDeclarators parses the declarators after the keywords of a declaration. With inFor set it leaves the check of
+// the initializers out, as for-in and for-of differ.
 func (p *parser) parseDeclarators(start Pos, kind DeclKind, inFor bool) *VarDecl {
 	decl := &VarDecl{Kind: kind}
 	for {
@@ -177,7 +177,6 @@ func (p *parser) checkLetName(target Node) {
 	}
 }
 
-// checkMissingInitializer applies the early errors of a declarator without an initializer.
 func (p *parser) checkMissingInitializer(kind DeclKind, d *Declarator) {
 	if d.Initializer != nil {
 		return
@@ -190,8 +189,7 @@ func (p *parser) checkMissingInitializer(kind DeclKind, d *Declarator) {
 	}
 }
 
-// parseStatement parses a Statement, where a declaration is an error except a function declaration that non-strict
-// code allows (B.3.1, B.3.3).
+// parseStatement parses a Statement, where a declaration is an error.
 func (p *parser) parseStatement() Stmt {
 	p.nest()
 	defer p.unnest()

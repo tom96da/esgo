@@ -16,7 +16,6 @@ import (
 
 var keyRaw = value.KeyFromGo("raw")
 
-// stringConstructor is the String constructor. Its methods are the functions of String.
 type stringConstructor struct{}
 
 // stringPrototype is the this value of the methods of String.prototype as a string.
@@ -304,8 +303,7 @@ func (s stringPrototype) padStart(a *es.Agent, args []value.Value) value.Value {
 	return es.Concat(a, copies, rest, s.String).Value()
 }
 
-// filler is the part of StringPaddingBuiltinsImpl that makes what is added to the string. This is whole copies of the
-// fill string and the start of another one.
+// filler returns what pads the string, as whole copies of the fill string and the start of another one.
 func (s stringPrototype) filler(a *es.Agent, args []value.Value) (value.String, value.String) {
 	maxLength := es.ToLength(a, es.Argument(args, 0))
 	if maxLength <= float64(s.Len()) {
@@ -424,7 +422,6 @@ type stringIteratorObject struct {
 
 var stringIteratorKind = &es.ObjectKind{Name: "String Iterator"}
 
-// asStringIterator returns the String Iterator in v, and false when v is none.
 func asStringIterator(_ *es.Agent, v value.Value) (*stringIteratorObject, bool) {
 	return es.OfKind[stringIteratorObject](v, stringIteratorKind)
 }

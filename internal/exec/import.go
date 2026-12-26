@@ -77,7 +77,7 @@ func ImportAttributes(a *es.Agent, opts value.Value, supported []string) [][2]st
 	return list
 }
 
-// ContinueDynamicImport is ContinueDynamicImport, with the completion as the module or what was thrown.
+// ContinueDynamicImport takes the completion as the module or what was thrown.
 func ContinueDynamicImport(a *es.Agent, payload *Payload, mod *Module, thrown *es.Throw) {
 	capability := payload.capability
 	if thrown != nil {

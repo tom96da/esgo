@@ -32,11 +32,10 @@ func (r *rope) children() (String, String, bool) {
 	return l, rt, atomic.LoadPointer(&r.flat) == nil
 }
 
-// flatWord returns the word of the flat form of a rope with word w.
 func flatWord(w uint64) uint64 { return w&(lengthMask|flagLatin1|flagASCII|flagWide) | flagHeader }
 
-// flatten returns the flat form of the rope s, building it on first use. Not inlining it keeps the rare rope path
-// out of the callers that inline the flat check.
+// flatten returns the flat form of the rope s, building it on first use. Avoids inlining the rare rope path with the
+// flat check.
 //
 //go:noinline
 func flatten(s String) String {
@@ -72,7 +71,7 @@ type pending struct {
 // writeRope writes the units of s to dst, which is Latin-1 when latin1 is set. A chain that grows on one side needs
 // no stack, as only a node with two rope children pushes one.
 func writeRope(dst unsafe.Pointer, latin1 bool, s String) {
-	var stackBuf [32]pending
+	var stackBuf [32]pending // Avoids allocating the stack for most ropes.
 	stack := stackBuf[:0]
 	off := 0
 	for {
@@ -110,7 +109,6 @@ func writeRope(dst unsafe.Pointer, latin1 bool, s String) {
 	}
 }
 
-// putFlat copies the flat s into dst at unit offset off.
 func putFlat(dst unsafe.Pointer, latin1 bool, off int, s String) {
 	n := s.Len()
 	if n == 0 {
@@ -130,7 +128,6 @@ func putFlat(dst unsafe.Pointer, latin1 bool, off int, s String) {
 	copy(d, s.units())
 }
 
-// put copies s of any form into dst at unit offset off.
 func put(dst unsafe.Pointer, latin1 bool, off int, s String) {
 	if !s.isRope() {
 		putFlat(dst, latin1, off, s)

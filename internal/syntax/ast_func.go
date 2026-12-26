@@ -3,6 +3,9 @@
 
 package syntax
 
+// A pattern of a declaration, a parameter or a catch clause binds, and a pattern of an assignment or of a for-in or
+// for-of head without a declaration assigns, where a member expression may also appear.
+
 // PatternProperty is key: target, or a shorthand name, of an object pattern.
 type PatternProperty struct {
 	Span
@@ -37,7 +40,6 @@ type AssignPattern struct {
 	Initializer Expr
 }
 
-// FuncKind is the kind of a function-like construct.
 type FuncKind uint8
 
 const (
@@ -62,12 +64,12 @@ type Function struct {
 	Generator   bool
 	Declaration bool        // A declaration, which also stands as the body of an if or a label in non-strict code.
 	Name        *Identifier // The binding identifier of a declaration or a named function expression.
-	Params      []Node      // Binding patterns, each of which may be an AssignPattern.
-	Rest        Node        // The binding pattern of the rest parameter, and nil without one.
+	Params      []Node      // Binding identifiers or patterns, with or without an initializer.
+	Rest        Node        // The binding identifier or pattern of the rest parameter, and nil without one.
 	ParamsEnd   Pos         // The end of the closing parenthesis of the parameters, unset for an arrow.
 	Body        []Stmt      // A directive stays as an ExprStmt of a StringLit.
 	ExprBody    Expr        // The concise body of an arrow, or the initializer of a field.
-	Strict      bool        // Set from the body's directives on, which also apply to the name and parameters.
+	Strict      bool        // By the enclosing code or the body's directives, which also apply to the name and parameters.
 	// SimpleParams is IsSimpleParameterList, which is false when a parameter has a pattern, a default or rest.
 	SimpleParams bool
 	Static       bool // A static method, accessor, field initializer or static block.
@@ -88,7 +90,6 @@ const (
 	ElementConstructor
 )
 
-// ClassElement is an element of a class body.
 type ClassElement struct {
 	Span
 
@@ -109,7 +110,6 @@ type PrivateDecl struct {
 	Pos    Pos
 }
 
-// Class is a class declaration or expression.
 type Class struct {
 	Span
 

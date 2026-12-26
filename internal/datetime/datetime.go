@@ -45,10 +45,9 @@ func FieldsOf(tv float64) Fields {
 	}
 }
 
-const (
-	daysPerWeek  = 7
-	firstWeekDay = 4 // 1 January 1970 was a Thursday.
-)
+const daysPerWeek = 7
+
+const firstWeekDay = 4 // 1 January 1970 was a Thursday.
 
 // divide returns the quotient rounded down, and the remainder, which is not negative.
 func divide(a, b int64) (int64, int64) {
@@ -63,11 +62,11 @@ func Day(tv float64) float64 { return math.Floor(tv / millisecondsPerDay) }
 
 func TimeWithinDay(tv float64) float64 { return tv - Day(tv)*millisecondsPerDay }
 
-const (
-	epochYear     = 1970
-	yearsPerCycle = 400 // After this many years the calendar repeats.
-	daysPerCycle  = 146_097
-)
+const epochYear = 1970
+
+const yearsPerCycle = 400 // After this many years the calendar repeats.
+
+const daysPerCycle = 146_097
 
 //nolint:mnd // the numbers of the algorithm
 func dayFromYear(year float64) float64 {
@@ -88,7 +87,7 @@ func yearFromDay(day int64) int64 {
 }
 
 func isLeapYear(year float64) bool {
-	// The conversion to an integer holds no larger year. MakeDay counts the days of such a year elsewhere.
+	// The conversion to an integer holds no larger year.
 	if math.Abs(year) >= 1<<62 {
 		return false
 	}
@@ -115,7 +114,7 @@ func firstDayOfMonth(month int, leap bool) int {
 }
 
 func monthAndDate(dayWithinYear int, leap bool) (int, int) {
-	month := dayWithinYear / 31 //nolint:mnd // the month or the one before it, as no month is longer
+	month := dayWithinYear / 31 //nolint:mnd // a quotient by the longest month is the month or the one before it
 	if dayWithinYear >= firstDayOfMonth(month+1, leap) {
 		month++
 	}
@@ -232,7 +231,7 @@ func TimeClip(time float64) float64 {
 	if !isFinite(time) || math.Abs(time) > maxTimeValue {
 		return math.NaN()
 	}
-	return math.Trunc(time) + 0
+	return math.Trunc(time) + 0 // Adding +0 turns -0 into +0.
 }
 
 func isFinite(n float64) bool { return !math.IsNaN(n) && !math.IsInf(n, 0) }

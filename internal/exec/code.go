@@ -11,11 +11,11 @@ import (
 // State is what exec keeps for one agent.
 type State struct {
 	Hooks                      Hooks
-	moduleAsyncEvaluationCount int // The agent's [[ModuleAsyncEvaluationCount]], initially 0.
+	moduleAsyncEvaluationCount int
 }
 
 // IncrementModuleAsyncEvaluationCount increments the count and returns one more than the specification's result,
-// which keeps 0 for AsyncEvaluationUnset. Only the order of the results matters.
+// which keeps 0 for a module whose order is not set. Only the order of the results matters.
 func (s *State) IncrementModuleAsyncEvaluationCount() int {
 	s.moduleAsyncEvaluationCount++
 	return s.moduleAsyncEvaluationCount

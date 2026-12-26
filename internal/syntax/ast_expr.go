@@ -3,7 +3,6 @@
 
 package syntax
 
-// ThisExpr is this.
 type ThisExpr struct{ Span }
 
 // ArrayLit is an array literal, whose elements are nil for a hole and SpreadElement for a spread.
@@ -38,7 +37,6 @@ type PropertyDefinition struct {
 	Value    Expr
 }
 
-// ObjectLit is an object literal.
 type ObjectLit struct {
 	Span
 
@@ -47,7 +45,6 @@ type ObjectLit struct {
 	trailingComma bool
 }
 
-// ParenExpr is (X).
 type ParenExpr struct {
 	Span
 
@@ -59,7 +56,7 @@ type MemberExpr struct {
 	Span
 
 	Object   Expr
-	Property Node // An IdentifierName, a PrivateIdentifier, or an Expr when Computed.
+	Property Node // An IdentifierName, a PrivateIdentifier, or an expression when computed.
 	Computed bool
 	Optional bool // The access is a link of an optional chain, written with a question mark and a dot.
 }
@@ -72,7 +69,7 @@ type NewExpr struct {
 	Args   []Expr // May hold SpreadElement.
 }
 
-// CallExpr is a call. A direct eval candidate is a call of the unparenthesized name eval that is not optional.
+// CallExpr is a call. A direct eval candidate is a call of the name eval that is not optional.
 type CallExpr struct {
 	Span
 
@@ -85,11 +82,10 @@ type CallExpr struct {
 type SuperProperty struct {
 	Span
 
-	Property Node // An IdentifierName, or an Expr when Computed.
+	Property Node // An IdentifierName, or an expression when computed.
 	Computed bool
 }
 
-// SuperCall is super(Args).
 type SuperCall struct {
 	Span
 
@@ -118,7 +114,6 @@ type ImportCall struct {
 	Options   Expr // May be nil.
 }
 
-// TaggedTemplate is Tag`template`.
 type TaggedTemplate struct {
 	Span
 
@@ -126,10 +121,8 @@ type TaggedTemplate struct {
 	Template *TemplateLit
 }
 
-// NewTarget is new.target.
 type NewTarget struct{ Span }
 
-// ImportMeta is import.meta.
 type ImportMeta struct{ Span }
 
 // UpdateExpr is ++ or -- on the simple assignment target X.
@@ -154,7 +147,6 @@ const (
 	UnaryNot
 )
 
-// UnaryExpr is a unary operator applied to X.
 type UnaryExpr struct {
 	Span
 
@@ -199,7 +191,6 @@ type BinaryExpr struct {
 	X, Y Expr
 }
 
-// PrivateInExpr is #name in X.
 type PrivateInExpr struct {
 	Span
 
@@ -216,7 +207,6 @@ const (
 	LogicalCoalesce
 )
 
-// LogicalExpr is X && Y, X || Y or X ?? Y.
 type LogicalExpr struct {
 	Span
 
@@ -224,7 +214,6 @@ type LogicalExpr struct {
 	X, Y Expr
 }
 
-// ConditionalExpr is Test ? Then : Else.
 type ConditionalExpr struct {
 	Span
 
@@ -236,7 +225,7 @@ type AssignOp uint8
 
 const (
 	AssignSet      AssignOp = iota // The operator =.
-	AssignCompound                 // An operator with =, which AssignExpr.Binary names.
+	AssignCompound                 // An operator with =, whose binary operator the expression holds.
 	AssignAnd                      // The operator &&=.
 	AssignOr                       // The operator ||=.
 	AssignCoalesce                 // The operator ??=.
@@ -253,7 +242,6 @@ type AssignExpr struct {
 	Value  Expr
 }
 
-// SequenceExpr is the comma operator over List.
 type SequenceExpr struct {
 	Span
 
@@ -268,7 +256,6 @@ type YieldExpr struct {
 	Delegate bool
 }
 
-// AwaitExpr is await X.
 type AwaitExpr struct {
 	Span
 

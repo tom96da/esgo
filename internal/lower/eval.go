@@ -43,10 +43,9 @@ func DirectEvalContext(site *ir.DirectEval) *EvalContext {
 	return ctx
 }
 
-// IndirectEvalContext returns the context of an indirect eval.
 func IndirectEvalContext() *EvalContext { return &EvalContext{VarEnv: -1, FuncKind: ir.FuncScript} }
 
-// Options returns the options that parse and analyze eval code in ctx. The caller adds the features.
+// Options returns the options that parse and analyze eval code in ctx, without the features.
 func (ctx *EvalContext) Options() (syntax.Options, scope.Options) {
 	parse := syntax.Options{Strict: ctx.Strict}
 	analyze := scope.Options{Eval: true, Strict: ctx.Strict}
@@ -96,7 +95,7 @@ func outerUninit(kind ir.LocalKind) bool {
 	return false
 }
 
-// Eval lowers eval code that Analyze analyzed with the options of ctx.
+// Eval lowers eval code whose scopes are analyzed with the options of ctx.
 func Eval(info *scope.Info, ctx *EvalContext) *ir.Eval {
 	l := newLowerer(info)
 	l.eval = ctx
@@ -204,7 +203,7 @@ func (l *lowerer) visibleIndex(name string, kind ir.LocalKind) int {
 }
 
 // outerRef returns the reference from the current function to the visible binding i of eval code, which the eval
-// body captures by name and functions nested in it capture from their parents.
+// body captures by its index and functions nested in it capture from their parents.
 func (l *lowerer) outerRef(i int) ir.Ref {
 	local := l.outer[i]
 	if local == nil {

@@ -11,40 +11,43 @@ import (
 )
 
 const (
-	exponentFrom     = 21      // Number::toString uses an exponent from 1e21 on.
-	smallFrom        = -6      // Number::toString uses an exponent below 1e-6.
-	exactIntegerTop  = 1 << 53 // The integers up to this are exact doubles.
+	exponentFrom = 21 // Number::toString uses an exponent from 1e21 on.
+	smallFrom    = -6 // Number::toString uses an exponent below 1e-6.
+)
+
+const exactIntegerTop = 1 << 53 // The integers up to this are exact doubles.
+
+const (
 	two32            = 1 << 32
 	numberBufferSize = 32
 	digitsBufferSize = 24
 	float64Bits      = 64
 	mantissaBits     = 53
-	minExponent      = -1074 // The exponent of the mantissa as an integer in the smallest doubles.
-	gapShift         = 2     // Scales a mantissa so that a quarter of the gap between two doubles is an integer.
-	halfGap          = 1 << (gapShift - 1)
 )
+
+const minExponent = -1074 // The exponent of the mantissa as an integer in the smallest doubles.
+
+const gapShift = 2 // Scales a mantissa so that a quarter of the gap between two doubles is an integer.
+
+const halfGap = 1 << (gapShift - 1)
 
 // MaxSafeInteger is 2^53 - 1, the largest integer n for which n + 1 is exact.
 const MaxSafeInteger = exactIntegerTop - 1
 
 const shiftMask = 31 // A shift count takes the low five bits of its operand.
 
-// NumberLeftShift is Number::leftShift.
 func NumberLeftShift(x, y float64) float64 {
 	return float64(ToInt32(x) << (ToUint32(y) & shiftMask))
 }
 
-// NumberSignedRightShift is Number::signedRightShift.
 func NumberSignedRightShift(x, y float64) float64 {
 	return float64(ToInt32(x) >> (ToUint32(y) & shiftMask))
 }
 
-// NumberUnsignedRightShift is Number::unsignedRightShift.
 func NumberUnsignedRightShift(x, y float64) float64 {
 	return float64(ToUint32(x) >> (ToUint32(y) & shiftMask))
 }
 
-// NumberToString returns Number::toString(f) in base 10.
 func NumberToString(num float64) String {
 	var buf [numberBufferSize]byte
 	b := AppendNumber(buf[:0], num)
@@ -71,7 +74,8 @@ func NumberToStringRadix(num float64, radix int) String {
 		num = -num
 	}
 	if num < exactIntegerTop && num == math.Trunc(num) {
-		b = strconv.AppendInt(b, int64(num), radix) // No other integer reads as num, so that its own digits are the fewest.
+		// Avoids the search for the fewest digits, as an integer's own digits are the fewest.
+		b = strconv.AppendInt(b, int64(num), radix)
 	} else {
 		b = appendFewestDigits(b, num, radix)
 	}
@@ -161,7 +165,6 @@ func appendFewestDigits(b []byte, num float64, radix int) []byte {
 	}
 }
 
-// AppendNumber appends Number::toString(num) in base 10 to dst.
 func AppendNumber(dst []byte, num float64) []byte {
 	if num == math.Trunc(num) && num >= -exactIntegerTop && num <= exactIntegerTop {
 		return strconv.AppendInt(dst, int64(num), radixDecimal) // Avoids the digit generation for integers. -0 prints as 0.
@@ -182,7 +185,7 @@ func AppendNumber(dst []byte, num float64) []byte {
 	return appendDecimal(dst, digits, point)
 }
 
-// shortestDigits appends the shortest digits that round-trip f to digits, and returns them with the position of the
+// shortestDigits appends the shortest digits that round-trip num to digits, and returns them with the position of the
 // decimal point after the first n digits, as Number::toString's n.
 func shortestDigits(digits []byte, num float64) ([]byte, int) {
 	var buf [numberBufferSize]byte
@@ -229,7 +232,6 @@ func appendDecimal(dst, digits []byte, n int) []byte {
 	return strconv.AppendInt(append(dst, '+'), int64(n-1), radixDecimal)
 }
 
-// ToIntegerOrInfinity returns ToIntegerOrInfinity of the number f.
 func ToIntegerOrInfinity(num float64) float64 {
 	if math.IsNaN(num) || num == 0 {
 		return 0
@@ -237,12 +239,11 @@ func ToIntegerOrInfinity(num float64) float64 {
 	return math.Trunc(num) + 0 // Adding +0 turns -0 into +0.
 }
 
-// ToInt32 returns ToInt32 of the number f.
 func ToInt32(num float64) int32 {
 	if i := int32(num); float64(i) == num {
 		return i
 	}
-	return toInt32Wrapped(num) // Keeps the rare case out of the body that callers inline.
+	return toInt32Wrapped(num) // Avoids inlining the rare case.
 }
 
 func toInt32Wrapped(num float64) int32 {
@@ -253,12 +254,11 @@ func toInt32Wrapped(num float64) int32 {
 	return -int32(^u&math.MaxInt32) - 1 // Wraps u to u - 2^32, which ^u + 1 negates.
 }
 
-// ToUint32 returns ToUint32 of the number num.
 func ToUint32(num float64) uint32 {
 	if u := uint32(num); float64(u) == num {
 		return u
 	}
-	return toUint32Wrapped(num) // Keeps the rare case out of the body that callers inline.
+	return toUint32Wrapped(num) // Avoids inlining the rare case.
 }
 
 func toUint32Wrapped(num float64) uint32 {

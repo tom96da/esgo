@@ -112,7 +112,7 @@ func (cp *compiler) callee(target ir.Expr) func(frm *frame) (value.Value, value.
 
 func (cp *compiler) call(node *ir.Call) expr {
 	args := cp.args(node.Args)
-	name := node.SourceName
+	name := node.SourceName // Avoids a read through the node at each evaluation.
 	if node.This != nil {
 		this, f := cp.expr(node.This), cp.expr(node.Callee)
 		return func(frm *frame) value.Value {
@@ -136,7 +136,7 @@ func callWith(frm *frame, f, this value.Value, args *argList, name string) value
 		es.ThrowNotCallable(a, name, "", f)
 	}
 	var v value.Value
-	if fn := es.FunctionOf(o); fn != nil {
+	if fn := es.FunctionOf(o); fn != nil { // Avoids the call through the kind for a function object.
 		v = fn.Code.CallN(a, fn, this, list)
 	} else {
 		v = o.Kind().Call(a, o, this, list)
@@ -146,6 +146,7 @@ func callWith(frm *frame, f, this value.Value, args *argList, name string) value
 }
 
 func (cp *compiler) newExpr(node *ir.New) expr {
+	// Avoids a read through the node at each evaluation.
 	callee, args, name := cp.expr(node.Callee), cp.args(node.Args), node.SourceName
 	return func(frm *frame) value.Value {
 		a := frm.agent

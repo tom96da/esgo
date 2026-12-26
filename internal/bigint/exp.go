@@ -5,10 +5,10 @@ package bigint
 
 import "math/big"
 
-// Exp returns x^exponent for an exponent not negative, squaring and multiplying from its top bit down.
+// Exp returns x^exponent for an exponent not negative.
 func Exp(x *big.Int, exponent int, poll func()) *big.Int {
 	if shift := x.BitLen() - 1; shift > 0 && int(x.TrailingZeroBits()) == shift {
-		// A power of two raises to a shift.
+		// Avoids the multiplications for a power of two.
 		r := new(big.Int).Lsh(big.NewInt(1), uint(shift*exponent))
 		if x.Sign() < 0 && exponent&1 != 0 {
 			r.Neg(r)

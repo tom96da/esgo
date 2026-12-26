@@ -3,13 +3,9 @@
 
 package syntax
 
-// The tree keeps the source's shape. Parentheses stay as ParenExpr, because they decide assignment targets, delete,
-// optional chains, and whether the nullish operator mixes with && and ||. An Identifier is only a reference or a
-// binding. A property name written as a name is an IdentifierName, a label is a string, and a private name is a
-// PrivateIdentifier. A pattern of a declaration, a parameter or a catch clause binds, and a pattern of an assignment
-// or of a for-in or for-of head without a declaration assigns, where a MemberExpr may also appear.
+// The tree keeps the source's shape. Parentheses stay as nodes of their own, because they decide assignment targets,
+// optional chains, and whether the nullish operator mixes with && and ||.
 
-// Node is what every node of the tree implements.
 type Node interface {
 	GetSpan() Span
 }
@@ -51,9 +47,9 @@ type ModuleRequest struct {
 
 // ImportEntry is an ImportEntry Record.
 type ImportEntry struct {
-	ModuleRequest int    // An index into Program.ModuleRequests.
+	ModuleRequest int    // An index into the module requests of the program.
 	ImportName    string // Empty for a namespace import.
-	Namespace     bool   // The import name is namespace-object, as import * as ns makes.
+	Namespace     bool   // The import name is namespace, as import * as ns makes.
 	LocalName     string
 	Pos           Pos
 }
@@ -61,9 +57,9 @@ type ImportEntry struct {
 // ExportEntry is an ExportEntry Record.
 type ExportEntry struct {
 	ExportName    string // Absent for a star export.
-	ModuleRequest int    // An index into Program.ModuleRequests, and -1 for a local export.
+	ModuleRequest int    // An index into the module requests of the program, and -1 for a local export.
 	ImportName    string // Set for an indirect export of a name.
-	Namespace     bool   // The import name is all, as export * as ns from makes.
+	Namespace     bool   // The import name is namespace, as export * as ns from makes.
 	Star          bool   // The import name is all-but-default, as export * from makes, and there is no export name.
 	LocalName     string // Set for a local export.
 	Pos           Pos
@@ -98,10 +94,8 @@ type ModuleExportName struct {
 	IsString bool
 }
 
-// NullLit is null.
 type NullLit struct{ Span }
 
-// BooleanLit is true or false.
 type BooleanLit struct {
 	Span
 
@@ -122,14 +116,13 @@ type BigIntLit struct {
 	Raw string // The source text, which may have a base prefix and numeric separators, with the n.
 }
 
-// StringLit is a string literal.
 type StringLit struct {
 	Span
 
 	Value string // The SV as WTF-8.
 }
 
-// RegExpLit is a regular expression literal, whose pattern and flags the parser validated.
+// RegExpLit is a regular expression literal, whose pattern and flags are valid.
 type RegExpLit struct {
 	Span
 
@@ -164,7 +157,6 @@ func DirectEvalCallee(call *CallExpr) (*Identifier, bool) {
 	return id, true
 }
 
-// Unparen strips the parentheses around e.
 func Unparen(e Expr) Expr {
 	for {
 		p, ok := e.(*ParenExpr)

@@ -9,11 +9,8 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// A statement that suspends returns ctlSuspend, and each statement around it records where it stands on the way
-// out. Resuming runs the body again with the activation's resuming flag set, and each statement takes its position
-// back on the way in and enters the child there, skipping scope entries and loop heads, down to the suspension,
-// which clears the flag.
-
+// resumableStmt compiles s for resuming. A statement whose child suspends records where it stands, and takes that
+// place back when the activation resumes.
 func (cp *compiler) resumableStmt(s ir.Stmt) stmt {
 	switch node := s.(type) {
 	case *ir.Block:
@@ -43,7 +40,7 @@ func (cp *compiler) resumableStmt(s ir.Stmt) stmt {
 	panic("interp: a statement of an unknown kind")
 }
 
-// rexpr is a suspension, which gives the value it resumes with, or a ctl other than ctlNormal.
+// rexpr is a suspension, which gives the value it resumes with, or a control that leaves it.
 type rexpr func(frm *frame) (value.Value, ctl)
 
 func (cp *compiler) suspensionStmt(e ir.Expr) stmt {
@@ -128,8 +125,6 @@ const (
 	phaseAwaitReturn
 )
 
-// asyncYield is a yield in an async generator, which awaits its operand, yields, and awaits the value of a return
-// that resumes it.
 func asyncYield(arg expr) rexpr {
 	return func(frm *frame) (value.Value, ctl) {
 		act := frm.act
@@ -299,7 +294,6 @@ func (state finState) finish(frm *frame, f ctl) ctl {
 	return state.c
 }
 
-// resumableCatch returns the catch block of a try statement whose parts suspend.
 func (cp *compiler) resumableCatch(s *ir.Try) func(frm *frame, thrown value.Value) ctl {
 	if !ir.Suspends(s.Catch) {
 		return cp.catchBlock(s)

@@ -26,7 +26,7 @@ func (k FuncKind) IsTop() bool { return k == FuncScript || k == FuncModule || k 
 type Function struct {
 	Meta
 
-	End  Pos // The end of the source text, for Function.prototype.toString.
+	End  Pos // The end of the source text of the function.
 	ID   int // Unique within its unit.
 	Name string
 	Kind FuncKind
@@ -45,7 +45,8 @@ type Function struct {
 	Locals   []*Local  // Every local of the frame, in slot order.
 	Captures []Capture // The free variables, in the order closures copy them.
 
-	// The special bindings are nil when unused, and always in an arrow, which captures those of its surroundings.
+	// The special bindings are nil when unused. An arrow has no this, new.target, home object or arguments of its
+	// own, and captures those of its surroundings.
 	This            *Local
 	NewTarget       *Local
 	HomeObject      *Local

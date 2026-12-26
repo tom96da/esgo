@@ -11,12 +11,10 @@ import (
 	"time"
 )
 
-const (
-	percent    = 100
-	leastShare = 0.5 // The percentage under which a stage is left out, as it would read as 0 %.
-)
+const percent = 100
 
-// stages are the parts of the time that a case takes.
+const leastShare = 0.5 // The percentage under which a stage is left out, as it would read as 0 %.
+
 type stages struct {
 	Load  time.Duration `json:"load,omitempty"`  // Reading the test and its harness files.
 	Setup time.Duration `json:"setup,omitempty"` // What the engine does before the test's own code.

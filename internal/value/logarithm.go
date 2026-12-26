@@ -5,21 +5,17 @@ package value
 
 import "math"
 
-// The natural logarithm and the exponential function, each from a table and a short series, with more digits than a
-// number holds. Avoids the functions of math, which lose digits and overflow early.
-//
-// A conversion to float64 rounds a product. Keeps Go from fusing it with the sums that take its rounding error,
-// which it does on some processors.
+const smallestNormal = 0x1p-1022 // The smallest number with all the bits of its mantissa.
 
 const (
-	smallestNormal = 0x1p-1022 // The smallest number with all the bits of its mantissa.
-	tableBits      = 7
-	tableSize      = 1 << tableBits
-	intervalBits   = mantissaBits - 1 - tableBits
-	firstRest      = 0x3fe6<<48 + 1<<44 // The bits of the least rest, which put 1 in the middle of an interval.
+	tableBits    = 7
+	tableSize    = 1 << tableBits
+	intervalBits = mantissaBits - 1 - tableBits
 )
 
-// Exp returns the exponential function of n.
+const firstRest = 0x3fe6<<48 + 1<<44 // The bits of the least rest, which put 1 in the middle of an interval.
+
+// Exp avoids the function of package math, which loses digits and overflows early.
 func Exp(n float64) float64 {
 	const limit = 800 // Beyond the logarithms of all numbers.
 	if !(math.Abs(n) < limit) {
@@ -29,7 +25,7 @@ func Exp(n float64) float64 {
 	return power.scale(exp)
 }
 
-// Log returns the natural logarithm of n.
+// Log avoids the function of package math, which loses digits.
 func Log(n float64) float64 {
 	if !(n > 0) || math.IsInf(n, 1) {
 		return math.Log(n)
@@ -37,7 +33,6 @@ func Log(n float64) float64 {
 	return logarithm(n).high
 }
 
-// Log10 returns the logarithm of n to base 10.
 func Log10(n float64) float64 {
 	if !(n > 0) || math.IsInf(n, 1) {
 		return math.Log(n)
@@ -45,7 +40,6 @@ func Log10(n float64) float64 {
 	return logarithm(n).times(doubled{high: log10EHigh, low: log10ELow}).high
 }
 
-// Log2 returns the logarithm of n to base 2.
 func Log2(n float64) float64 {
 	if !(n > 0) || math.IsInf(n, 1) {
 		return math.Log(n)
@@ -65,7 +59,7 @@ func logarithm(n float64) doubled {
 	exp := float64(int64(offset) >> (mantissaBits - 1))
 	rest := math.Float64frombits(firstRest + offset&(1<<(mantissaBits-1)-1))
 	entry := &logTable[offset>>intervalBits%tableSize]
-	product := float64(rest * entry.inverse)
+	product := float64(rest * entry.inverse) // Keeps the product from being fused with a sum.
 	lost := math.FMA(rest, entry.inverse, -product)
 	r := product - 1 + lost
 	rLow := lost - (r - (product - 1))
@@ -79,8 +73,8 @@ func logarithm(n float64) doubled {
 	tail := float64(r * r * r * series)
 	start := float64(exp*ln2High) + entry.high
 	sum := start + r
-	minusHalf := -r / 2 //nolint:mnd // a half
-	square := float64(minusHalf * r)
+	minusHalf := -r / 2              //nolint:mnd // a half
+	square := float64(minusHalf * r) // Keeps the product from being fused with a sum.
 	high := sum + square
 	low := start - sum + r + (float64(exp*ln2Low) + entry.low) + math.FMA(minusHalf, r, -square) +
 		(sum - high + square) + (rLow - float64(r*rLow)) + tail
@@ -108,14 +102,14 @@ func exponential(x, xLow float64) (doubled, int) {
 type doubled struct{ high, low float64 }
 
 func (a doubled) times(b doubled) doubled {
-	product := float64(a.high * b.high)
+	product := float64(a.high * b.high) // Keeps the product from being fused with a sum.
 	rest := math.FMA(a.high, b.high, -product) + float64(a.high*b.low) + float64(a.low*b.high)
 	high := product + rest
 	return doubled{high: high, low: rest - (high - product)}
 }
 
 func (a doubled) squared() doubled {
-	product := float64(a.high * a.high)
+	product := float64(a.high * a.high) // Keeps the product from being fused with a sum.
 	rest := math.FMA(a.high, a.high, -product) + float64((a.high+a.high)*a.low)
 	high := product + rest
 	return doubled{high: high, low: rest - (high - product)}

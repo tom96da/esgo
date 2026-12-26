@@ -6,7 +6,7 @@ package syntax
 import "github.com/tom96da/esgo/internal/chars"
 
 // privateScope holds the private names that a class body declares and the references to private names in it, which
-// AllPrivateIdentifiersValid checks once the body ends.
+// are checked once the body ends.
 type privateScope struct {
 	declared   map[string]privateDeclared
 	references []privateReference
@@ -23,7 +23,7 @@ type privateReference struct {
 	pos  Pos
 }
 
-// enterEvalPrivateNames makes the private names visible at a direct eval the outermost private scope.
+// enterEvalPrivateNames enters the private names that are visible at a direct eval as the outermost private scope.
 func (p *parser) enterEvalPrivateNames(names []string) {
 	if len(names) == 0 {
 		return

@@ -1,8 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-// Package irnorm rewrites generators, async functions and modules with top-level await into the normal form for
-// suspension points, in which every Yield and Await stands at statement level.
+// Package irnorm brings the Core IR into the normal form, in which every Yield and Await stands at statement level.
 package irnorm
 
 import (
@@ -58,7 +57,6 @@ func Function(function *ir.Function) {
 	function.Body.List = n.stmtList(function.Body.List)
 }
 
-// normer rewrites one function.
 type normer struct {
 	f        *ir.Function
 	asyncGen bool
@@ -69,7 +67,7 @@ type normer struct {
 	top    int
 	floor  int
 	mine   map[*ir.Local]bool // The temporaries of the rewrite, whose reads are free of effects.
-	memo   map[ir.Expr]bool
+	memo   map[ir.Expr]bool   // Avoids walking a subtree again to learn whether it suspends.
 	nextID int
 	out    []ir.Stmt
 }

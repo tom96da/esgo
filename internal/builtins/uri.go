@@ -78,7 +78,6 @@ func (globalFunctions) encodeURIComponent(a *es.Agent, args []value.Value) value
 	return encode(a, es.ToString(a, es.Argument(args, 0)), encodeURIComponentUnescapedSet)
 }
 
-// encode is Encode.
 func encode(a *es.Agent, s value.String, unescapedSet *[utf8.RuneSelf]bool) value.Value {
 	var builder value.Builder
 	if units, ok := s.Latin1(); ok { // Avoids converting Latin-1 text to UTF-16.

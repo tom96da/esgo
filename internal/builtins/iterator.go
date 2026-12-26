@@ -21,7 +21,6 @@ const (
 	iterateEntries
 )
 
-// iteratorConstructor is the Iterator constructor, whose functions do not read their this value.
 type iteratorConstructor struct{}
 
 var iteratorBuiltin = es.BuiltinClass{
@@ -102,7 +101,6 @@ type wrappedIteratorObject struct {
 
 var wrappedIteratorKind = &es.ObjectKind{Name: "Wrapped Iterator"}
 
-// asWrappedIterator returns the wrapped iterator in v, and false when v is none.
 func asWrappedIterator(_ *es.Agent, v value.Value) (*wrappedIteratorObject, bool) {
 	return es.OfKind[wrappedIteratorObject](v, wrappedIteratorKind)
 }
@@ -280,7 +278,6 @@ func (recv iteratorPrototype) dispose(a *es.Agent, _ []value.Value) value.Value 
 	return value.Undefined()
 }
 
-// iterator is the Symbol.iterator method, which makes an iterator iterable.
 func (recv iteratorPrototype) iterator(*es.Agent, []value.Value) value.Value { return recv.this }
 
 func (iteratorPrototype) toStringTag(*es.Agent) value.Value { return goValue("Iterator") }
@@ -339,7 +336,6 @@ func (recv asyncIteratorPrototype) asyncDispose(a *es.Agent, _ []value.Value) va
 	return capability.Promise.Value()
 }
 
-// asyncIterator is the Symbol.asyncIterator method of %AsyncIteratorPrototype%, which makes an async iterator iterable.
 func (recv asyncIteratorPrototype) asyncIterator(_ *es.Agent, _ []value.Value) value.Value {
 	return recv.this
 }
@@ -426,7 +422,6 @@ func callWithOptional(a *es.Agent, f, this value.Value, args []value.Value) valu
 	return es.Call(a, f, this)
 }
 
-// asyncFromSyncIteratorContinuation takes Go functions as its reactions, as no program reaches them.
 func asyncFromSyncIteratorContinuation(
 	a *es.Agent, result *es.Object, capability *es.PromiseCapability, rec *es.IteratorRecord, closeOnRejection bool,
 ) {
@@ -439,6 +434,7 @@ func asyncFromSyncIteratorContinuation(
 		}
 		a.Throw(thrown.Value)
 	}
+	// Avoids function objects for the reactions, which no program reaches.
 	es.PerformPromiseThenNative(a, wrapper,
 		func(a *es.Agent, v value.Value) {
 			es.Call(a, capability.Resolve, value.Undefined(), es.CreateIteratorResultObject(a, v, done).Value())

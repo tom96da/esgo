@@ -110,11 +110,12 @@ func Bool(b bool) Value {
 	return False()
 }
 
-// Number requires that a NaN f has no payload, which holds for every NaN that arithmetic makes from such operands.
+// Number requires that the bits of a NaN f lie below 0xFFFE000000000000, where the tags of the other kinds begin, which
+// holds for every NaN that arithmetic makes from such operands.
 func Number(f float64) Value { return Value{n: f} }
 
 // NumberFromBits turns every NaN into the canonical NaN, as a NaN with a payload could reach the tag range through a
-// sign change. Bits from outside, such as typed-array elements, enter through it.
+// sign change.
 func NumberFromBits(b uint64) Value {
 	f := math.Float64frombits(b)
 	if math.IsNaN(f) {

@@ -29,7 +29,8 @@ const (
 )
 
 // Module is a Source Text Module Record or a Synthetic Module Record, with the fields of the specification's tables in
-// their order, apart from the host data, which comes with the host.
+// their order and the tier's record next to the code. The fields that parsing fixes, such as [[RequestedModules]] and
+// [[HasTLA]], are in the IR of the code, and the host data comes with the host.
 type Module struct {
 	Realm *es.Realm
 	// Environment holds the bindings by the stable keys of the IR. An import binding is the exporter's own cell, so
@@ -40,8 +41,9 @@ type Module struct {
 	Status           Status
 	EvaluationError  *es.Throw
 	DFSAncestorIndex int
-	LoadedModules    []*Module // By the index of the request in Code.Requests, filled as the loads finish.
-	CycleRoot        *Module
+	// By the index of the request in the requested modules of the code, filled as the loads finish.
+	LoadedModules []*Module
+	CycleRoot     *Module
 	// AsyncEvaluationOrder is AsyncEvaluationUnset, AsyncEvaluationDone or a count that orders the modules whose
 	// evaluation is asynchronous.
 	AsyncEvaluationOrder     int
@@ -57,8 +59,7 @@ type Module struct {
 	EvaluationSteps func(mod *Module)
 }
 
-// NewModule returns the record of code in the realm r, with the cells of its own bindings. Its imports are bound by
-// Link.
+// NewModule returns the record of code in the realm r, with the cells of its own bindings.
 func NewModule(code *ir.Module, r *es.Realm) *Module {
 	mod := &Module{
 		Realm: r, Environment: map[string]*es.Cell{}, Status: StatusNew, ECMAScriptCode: code,
@@ -77,7 +78,6 @@ func NewModule(code *ir.Module, r *es.Realm) *Module {
 	return mod
 }
 
-// HasTLA is the [[HasTLA]] field.
 func (mod *Module) HasTLA() bool { return mod.ECMAScriptCode.HasTopLevelAwait() }
 
 // isCyclic reports whether mod is a cyclic module record, which every source text module is and no synthetic one.
@@ -85,8 +85,8 @@ func (mod *Module) isCyclic() bool { return mod.ECMAScriptCode != nil }
 
 // Tier makes the function objects that module code needs.
 type Tier interface {
-	// Instantiate creates the function object of the declaration fn of the module m.
+	// Instantiate creates the function object of the declaration function of the module mod.
 	Instantiate(a *es.Agent, mod *Module, function *ir.Function) *es.Function
-	// ExecuteModule runs the body of m, which throws when capability is nil, and settles capability otherwise.
+	// ExecuteModule runs the body of mod, which throws when capability is nil, and settles capability otherwise.
 	ExecuteModule(a *es.Agent, mod *Module, capability *es.PromiseCapability)
 }

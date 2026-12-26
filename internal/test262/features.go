@@ -33,7 +33,6 @@ type catalog struct {
 	isProposal map[string]bool
 }
 
-// readCatalog reads the features.txt at the root of a Test262 checkout.
 func readCatalog(root string) (*catalog, error) {
 	file := filepath.Join(root, "features.txt")
 	b, err := os.ReadFile(file)

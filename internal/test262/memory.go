@@ -10,7 +10,6 @@ import (
 
 const mebi = 1 << 20
 
-// formatSize formats a number of bytes in MiB.
 func formatSize(n uint64) string { return fmt.Sprintf("%.0f MiB", float64(n)/mebi) }
 
 // heldMemory returns the memory that the Go runtime of this process holds, which is what it mapped and has not

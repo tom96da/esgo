@@ -49,7 +49,7 @@ type ModuleBinding struct {
 
 // ImportEntry is an ImportEntry Record, whose local name is the key of the binding that holds it.
 type ImportEntry struct {
-	ModuleRequest int    // An index into Module.Requests.
+	ModuleRequest int    // An index into the requested modules of the module.
 	ImportName    string // Empty for a namespace import.
 	Namespace     bool   // An import of the whole namespace, as import * as ns makes.
 }
@@ -71,9 +71,9 @@ type Module struct {
 	LocalExports     []ExportEntry // They never name an import cell, whose export is an indirect export instead.
 	IndirectExports  []ExportEntry
 	StarExports      []int      // The request indexes of export * from.
-	Funcs            []FuncInit // The hoisted function declarations, whose targets are RefCell.
+	Funcs            []FuncInit // The hoisted function declarations, whose targets are cells.
 	Templates        []*Template
-	Body             *Function // A FuncModule, which is async when it has top-level await.
+	Body             *Function // The function of the module, async when the module has top-level await.
 
 	byKey map[string]*ModuleBinding // Avoids a search of the bindings for each reference.
 }
@@ -91,7 +91,6 @@ func (m *Module) AddBinding(b *ModuleBinding) {
 
 func (m *Module) Binding(k string) *ModuleBinding { return m.byKey[k] }
 
-// Eval is eval code.
 type Eval struct {
 	File        string
 	Strict      bool
@@ -100,8 +99,8 @@ type Eval struct {
 	Funcs       []FuncInit // The functions to initialize, whose targets resolve into the variable environment.
 	AnnexBNames []string   // Functions in blocks made variables where the environment allows (B.3.2).
 	Templates   []*Template
-	Body        *Function // A FuncEval, whose captures are the bindings of DirectEval.Visible that Outer names.
-	Outer       []int     // For each capture of Body, the index in DirectEval.Visible of the binding it captures.
+	Body        *Function // The function of the eval code. It captures bindings visible at the direct eval.
+	Outer       []int     // For each capture of the function, the index of its binding among those visible.
 }
 
 func (*Script) unit() {}

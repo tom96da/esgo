@@ -5,8 +5,7 @@ package es
 
 import "github.com/tom96da/esgo/internal/value"
 
-// WeakCollection is a [[WeakMapData]], or a [[WeakSetData]], whose values mean nothing. It is a field of the object
-// that has it.
+// WeakCollection is a [[WeakMapData]], or a [[WeakSetData]], whose values mean nothing.
 type WeakCollection struct {
 	keys *value.WeakKeys // Nil before the first entry.
 	// The values that are here and not with their keys, by the index of the key, where +0 stands for none. It is nil
@@ -18,7 +17,6 @@ type WeakCollection struct {
 	wellKnown map[*value.Atom]value.Value
 }
 
-// CanBeHeldWeakly is CanBeHeldWeakly.
 func CanBeHeldWeakly(a *Agent, v value.Value) bool {
 	return v.IsObject() || v.IsSymbol() && KeyForSymbol(a, v.Symbol()).IsUndefined()
 }
@@ -55,7 +53,7 @@ func (data *WeakCollection) Get(a *Agent, k value.Value) (value.Value, bool) {
 	return entry.V, true
 }
 
-// Set gives the key k, for which CanBeHeldWeakly is true, the value val.
+// Set gives the key k, which can be held weakly, the value val.
 func (data *WeakCollection) Set(a *Agent, k, val value.Value) {
 	if k.IsSymbol() && k.Symbol().IsWellKnown() {
 		if data.wellKnown == nil {

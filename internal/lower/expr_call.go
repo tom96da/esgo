@@ -114,7 +114,7 @@ func (l *lowerer) superCall(e *syntax.SuperCall) ir.Expr {
 
 // chain lowers the links of an optional chain from the inside out. The continuation k receives the reference of the
 // link node and returns what the rest of the chain makes of it. An optional link that finds undefined or null stops
-// the whole chain with undefined.
+// the whole chain with undefined, or with true under delete.
 func (l *lowerer) chain(node syntax.Expr, stop func(bool, ir.Pos) *ir.Lit, k func(ir.Expr) ir.Expr) ir.Expr {
 	p := pos(node)
 	switch link := node.(type) {
@@ -132,7 +132,7 @@ func (l *lowerer) chain(node syntax.Expr, stop func(bool, ir.Pos) *ir.Lit, k fun
 	return k(l.expr(node))
 }
 
-// stopIfNullish stores x in t and gives undefined when it is undefined or null, and rest otherwise.
+// stopIfNullish stores x in t and gives what stop gives when it is undefined or null, and rest otherwise.
 func (l *lowerer) stopIfNullish(
 	t *ir.Local, x ir.Expr, rest func() ir.Expr, stop func(bool, ir.Pos) *ir.Lit, p ir.Pos,
 ) ir.Expr {

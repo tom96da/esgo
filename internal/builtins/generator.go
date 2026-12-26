@@ -125,8 +125,7 @@ func (recv asyncGeneratorPrototype) throw(a *es.Agent, args []value.Value) value
 	return capability.Promise.Value()
 }
 
-// asyncGeneratorValidate is AsyncGeneratorValidate with IfAbruptRejectPromise, and reports whether the this value is
-// right.
+// asyncGeneratorValidate rejects capability instead of throwing, and reports whether the this value is right.
 func (recv asyncGeneratorPrototype) asyncGeneratorValidate(
 	a *es.Agent, capability *es.PromiseCapability,
 ) (*es.Generator, bool) {

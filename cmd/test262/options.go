@@ -32,13 +32,11 @@ const defaultRoot = "testdata/test262"
 // defaultTimeout is long enough that a case which reaches it is taken for stuck rather than slow.
 const defaultTimeout = 5 * time.Second
 
-// The reporters.
 const (
 	reporterDefault = "default"
 	reporterJSON    = "json"
 )
 
-// The pools.
 const (
 	poolProcess   = "process"
 	poolGoroutine = "goroutine"
@@ -70,8 +68,7 @@ func parseOptions(args []string) (*options, error) {
 		maxWorkers: runtime.GOMAXPROCS(0), timeout: defaultTimeout, pool: poolProcess, reporter: reporterDefault,
 	}
 	flags := flag.NewFlagSet(programName(), flag.ContinueOnError)
-	// The caller prints the error and the usage.
-	flags.SetOutput(io.Discard)
+	flags.SetOutput(io.Discard) // Keeps the flags from printing the error, which is returned.
 	flags.StringVar(&opts.root, "test262", defaultRoot, "the Test262 checkout in `dir`")
 	flags.Var((*listValue)(&opts.features), "features",
 		"the proposals to enable as `names` separated by commas, and the option may be repeated")
@@ -167,7 +164,6 @@ func (o *options) check(workerMemoryLimitSet bool) error {
 	return nil
 }
 
-// choiceValue is an option with one of the choices as its value.
 type choiceValue struct {
 	value   *string
 	choices []string
@@ -246,7 +242,6 @@ func (v *durationValue) Set(s string) error {
 	return nil
 }
 
-// sizeValue is a size, a number of bytes that may have a unit or be a share of the memory.
 type sizeValue uint64
 
 func (v *sizeValue) String() string { return strconv.FormatUint(uint64(*v), 10) }
@@ -257,7 +252,6 @@ func (v *sizeValue) Set(s string) error {
 	return err
 }
 
-// runnerOptions are the options of the runner that the command line gives.
 func (o *options) runnerOptions() *test262.Options {
 	pool := test262.PoolProcess
 	if o.pool == poolGoroutine {
@@ -275,8 +269,7 @@ func (o *options) runnerOptions() *test262.Options {
 	}
 }
 
-// colorFromEnvironment turns colors off for NO_COLOR and for a dumb terminal. FORCE_COLOR turns them on when it is
-// empty, 1, true, 2 or 3, and off for any other value.
+// colorFromEnvironment lets one setting of FORCE_COLOR serve this runner and the tools of Node.
 func colorFromEnvironment() test262.Color {
 	if _, ok := os.LookupEnv("NO_COLOR"); ok {
 		return test262.ColorOff

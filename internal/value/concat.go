@@ -78,7 +78,6 @@ func Concat(left, right String) (String, bool) {
 	}
 }
 
-// concatCopy copies a and b into a new append buffer with room for capUnits.
 func concatCopy(a, b String, capUnits int) String {
 	latin1 := a.w&b.w&flagLatin1 != 0
 	s, dst := allocAppend(a.Len()+b.Len(), capUnits, latin1)
@@ -88,7 +87,7 @@ func concatCopy(a, b String, capUnits int) String {
 	return s
 }
 
-// ConcatN reports false if the result would be longer than MaxLength. It allocates once for short parts.
+// ConcatN reports false if the result would be longer than the longest string.
 func ConcatN(parts ...String) (String, bool) {
 	if slices.ContainsFunc(parts, func(p String) bool { return p.Len() >= ropeMin }) {
 		var builder Builder // Avoids a copy of a long part, which a chain of calls would repeat.

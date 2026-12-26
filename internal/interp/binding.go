@@ -19,9 +19,9 @@ type binding struct {
 	check    bool // The access checks the temporal dead zone.
 	read     func(frm *frame) value.Value
 	write    func(frm *frame, v value.Value)
-	dynamic  []*binding // For RefDynamic, the with objects and eval variable objects.
-	with     []bool     // For RefDynamic, whether each scope is a with object.
-	fallback *binding   // For RefDynamic, the static fallback.
+	dynamic  []*binding // For a dynamic reference, the with objects and eval variable objects.
+	with     []bool     // For a dynamic reference, whether each scope is a with object.
+	fallback *binding   // For a dynamic reference, the static fallback.
 }
 
 // placeKind is what a binding resolved to, the base of a Reference Record.
@@ -35,11 +35,10 @@ const (
 	placeUnresolvable                  // No binding.
 )
 
-// place is a resolved binding.
 type place struct {
 	kind placeKind
 	obj  *es.Object
-	b    *binding // The static binding for placeStatic.
+	b    *binding // The static binding of a static place.
 }
 
 func (cp *compiler) binding(r ir.Ref) *binding {
@@ -82,7 +81,6 @@ func (*compiler) localAccess(b *binding, slot int, boxed bool) {
 
 func (b *binding) isStatic() bool { return b.read != nil }
 
-// resolveBinding is ResolveBinding.
 func (b *binding) resolveBinding(frm *frame) place {
 	switch b.ref.Kind {
 	case ir.RefGlobal:
@@ -194,7 +192,7 @@ func (b *binding) putAt(frm *frame, p place, val value.Value) {
 	}
 }
 
-// initializeBinding is InitializeBinding, which ends a temporal dead zone without the checks of an assignment.
+// initializeBinding ends a temporal dead zone without the checks of an assignment.
 func (b *binding) initializeBinding(frm *frame, val value.Value) {
 	if b.read != nil {
 		b.write(frm, val)
@@ -209,7 +207,6 @@ func (b *binding) initializeBinding(frm *frame, val value.Value) {
 	b.put(frm, val)
 }
 
-// withBaseObject is the this value of a call through the binding, WithBaseObject of its environment.
 func withBaseObject(p place) value.Value {
 	if p.kind == placeObject {
 		return p.obj.Value()

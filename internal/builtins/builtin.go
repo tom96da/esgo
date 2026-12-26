@@ -21,7 +21,6 @@ var (
 // goValue returns a short Go text of the engine as a string value.
 func goValue(g string) value.Value { return es.GoString(g).Value() }
 
-// newAnonymousFunction is CreateBuiltinFunction for a function without a name, which a built-in makes while it runs.
 func newAnonymousFunction(
 	a *es.Agent, length int, steps es.Behaviour, //nolint:misspell // a name of the specification
 ) value.Value {
@@ -65,18 +64,15 @@ func requireWeakKey(a *es.Agent, k value.Value, role string) {
 	}
 }
 
-// requirePrototype throws TypeError when proto is neither an object nor null. The function called name takes it as a
-// prototype.
+// requirePrototype throws TypeError when proto is neither an object nor null.
 func requirePrototype(a *es.Agent, proto value.Value, name string) {
 	if !proto.IsObject() && !proto.IsNull() {
 		a.ThrowTypeError(es.NotA("the proto of "+name, proto, "an object or null"))
 	}
 }
 
-// tooManyElements is the message for an array whose length would pass 2^53 - 1.
 const tooManyElements = "an array cannot have more than 2^53 - 1 elements"
 
-// throwTooManyElements throws TypeError for an array whose length would pass 2^53 - 1.
 func throwTooManyElements(a *es.Agent) {
 	a.ThrowTypeError(tooManyElements)
 }
@@ -84,7 +80,8 @@ func throwTooManyElements(a *es.Agent) {
 // clamp returns the nearest to n of the numbers from 0 to upper.
 func clamp(n, upper float64) float64 { return min(max(n, 0), upper) }
 
-// toClampedEnd returns the end of a range, which is length when v is undefined and clamped as its start otherwise.
+// toClampedEnd returns the end of a range, which is length when v is undefined, and otherwise v as an integer, counted
+// from the end when negative and clamped to 0 and length.
 func toClampedEnd(a *es.Agent, v value.Value, length float64) float64 {
 	if v.IsUndefined() {
 		return length
@@ -97,7 +94,7 @@ func addString(a *es.Agent, builder *value.Builder, s value.String) {
 	addSubstring(a, builder, s, 0, s.Len())
 }
 
-// addSubstring adds the units of s from i up to but not including j as addString adds a string.
+// addSubstring adds the units of s from i up to but not including j, and throws RangeError once the string is too long.
 func addSubstring(a *es.Agent, builder *value.Builder, s value.String, i, j int) {
 	builder.AddString(s, i, j)
 	if builder.Len() > value.MaxLength {
@@ -105,7 +102,6 @@ func addSubstring(a *es.Agent, builder *value.Builder, s value.String, i, j int)
 	}
 }
 
-// buildString returns the string that builder holds, and throws RangeError past the maximum length.
 func buildString(a *es.Agent, builder *value.Builder) value.String {
 	s, ok := builder.Build()
 	if !ok {
@@ -136,7 +132,6 @@ func sharedUTF16(s value.String) []uint16 {
 	return s.ToUTF16()
 }
 
-// orNull returns obj as a value, which is null for none.
 func orNull(obj *es.Object) value.Value {
 	if obj == nil {
 		return value.Null()

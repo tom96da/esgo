@@ -1,8 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-// Package syntax parses ECMAScript source text into a syntax tree and raises the early errors that need only the
-// grammar.
+// Package syntax parses ECMAScript source text into a syntax tree with the early errors of the grammar.
 package syntax
 
 import (
@@ -42,9 +41,8 @@ type Position struct {
 
 func (p Position) String() string { return strconv.Itoa(p.Line) + ":" + strconv.Itoa(p.Column) }
 
-// Position finds the line and column of an offset. The line terminators are LF, CR, CRLF, LS and PS.
 func (f *File) Position(off Pos) Position {
-	f.once.Do(f.findLines)
+	f.once.Do(f.findLines) // Avoids the table of lines for a text without an error.
 	line := sort.Search(len(f.lines), func(i int) bool { return f.lines[i] > off }) - 1
 	end := min(int(off), len(f.Text))
 	column := 1

@@ -65,7 +65,7 @@ func (in *Interp) runTop(r *es.Realm, code *function, this value.Value, caps []*
 	}
 	frm.release()
 	a.Stack.Release(mark)
-	a.Leave(saved, code.weight)
+	a.Leave(saved, code.weight) // Avoids a defer per call, as the catch of a throw restores the depth and the realm.
 	return result
 }
 
@@ -83,7 +83,7 @@ func (in *Interp) ScriptEvaluation(s *exec.Script) value.Value {
 	a := in.agent
 	saved := a.Enter(r, 1)
 	defs := exec.GlobalDeclarationInstantiation(a, script, r)
-	a.Leave(saved, 1)
+	a.Leave(saved, 1) // Avoids a defer per call, as the catch of a throw restores the depth and the realm.
 	return in.runTop(r, fn, r.GlobalObject().Value(), nil, func(frm *frame) {
 		frm.defs = defs
 		for _, init := range script.Funcs {
@@ -130,7 +130,6 @@ func (in *Interp) createDynamicFunction(
 	return f
 }
 
-// prepareModule prepares the unit of a module record.
 func (in *Interp) prepareModule(m *exec.Module) *unit {
 	if rec, _ := m.Prepared.(*unit); rec != nil {
 		return rec
@@ -142,14 +141,13 @@ func (in *Interp) prepareModule(m *exec.Module) *unit {
 	return rec
 }
 
-// Instantiate creates the function object of a hoisted function declaration of a module.
 func (in *Interp) Instantiate(a *es.Agent, m *exec.Module, src *ir.Function) *es.Function {
 	rec := in.prepareModule(m)
 	saved := a.Enter(m.Realm, 1)
 	f := es.NewFunction(a, m.Realm.Intrinsic(exec.FunctionPrototype(src)), rec.codes.Of(src), m.Realm)
 	es.SetFunctionLength(a, &f.Object, float64(src.Length))
 	exec.FinishFunction(a, f, src, nameValue(src.Name), "")
-	a.Leave(saved, 1)
+	a.Leave(saved, 1) // Avoids a defer per call, as the catch of a throw restores the depth and the realm.
 	return f
 }
 
@@ -168,5 +166,5 @@ func (in *Interp) ExecuteModule(a *es.Agent, m *exec.Module, capability *es.Prom
 	} else {
 		act.step(a, es.CompletionNormal, value.Undefined())
 	}
-	a.Leave(saved, code.weight)
+	a.Leave(saved, code.weight) // Avoids a defer per call, as the catch of a throw restores the depth and the realm.
 }

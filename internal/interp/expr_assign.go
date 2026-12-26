@@ -99,7 +99,7 @@ func (cp *compiler) update(node *ir.Update) expr {
 	if node.Inc {
 		delta = 1
 	}
-	prefix := node.Prefix
+	prefix := node.Prefix // Avoids a read through the node at each evaluation.
 	return func(frm *frame) value.Value {
 		r := ref(frm)
 		old := es.ToNumeric(frm.agent, r.getValue(frm))

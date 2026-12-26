@@ -20,7 +20,7 @@ func (esgo) HostFeatures() []string { return nil }
 
 func (esgo) HasIntl() bool { return false }
 
-// Run runs a test on an agent of its own, so that the tests of the goroutine pool share nothing.
+// Run runs a test on an agent of its own, so that tests that run at once share nothing.
 func (esgo) Run(t *test262.Test) test262.Result {
 	start := time.Now()
 	a := es.NewAgent()
@@ -50,7 +50,6 @@ func (esgo) Run(t *test262.Test) test262.Result {
 	return result
 }
 
-// testHost is the host of one test, with its agent and what the test did.
 type testHost struct {
 	agent   *es.Agent
 	engine  *engine.Engine
@@ -58,7 +57,7 @@ type testHost struct {
 	modules map[moduleKey]*exec.Module
 	paths   map[*exec.Module]string
 	printed []string
-	globals *es.BuiltinObject[*testHost] // A method of it that named the definition would make an initialization cycle.
+	globals *es.BuiltinObject[*testHost]
 }
 
 // body runs the test's own code as a script or, in module mode, as the module of its file.
@@ -113,7 +112,7 @@ func (host *testHost) script(name, text string) *test262.Error {
 	return nil
 }
 
-// thrown describes a thrown value by the name of its constructor and by its own message.
+// thrown describes a thrown value by the name of its constructor, or by the value without one, and by its own message.
 func (host *testHost) thrown(phase test262.Phase, v value.Value) *test262.Error {
 	name := es.DescribeValue(v)
 	if ctor, ok := es.ConstructorName(host.agent, v); ok {

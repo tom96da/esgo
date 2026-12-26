@@ -45,7 +45,6 @@ func (p *parser) parseSubstatement() Stmt {
 	return s
 }
 
-// parseIteration parses a do, while or for statement.
 func (p *parser) parseIteration() Stmt {
 	start := p.tok.start
 	switch {
@@ -190,7 +189,6 @@ func (p *parser) parseLabelled(labels int) Stmt {
 	return &LabelledStmt{Span: p.span(start), Label: name, Body: body}
 }
 
-// isLabelledFunction is IsLabelledFunction.
 func isLabelledFunction(s Stmt) bool {
 	for {
 		l, ok := s.(*LabelledStmt)

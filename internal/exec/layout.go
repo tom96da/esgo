@@ -16,7 +16,6 @@ type Layout struct {
 	Special Specials
 }
 
-// Specials holds the slots of the special bindings of a function.
 type Specials struct {
 	This, NewTarget, Home, Arguments, Self, EvalVars, Completion int
 }

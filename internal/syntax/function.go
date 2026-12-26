@@ -118,7 +118,6 @@ func (p *parser) parseFunctionRest(function *Function) {
 	p.leaveFunction(saved)
 }
 
-// checkDuplicateParameters applies the early error that the bound names of the parameters contain a duplicate.
 func (p *parser) checkDuplicateParameters(names []*Identifier) {
 	seen := make(map[string]struct{}, len(names))
 	for _, id := range names {

@@ -114,7 +114,7 @@ func (s String) CharCodeAt(i int) int {
 	if s.w&(flagRope|flagLatin1) == flagLatin1 && uint(i) < uint(s.w&lengthMask) {
 		return int(*(*byte)(unsafe.Add(s.p, i))) // Avoids flattening and the UTF-16 path for a flat Latin-1 string.
 	}
-	return s.charCodeAtSlow(i)
+	return s.charCodeAtSlow(i) // Avoids inlining the rare path.
 }
 
 func (s String) charCodeAtSlow(i int) int {
@@ -140,7 +140,6 @@ func (s String) CodePointAt(i int) int {
 	return int(c)
 }
 
-// HasAt reports whether t occurs in s at the index i.
 func (s String) HasAt(t String, i int) bool {
 	str, t := s.flat(), t.flat()
 	if i < 0 || t.Len() > str.Len()-i {
@@ -183,13 +182,11 @@ func fillRepeating[T byte | uint16](out, unit []T) {
 	}
 }
 
-// IsWellFormed reports whether s has no lone surrogate.
 func (s String) IsWellFormed() bool {
 	units, ok := s.UTF16()
 	return !ok || nextLone(units, 0) == len(units)
 }
 
-// ToWellFormed returns s with U+FFFD in the place of each lone surrogate.
 func (s String) ToWellFormed() String {
 	if s.IsWellFormed() {
 		return s
@@ -235,7 +232,6 @@ func narrowBytes(u []uint16) []byte {
 	return b
 }
 
-// Equal reports whether a and b have the same code units.
 func Equal(a, b String) bool {
 	if a.p == b.p && a.w == b.w {
 		return true
@@ -246,7 +242,7 @@ func Equal(a, b String) bool {
 	return equalSlow(a, b)
 }
 
-// equalSlow is not inlined, which keeps the comparison loop out of the callers that inline the identity check.
+// equalSlow avoids inlining the comparison loop with the identity check.
 //
 //go:noinline
 func equalSlow(left, right String) bool {
@@ -315,7 +311,7 @@ func equalPrefix(a, b String, n int) int {
 	return i
 }
 
-//nolint:gochecknoglobals // one seed for the process, as atoms are shared by every agent
+//nolint:gochecknoglobals // atoms shared by every agent need one seed for the process
 var hashSeed = maphash.MakeSeed()
 
 const (

@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-// The names of the time zone of the system.
-
 //go:generate go run ./gen -version 49 -out zones.go -windows zones_windows.go
 
 // zone is a time zone of CLDR with the place of its periods.

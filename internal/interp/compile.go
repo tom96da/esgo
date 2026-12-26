@@ -10,7 +10,6 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// compiler compiles the code of one function.
 type compiler struct {
 	in   *Interp
 	fn   *function
@@ -148,13 +147,10 @@ func (e *scopeEntry) enterFuncs(frm *frame) {
 	}
 }
 
-// closure creates the function object of src as a closure of the running code, with the home object home.
 func (frm *frame) closure(src *ir.Function, home *es.Object) *es.Function {
 	return frm.closureWithPrototype(src, frm.agent.Realm().Intrinsic(exec.FunctionPrototype(src)), home)
 }
 
-// closureWithPrototype creates the function object of src as a closure of the running code, with the prototype proto
-// and the home object home.
 func (frm *frame) closureWithPrototype(src *ir.Function, proto, home *es.Object) *es.Function {
 	a := frm.agent
 	fobj := es.NewFunction(a, proto, frm.fn.unit.codes.Of(src), a.Realm())

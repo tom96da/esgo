@@ -113,6 +113,7 @@ func newArguments(a *Agent, list []value.Value, kind *ObjectKind) *arguments {
 	args := &arguments{}
 	InitHeader(a, &args.Object, a.realm.Intrinsic(ObjectPrototype), kind)
 	args.slots = args.inline[:0:inlineSlots]
+	// Avoids the checks of a definition on a new object.
 	args.store(keyLength, DataDescriptor(value.Number(float64(len(list))), AttrWritable|AttrConfigurable), false)
 	dense := make([]value.Value, len(list))
 	copy(dense, list)
@@ -122,8 +123,6 @@ func newArguments(a *Agent, list []value.Value, kind *ObjectKind) *arguments {
 	return args
 }
 
-// CreateUnmappedArgumentsObject returns the arguments object of a strict function or one with a parameter list that
-// is not simple.
 func CreateUnmappedArgumentsObject(a *Agent, list []value.Value) *Object {
 	args := newArguments(a, list, unmappedArgumentsKind)
 	thrower := a.realm.Intrinsic(ThrowTypeError).Value()

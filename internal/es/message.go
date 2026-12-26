@@ -89,7 +89,7 @@ func QuoteKey(k value.Key) string {
 	return Quote(k.Value().Str())
 }
 
-// Quote returns s in double quotes for a message, cut when it is long, with a lone surrogate as U+FFFD.
+// Quote returns s in double quotes for a message, cut when it is long.
 func Quote(s value.String) string {
 	return chars.Quote(quotedPart(s))
 }

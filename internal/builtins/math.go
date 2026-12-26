@@ -14,7 +14,6 @@ import (
 
 // The Math Object (21.3).
 
-// mathFunctions has the functions of Math as its methods.
 type mathFunctions struct{}
 
 var mathBuiltin = es.BuiltinObject[mathFunctions]{
@@ -70,7 +69,6 @@ var mathBuiltin = es.BuiltinObject[mathFunctions]{
 	},
 }
 
-// firstArgumentNumber returns the first argument as a Number.
 func firstArgumentNumber(a *es.Agent, args []value.Value) float64 {
 	return es.ToNumber(a, es.Argument(args, 0))
 }

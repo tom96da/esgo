@@ -13,10 +13,9 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// The methods of RegExp.prototype that the methods of strings call by their symbols (22.2.6), and the RegExp String
-// Iterator Objects (22.2.9).
+// The symbol methods of RegExp.prototype (22.2.6), and RegExp String Iterator Objects (22.2.9).
 
-// maxSplitLimit is 2^32 - 1, the limit of a split without one.
+// maxSplitLimit is the limit of a split that is given none.
 const maxSplitLimit = 1<<32 - 1
 
 // matchFlags is the flags property of a RegExp, with what the methods ask of it.
@@ -35,8 +34,8 @@ func getFlags(a *es.Agent, obj *es.Object) matchFlags {
 	}
 }
 
-// unmodifiedGlobalRegExp returns the RegExp of obj for a method that matches the whole text by flags, when the result
-// of a match reaches no code of a program and the RegExp's own flags make it match as flags do.
+// unmodifiedGlobalRegExp returns the RegExp of obj when the flags property asks for a global match, no match reaches
+// code of a program, and the RegExp's own g, u and v agree with that property.
 func unmodifiedGlobalRegExp(a *es.Agent, obj *es.Object, flags matchFlags) (*regExpObject, bool) {
 	if !flags.global {
 		return nil, false
@@ -45,7 +44,6 @@ func unmodifiedGlobalRegExp(a *es.Agent, obj *es.Object, flags matchFlags) (*reg
 	return re, ok && re.flags&re7es.Global != 0 && flags.unicode == (re.flags&(re7es.Unicode|re7es.UnicodeSets) != 0)
 }
 
-// advancePastEmptyMatch moves the lastIndex of obj past a match that is empty, and returns the text of the match.
 func advancePastEmptyMatch(a *es.Agent, obj, result *es.Object, s value.String, unicode bool) value.String {
 	matched := es.ToString(a, result.Get(a, value.IndexKey(0), result.Value()))
 	if matched.Len() == 0 {
@@ -82,7 +80,7 @@ func (obj regExpPrototype) match(a *es.Agent, args []value.Value) value.Value {
 
 func (obj *regExpObject) matchDirect(a *es.Agent, s value.String) value.Value {
 	var matches []value.Value
-	if text, ok := s.Latin1(); ok {
+	if text, ok := s.Latin1(); ok { // Avoids converting Latin-1 text to UTF-16.
 		view := obj.matcher.Latin1()
 		view.Hooks = re7es.Hooks[byte]{
 			re7.OnCheckpoint(a.SafepointFunc()),
@@ -168,7 +166,7 @@ func (obj *regExpObject) replaceDirect(a *es.Agent, s value.String, replace *rep
 func (obj *regExpObject) replaceTemplateDirect(a *es.Agent, s, template value.String) value.Value {
 	var builder value.Builder
 	text, isLatin1 := s.Latin1()
-	if replacement, ok := template.Latin1(); ok && isLatin1 {
+	if replacement, ok := template.Latin1(); ok && isLatin1 { // Avoids converting Latin-1 text to UTF-16.
 		view := obj.matcher.Latin1()
 		view.Hooks = re7es.Hooks[byte]{
 			re7.OnCheckpoint(a.SafepointFunc()),
@@ -200,7 +198,7 @@ func (obj *regExpObject) replaceTemplateDirect(a *es.Agent, s, template value.St
 
 func (obj *regExpObject) replaceFunctionDirect(a *es.Agent, s value.String, replace *replacer) value.Value {
 	var builder value.Builder
-	if text, ok := s.Latin1(); ok {
+	if text, ok := s.Latin1(); ok { // Avoids converting Latin-1 text to UTF-16.
 		view := obj.matcher.Latin1()
 		view.Hooks = re7es.Hooks[byte]{
 			re7.OnCheckpoint(a.SafepointFunc()),
@@ -245,7 +243,7 @@ func readReplacerArgs[S byte | uint16](a *es.Agent, args re7es.ReplacerArgs[S], 
 	return &matchedText{s: s, matched: stringOf(args.Match), position: args.Offset, captures: captures, groups: groups}
 }
 
-// readMatch reads the result of a match of s, which may be any object, as RegExp.prototype[Symbol.replace] does.
+// readMatch reads the result of a match of s, which may be any object.
 func readMatch(a *es.Agent, result *es.Object, s value.String) *matchedText {
 	length := es.LengthOfArrayLike(a, result)
 	match := &matchedText{s: s, matched: es.ToString(a, result.Get(a, value.IndexKey(0), result.Value()))}
@@ -265,7 +263,7 @@ func readMatch(a *es.Agent, result *es.Object, s value.String) *matchedText {
 
 func (obj regExpPrototype) search(a *es.Agent, args []value.Value) value.Value {
 	s := es.ToString(a, es.Argument(args, 0))
-	// Avoids an array for the match. The steps restore lastIndex, so they show only when it cannot be written.
+	// Avoids an array for the match. A program sees the writes of lastIndex only when it cannot be written.
 	if re, ok := unmodifiedRegExp(a, obj.Object); ok && re.lastIndexWritable(a) {
 		return re.searchDirect(a, s)
 	}
@@ -285,7 +283,7 @@ func (obj regExpPrototype) search(a *es.Agent, args []value.Value) value.Value {
 
 func (obj *regExpObject) searchDirect(a *es.Agent, s value.String) value.Value {
 	var index int
-	if text, ok := s.Latin1(); ok {
+	if text, ok := s.Latin1(); ok { // Avoids converting Latin-1 text to UTF-16.
 		view := obj.matcher.Latin1()
 		view.Hooks = re7es.Hooks[byte]{re7.OnCheckpoint(a.SafepointFunc())}
 		index = view.Search(text)
@@ -297,7 +295,6 @@ func (obj *regExpObject) searchDirect(a *es.Agent, s value.String) value.Value {
 	return value.Number(float64(index))
 }
 
-// lastIndexWritable reports whether a write of lastIndex succeeds.
 func (obj *regExpObject) lastIndexWritable(a *es.Agent) bool {
 	desc, ok := obj.GetOwnProperty(a, keyLastIndex)
 	return ok && desc.Attrs&es.AttrWritable != 0
@@ -370,7 +367,7 @@ func (obj *regExpObject) splitDirect(a *es.Agent, s value.String, limit float64)
 		n = int(limit)
 	}
 	var parts []value.Value
-	if text, ok := s.Latin1(); ok {
+	if text, ok := s.Latin1(); ok { // Avoids converting Latin-1 text to UTF-16.
 		view := obj.matcher.Latin1()
 		view.Hooks = re7es.Hooks[byte]{
 			re7.OnCheckpoint(a.SafepointFunc()),
@@ -400,8 +397,7 @@ func (obj *regExpObject) splitDirect(a *es.Agent, s value.String, limit float64)
 	return es.CreateArrayFromList(a, parts).Value()
 }
 
-// splitterMaking is the Construct of the splitter of a split, whose last part, which no code of a program sees, is
-// left until the splitter is needed.
+// splitterMaking holds a splitter whose object is made only when it is needed. No code of a program sees that step.
 type splitterMaking struct {
 	splitter *es.Object // Nil until it is made.
 	re       *regExpObject
@@ -416,7 +412,7 @@ func startSplitter(a *es.Agent, ctor, obj *es.Object, flags value.String) splitt
 		splitter := es.Construct(a, ctor, []value.Value{obj.Value(), flags.Value()}, nil)
 		return splitterMaking{splitter: es.ObjectOf(splitter)}
 	}
-	isRegExp(a, obj.Value()) // Reads @@match, whose getter may compile the RegExp again.
+	isRegExp(a, obj.Value()) // Reads %Symbol.match%, whose getter may compile the RegExp again.
 	making := splitterMaking{re: re, matcher: re.matcher, flags: flags.ToWTF8()}
 	if !re.hasSplitFlags(making.flags) {
 		making.finish(a) // Throws for wrong flags before the limit is read.
@@ -448,7 +444,6 @@ func (obj *regExpObject) hasSplitFlags(text string) bool {
 	return err == nil && set&^ignored == obj.flags&^ignored
 }
 
-// splitLimit returns the limit of the parts of a split.
 func splitLimit(a *es.Agent, v value.Value) float64 {
 	if v.IsUndefined() {
 		return maxSplitLimit
@@ -456,7 +451,6 @@ func splitLimit(a *es.Agent, v value.Value) float64 {
 	return float64(value.ToUint32(es.ToNumber(a, v)))
 }
 
-// regExpStringIteratorObject is a RegExp String Iterator with its internal slots.
 type regExpStringIteratorObject struct {
 	es.Object
 
@@ -469,7 +463,6 @@ type regExpStringIteratorObject struct {
 
 var regExpStringIteratorKind = &es.ObjectKind{Name: "RegExp String Iterator"}
 
-// asRegExpStringIterator returns the RegExp String Iterator in v, and false when v is none.
 func asRegExpStringIterator(_ *es.Agent, v value.Value) (*regExpStringIteratorObject, bool) {
 	return es.OfKind[regExpStringIteratorObject](v, regExpStringIteratorKind)
 }

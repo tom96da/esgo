@@ -31,13 +31,13 @@ func (cp *compiler) stmt(s ir.Stmt) stmt {
 	case *ir.Label:
 		return cp.label(node)
 	case *ir.Break:
-		id := node.ID
+		id := node.ID // Avoids a read through the node at each evaluation.
 		return func(frm *frame) ctl {
 			frm.label = id
 			return ctlBreak
 		}
 	case *ir.Continue:
-		id := node.ID
+		id := node.ID // Avoids a read through the node at each evaluation.
 		return func(frm *frame) ctl {
 			frm.label = id
 			return ctlContinue
@@ -117,7 +117,6 @@ func (cp *compiler) ifStmt(s *ir.If) stmt {
 	}
 }
 
-// loopParts is a compiled Loop.
 type loopParts struct {
 	id      int
 	test    func(frm *frame) bool
@@ -143,7 +142,7 @@ func (cp *compiler) loopParts(s *ir.Loop) *loopParts {
 	return parts
 }
 
-// next starts an iteration after the first, and reports whether the loop goes on.
+// next starts an iteration, and reports whether the loop goes on.
 func (l *loopParts) next(frm *frame, first bool) bool {
 	if l.doWhile {
 		return first || l.test == nil || l.test(frm)
@@ -218,8 +217,7 @@ func (cp *compiler) returnStmt(s *ir.Return) stmt {
 	}
 }
 
-// try runs a try statement. A throw is a panic that Catch recovers, restoring the depth, the realm and the value
-// stack.
+// try compiles a try statement. A throw is a panic, whose catch restores the depth, the realm and the value stack.
 func (cp *compiler) try(s *ir.Try) stmt {
 	body := cp.block(s.Body)
 	inner := body
@@ -232,7 +230,6 @@ func (cp *compiler) try(s *ir.Try) stmt {
 	return finally(inner, cp.block(s.Finally))
 }
 
-// catchBlock returns the catch block, which binds the thrown value.
 func (cp *compiler) catchBlock(s *ir.Try) func(frm *frame, thrown value.Value) ctl {
 	entry := cp.scope(s.Catch.Scope)
 	list := cp.stmts(s.Catch.List)

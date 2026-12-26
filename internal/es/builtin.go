@@ -12,10 +12,9 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// A definition of a built-in object is a package variable that the linker lays out complete, with methods of a Go type
-// as its functions. A type ending in Base takes the types of the agent and of the values as A and V, which have the
-// memory layout of the engine's agent and values.
-
+// PropertyBase is a property of a definition of a built-in object, which is a package variable that the linker lays
+// out complete, with methods of a Go type as its functions. Each type ending in Base takes the types of the agent and
+// of the values as A and V, which have the memory layout of the engine's agent and values.
 type PropertyBase[T, A, V any] struct {
 	Name   string
 	Symbol value.WellKnown // The key when Name is empty.
@@ -47,7 +46,7 @@ const (
 	NaNValue
 	InfinityValue
 	NegativeInfinityValue
-	GlobalThis // The global object of the realm.
+	GlobalThis
 )
 
 // PropertyAttrs says which attributes a property of a built-in object has.
@@ -148,7 +147,6 @@ type builtinPrototype interface {
 	createPrototype(a *Agent, r *Realm, name string)
 }
 
-// Create makes the objects of the realm r.
 func (b *BuiltinClass) Create(a *Agent, r *Realm) {
 	if b.Prototype != nil {
 		b.Prototype.createPrototype(a, r, b.Name+".prototype")
@@ -156,10 +154,8 @@ func (b *BuiltinClass) Create(a *Agent, r *Realm) {
 	b.Constructor.createConstructor(a, r, b.Name)
 }
 
-// Create makes the object of the realm r.
 func (b *BuiltinObject[T]) Create(a *Agent, r *Realm) { b.createPrototype(a, r, b.Name) }
 
-// Create makes the function of the realm r.
 func (b *BuiltinFunction[T]) Create(a *Agent, r *Realm) {
 	b.once.Do(func() {
 		b.code = methodCode[T]{method: b.Method, this: b.This, object: b.Object, what: b.What, key: value.KeyFromGo(b.Name)}
@@ -177,7 +173,7 @@ func (b *BuiltinFunction[T]) Create(a *Agent, r *Realm) {
 }
 
 func (r *Realm) newBuiltinFunction(a *Agent, p *content) *Function {
-	if r.builtinShape == nil {
+	if r.builtinShape == nil { // Avoids defining length and name on each function.
 		r.builtinShape = rootShape(a, r.defined(FunctionPrototype), functionKind).
 			withAdded(keyLength.Atom(), AttrConfigurable).withAdded(keyName.Atom(), AttrConfigurable)
 	}
@@ -318,7 +314,7 @@ func constructConstructor[T any](a *Agent, f *Function, args []value.Value, newT
 	saved := a.Enter(f.Realm, 1)
 	a.Safepoint() // Lets a loop that calls only built-ins be interrupted.
 	v := code.construct(code.self, a, args, newTarget)
-	a.Leave(saved, 1) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
+	a.Leave(saved, 1) // Avoids a defer per call, as the catch of a throw restores the depth and the realm.
 	return v
 }
 
@@ -357,7 +353,7 @@ func callMethod[T any](a *Agent, f *Function, this value.Value, args []value.Val
 	default:
 		code.setter(recv, a, Argument(args, 0))
 	}
-	a.Leave(saved, 1) // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
+	a.Leave(saved, 1) // Avoids a defer per call, as the catch of a throw restores the depth and the realm.
 	return result
 }
 

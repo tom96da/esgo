@@ -19,7 +19,6 @@ func Parse[T byte | uint16](text []T, poll func()) float64 {
 	return parseWords(text, poll)
 }
 
-// reader reads a string from its start up to its end.
 type reader[T byte | uint16] struct {
 	text     []T
 	pos, end int
@@ -27,7 +26,6 @@ type reader[T byte | uint16] struct {
 	nextPoll int
 }
 
-// at returns the code unit at i.
 func (r *reader[T]) at(i int) rune { return rune(r.text[i]) }
 
 func newReader[T byte | uint16](text []T, poll func()) reader[T] {
@@ -37,9 +35,8 @@ func newReader[T byte | uint16](text []T, poll func()) reader[T] {
 // pollBlock is the number of code units read between two calls of poll.
 const pollBlock = 1 << 16
 
-// pace calls poll when a block of code units was read since the last call.
 func (r *reader[T]) pace() {
-	// Calling poll once for each block keeps it out of the reading of each code unit.
+	// Avoids a call of poll for each code unit.
 	if r.pos >= r.nextPoll {
 		r.nextPoll = r.pos + pollBlock
 		r.poll()
@@ -149,7 +146,6 @@ type clock struct {
 	isLocal bool
 }
 
-// on returns the time value of the time on a day.
 func (daytime clock) on(day calendarDay) float64 {
 	tv := MakeDate(MakeDay(float64(day.year), float64(day.month-1), float64(day.date)), daytime.time)
 	if daytime.isLocal {
@@ -197,7 +193,6 @@ func (r *reader[T]) minutesAfter(hour, width int, strict bool) (float64, bool) {
 	return MakeTime(float64(hour), float64(minute), float64(second), float64(millisecond)), true
 }
 
-// clockPart reads the minutes or the seconds of a time.
 func (r *reader[T]) clockPart(width int) (int, bool) {
 	n, count := r.digits()
 	return n, count >= width && count <= twoDigits
@@ -275,7 +270,6 @@ func parseWords[T byte | uint16](text []T, poll func()) float64 {
 	return w.on(day)
 }
 
-// trim moves the start and the end of the reader past white space and line terminators.
 func (r *reader[T]) trim() {
 	for !r.done() && chars.IsStrWhiteSpaceChar(r.peek()) {
 		r.pace()
@@ -544,7 +538,6 @@ func (w *words) day() (calendarDay, bool) {
 	return calendarDay{third.year(), first.value, second.value}, true
 }
 
-// number is a number of a date with how many digits it has.
 type number struct{ value, digits int }
 
 // isYear reports whether a number can only be a year.

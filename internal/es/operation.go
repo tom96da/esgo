@@ -12,7 +12,7 @@ import (
 
 // The operations on objects, in the order of their section (7.3).
 
-// GetV reads the property k of val, which may be a primitive. The source names val name unless it is empty.
+// GetV names val in a message by its source name when name is not empty.
 func GetV(a *Agent, val value.Value, k value.Key, name string) value.Value {
 	if val.IsNullish() {
 		throwReadNullish(a, k, val, name)
@@ -31,7 +31,6 @@ func Set(a *Agent, o *Object, k value.Key, v value.Value, throw bool) {
 	}
 }
 
-// CreateDataProperty defines a writable, enumerable and configurable data property, and reports whether o took it.
 func CreateDataProperty(a *Agent, o *Object, k value.Key, v value.Value) bool {
 	if o.addsFreely(k) {
 		o.store(k, DataDescriptor(v, AttrDefault), false) // Avoids the validation, which has nothing to compare with.
@@ -40,35 +39,29 @@ func CreateDataProperty(a *Agent, o *Object, k value.Key, v value.Value) bool {
 	return o.DefineOwnProperty(a, k, DataDescriptor(v, AttrDefault))
 }
 
-// CreateDataPropertyOrThrow defines a writable, enumerable and configurable data property, and throws TypeError
-// when o refuses it.
 func CreateDataPropertyOrThrow(a *Agent, o *Object, k value.Key, v value.Value) {
 	if !CreateDataProperty(a, o, k, v) {
 		a.ThrowTypeError("cannot define the property " + QuoteKey(k))
 	}
 }
 
-// CreateNonEnumerableDataPropertyOrThrow defines a writable and configurable property that is not enumerable.
 func CreateNonEnumerableDataPropertyOrThrow(a *Agent, o *Object, k value.Key, v value.Value) {
 	DefinePropertyOrThrow(a, o, k, DataDescriptor(v, AttrWritable|AttrConfigurable))
 }
 
-// DefinePropertyOrThrow defines the property k of o as d says, and throws TypeError when o refuses it.
 func DefinePropertyOrThrow(a *Agent, o *Object, k value.Key, d PropertyDescriptor) {
 	if !o.DefineOwnProperty(a, k, d) {
 		a.ThrowTypeError("cannot redefine the property " + QuoteKey(k))
 	}
 }
 
-// DeletePropertyOrThrow deletes the property k of o, and throws TypeError when o refuses.
 func DeletePropertyOrThrow(a *Agent, o *Object, k value.Key) {
 	if !o.Delete(a, k) {
 		ThrowNotDeletable(a, k)
 	}
 }
 
-// GetMethod returns the method k of val, undefined when it is undefined or null, and throws TypeError if it is not
-// callable. A message names val by its source name, else by role, or as the property key of what role names.
+// GetMethod names val by its source name, else by role, or as the property key of what role names.
 func GetMethod(a *Agent, val value.Value, k value.Key, name, role string, key *value.Key) value.Value {
 	if name == "" && role != "" && val.IsNullish() {
 		RequireObjectCoercible(a, val, "", propertyOr(key, role))
@@ -87,7 +80,6 @@ func GetMethod(a *Agent, val value.Value, k value.Key, name, role string, key *v
 	return f
 }
 
-// HasOwnProperty reports whether obj has the own property k, which [[GetOwnProperty]] of obj decides.
 func HasOwnProperty(a *Agent, obj *Object, k value.Key) bool {
 	if !obj.plain() {
 		_, ok := obj.GetOwnProperty(a, k)
@@ -108,8 +100,6 @@ const (
 	Frozen
 )
 
-// SetIntegrityLevel makes obj non-extensible and its properties non-configurable, and data properties also read-only
-// at the frozen level. It reports false when obj refuses to become non-extensible.
 func SetIntegrityLevel(a *Agent, obj *Object, level IntegrityLevel) bool {
 	if !obj.PreventExtensions(a) {
 		return false
@@ -135,7 +125,6 @@ func SetIntegrityLevel(a *Agent, obj *Object, level IntegrityLevel) bool {
 	return true
 }
 
-// TestIntegrityLevel reports whether obj is at the level, or at a stricter one.
 func TestIntegrityLevel(a *Agent, obj *Object, level IntegrityLevel) bool {
 	if obj.IsExtensible(a) {
 		return false
@@ -156,13 +145,10 @@ func TestIntegrityLevel(a *Agent, obj *Object, level IntegrityLevel) bool {
 	return true
 }
 
-// LengthOfArrayLike returns the length property of obj as a length.
 func LengthOfArrayLike(a *Agent, obj *Object) float64 {
 	return ToLength(a, obj.Get(a, keyLength, obj.Value()))
 }
 
-// CreateListFromArrayLike returns the elements of an array-like object, and throws TypeError if obj is not an
-// object.
 func CreateListFromArrayLike(a *Agent, obj value.Value, role string) []value.Value {
 	o := ObjectOf(obj)
 	if o == nil {
@@ -177,13 +163,12 @@ func CreateListFromArrayLike(a *Agent, obj value.Value, role string) []value.Val
 	return list
 }
 
-// Invoke calls the method k of val with args, and throws TypeError if it is not callable.
 func Invoke(a *Agent, val value.Value, k value.Key, args ...value.Value) value.Value {
 	return Call(a, GetV(a, val, k, ""), val, args...)
 }
 
-// OrdinaryHasInstance throws TypeError when the prototype property of ctor is not an object. The source names ctor
-// name unless it is empty.
+// OrdinaryHasInstance throws TypeError when the prototype property of ctor is not an object. A message names ctor by
+// its source name when name is not empty.
 func OrdinaryHasInstance(a *Agent, ctor, val value.Value, name string) bool {
 	cobj := ObjectOf(ctor)
 	if cobj == nil || !cobj.IsCallable() {
@@ -218,7 +203,6 @@ func OrdinaryHasInstance(a *Agent, ctor, val value.Value, name string) bool {
 	}
 }
 
-// SpeciesConstructor returns defaultConstructor when the constructor of o names no other.
 func SpeciesConstructor(a *Agent, o, defaultConstructor *Object) *Object {
 	ctorValue := o.Get(a, keyConstructor, o.Value())
 	if ctorValue.IsUndefined() {
@@ -239,8 +223,7 @@ func SpeciesConstructor(a *Agent, o, defaultConstructor *Object) *Object {
 	return species
 }
 
-// EnumerableOwnProperties returns the enumerable own properties of obj that have string keys, in the order of
-// [[OwnPropertyKeys]], with their values when values is set.
+// EnumerableOwnProperties gives the values too when values is set, as the kind key+value does.
 func EnumerableOwnProperties(a *Agent, obj *Object, values bool) ([]value.Key, []value.Value) {
 	if !values && obj.hasOrdinaryProperties() {
 		return obj.enumerableKeys(a), nil // Avoids a list of all keys and a descriptor for each.
@@ -261,7 +244,6 @@ func EnumerableOwnProperties(a *Agent, obj *Object, values bool) ([]value.Key, [
 	return keys, vals
 }
 
-// CopyDataProperties copies the own enumerable properties of source to target, apart from the keys in excluded.
 func CopyDataProperties(a *Agent, target *Object, source value.Value, excluded []value.Key) {
 	if source.IsNullish() {
 		return

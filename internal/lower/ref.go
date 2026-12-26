@@ -40,7 +40,6 @@ func localKind(k scope.BindingKind) ir.LocalKind {
 	return ir.LocalVar
 }
 
-// declare creates the local of b in s.
 func (l *lowerer) declare(s *ir.Scope, b *scope.Binding) *ir.Local {
 	local := l.funcCtx.f.NewLocal(s, b.Name, localKind(b.Kind), at(b.Pos))
 	if b.Uninit {
@@ -71,7 +70,6 @@ func privateInfo(b *scope.Binding) *ir.PrivateInfo {
 	return info
 }
 
-// declareScope creates the locals of every binding of ss in s.
 func (l *lowerer) declareScope(ss *scope.Scope, s *ir.Scope) {
 	for _, b := range ss.Decls {
 		l.declare(s, b)
@@ -94,7 +92,7 @@ func (l *lowerer) bindingRef(b *scope.Binding, name string, check bool) ir.Ref {
 	}
 	local := l.locals[b]
 	if local == nil {
-		//nolint:forbidigo // an unreachable state, as every binding gets its local when its scope is entered
+		//nolint:forbidigo // every binding gets its local on the entry to its scope
 		panic("lower: the binding " + b.Name + " has no local")
 	}
 	r := ir.RefTo(l.funcCtx.f, local)
@@ -102,11 +100,11 @@ func (l *lowerer) bindingRef(b *scope.Binding, name string, check bool) ir.Ref {
 	return r
 }
 
-// identRef returns the reference of an identifier as the scope pass resolved it.
+// identRef returns the reference of an identifier from its resolution.
 func (l *lowerer) identRef(id *syntax.Identifier) ir.Ref {
 	resolved := l.info.References[id]
 	if resolved == nil {
-		//nolint:forbidigo // an unreachable state, as the scope pass resolves every identifier
+		//nolint:forbidigo // every identifier has a resolution
 		panic("lower: the identifier " + id.Name + " is not resolved")
 	}
 	base := l.bindingRef(resolved.Binding, id.Name, resolved.Check && !resolved.Decl)
@@ -160,7 +158,8 @@ func specialName(kind ir.LocalKind) string {
 	return ""
 }
 
-// specialLocal returns the special binding of kind of function, creating it in its parameter scope when f has none.
+// specialLocal returns the special binding of kind of function, creating it in its parameter scope when function has
+// none.
 func specialLocal(function *ir.Function, kind ir.LocalKind) *ir.Local {
 	slot := &function.Self
 	switch kind {

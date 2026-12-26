@@ -23,21 +23,27 @@ const (
 	wordShift           = 32
 	bytesPerUnit        = 2
 	growthFactor        = 2
+)
 
+const (
 	flagLatin1 uint64 = 1 << 32 // The payload is bytes, one per code unit.
 	flagASCII  uint64 = 1 << 33 // Every unit is below 0x80. Only ever set together with flagLatin1.
 	flagHeader uint64 = 1 << 34 // An 8-byte header before p holds the hash and the atom id.
 	flagRope   uint64 = 1 << 35 // The pointer points at a rope node.
 	flagAppend uint64 = 1 << 36 // A 16-byte append-buffer header before p.
 	flagWide   uint64 = 1 << 37 // The payload is UTF-16 and known to hold a unit of 0x100 or above.
+)
 
+const (
 	headerSize       = 8
 	appendHeaderSize = 16
+)
 
-	// MaxLength is the longest string in code units, so that a program written for Node meets the RangeError of a
-	// long string at the length it expects.
-	MaxLength = 1<<29 - 24
+// MaxLength is the longest string in code units, so that a program written for Node meets the RangeError of a long
+// string at the length it expects.
+const MaxLength = 1<<29 - 24
 
+const (
 	latin1Units = 0x100
 	byteMask    = 0xFF
 	asciiUnits  = 0x80
@@ -67,7 +73,7 @@ func Empty() String { return emptyString }
 
 // allocLatin1 requires that n is from 1 to MaxLength. The caller fills the payload before the string escapes.
 func allocLatin1(n int) (String, []byte) {
-	buf := make([]byte, headerSize+n)
+	buf := make([]byte, headerSize+n) // Avoids a second allocation for the header.
 	b := buf[headerSize:]
 	return String{p: unsafe.Pointer(&b[0]), w: lengthWord(n) | flagLatin1 | flagHeader}, b
 }
@@ -203,7 +209,6 @@ func (s String) unit(i int) uint16 {
 	return *(*uint16)(unsafe.Add(s.p, bytesPerUnit*i))
 }
 
-// flat returns a rope's flat form, and any other string as it is.
 func (s String) flat() String {
 	if s.isRope() {
 		return flatten(s)

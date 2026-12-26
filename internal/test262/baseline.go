@@ -21,14 +21,12 @@ type baseline struct {
 	header []string
 }
 
-// expectation is what the baseline expects of one case.
 type expectation struct {
 	statuses []Status
 	// The comments right above the entry, which move with it.
 	comments []string
 }
 
-// baselineError reports a line of a baseline file that cannot be read.
 type baselineError struct {
 	File string
 	Line int

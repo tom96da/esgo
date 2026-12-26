@@ -11,10 +11,6 @@ import (
 	"github.com/tom96da/esgo/internal/ucd"
 )
 
-// The conversions by the Unicode Standard. They call checkpoint all along for a text that is not Latin-1, and report
-// false if the result would be longer than MaxLength.
-
-// caseDistance is the distance of the two cases of a letter in Latin-1.
 const caseDistance = 'a' - 'A'
 
 // The characters of Latin-1 around its letters, and those whose uppercase is elsewhere.
@@ -28,6 +24,9 @@ const (
 )
 
 // ToLower returns s in lowercase, by the mappings that do not depend on a language.
+//
+// It calls checkpoint all along for a text that is not Latin-1, and reports false if the result would be longer
+// than the longest string.
 func (s String) ToLower(checkpoint func()) (String, bool) {
 	str := s.flat()
 	if str.isLatin1() {
@@ -37,6 +36,9 @@ func (s String) ToLower(checkpoint func()) (String, bool) {
 }
 
 // ToUpper returns s in uppercase, by the mappings that do not depend on a language.
+//
+// It calls checkpoint all along for a text that is not Latin-1, and reports false if the result would be longer
+// than the longest string.
 func (s String) ToUpper(checkpoint func()) (String, bool) {
 	str := s.flat()
 	if !str.isLatin1() {
@@ -70,14 +72,16 @@ func (s String) upperWithSharpS(count int) (String, bool) {
 	return out, true
 }
 
-// Normalize returns s in the normalization form.
+// Normalize calls checkpoint all along for a text that is not Latin-1, and reports false if the result would be longer
+// than the longest string.
 func (s String) Normalize(form ucd.Form, checkpoint func()) (String, bool) {
 	str := s.flat()
 	if !str.isLatin1() {
 		return str.converted(ucd.Normalize(form, str.units(), MaxLength, checkpoint))
 	}
 	if form == ucd.NFC || !slices.ContainsFunc(str.bytes(), func(c byte) bool { return c >= asciiUnits }) {
-		return str, true // No character of Latin-1 is composed with another, and ASCII has no mapping.
+		// Avoids the conversion, as no character of Latin-1 is composed with another, and ASCII has no mapping.
+		return str, true
 	}
 	return str.converted(ucd.Normalize(form, str.ToUTF16(), MaxLength, checkpoint))
 }
@@ -128,5 +132,4 @@ func upperLatin1(c byte) byte {
 	return c
 }
 
-// upperLeavesLatin1 reports whether the uppercase of c is not in Latin-1.
 func upperLeavesLatin1(c byte) bool { return c == microSign || c == yDiaeresis }

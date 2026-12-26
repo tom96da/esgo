@@ -10,9 +10,8 @@ import (
 	"github.com/tom96da/esgo/internal/feature"
 )
 
-// Engine runs tests for the runner and declares what it can run. The proposals it implements are the flags of
-// package feature. The driver reads its declarations to decide which tests to skip, and each worker asks it to run
-// tests one at a time. In the goroutine pool, the workers call Run from several goroutines at once.
+// Engine runs tests for the runner and declares what it can run, with its proposals as the flags of package feature.
+// Run is safe for calls from several goroutines at once.
 type Engine interface {
 	// HostFeatures returns the functions of $262 that the engine's host provides, by their names among the
 	// Test-Harness Features of Test262's features.txt.
@@ -26,7 +25,6 @@ type Engine interface {
 // Mode is one way of running a test file, as its flags allow.
 type Mode string
 
-// The modes of a test file.
 const (
 	Strict    Mode = "strict"
 	NonStrict Mode = "non-strict"
@@ -63,7 +61,6 @@ type Include struct {
 	Source string
 }
 
-// Result is how a test ended in an engine. The runner judges it against the test's metadata.
 type Result struct {
 	// Error is the uncaught exception, or nil when the test completed normally.
 	Error *Error
@@ -77,7 +74,6 @@ type Result struct {
 	Setup time.Duration
 }
 
-// Error is an uncaught exception.
 type Error struct {
 	// Phase is the phase of interpretation in which it was thrown.
 	Phase Phase
@@ -90,7 +86,6 @@ type Error struct {
 // Phase is a phase of interpretation, as named by the negative metadata.
 type Phase string
 
-// The phases of interpretation, in their order.
 const (
 	Parse      Phase = "parse"
 	Resolution Phase = "resolution"

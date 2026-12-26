@@ -16,7 +16,6 @@ var (
 	keyIsConcatSpreadable = value.AtomKey(value.SymbolIsConcatSpreadable.Symbol())
 )
 
-// arrayConstructor is the this value of the functions of Array, some of which construct what it is.
 type arrayConstructor struct{ this value.Value }
 
 func asArrayConstructor(_ *es.Agent, v value.Value) (arrayConstructor, bool) {
@@ -100,7 +99,6 @@ var arrayBuiltin = es.BuiltinClass{
 	},
 }
 
-// arrayUnscopablesBuiltin is the value of Array.prototype[%Symbol.unscopables%].
 var arrayUnscopablesBuiltin = es.BuiltinObject[struct{}]{
 	Proto: es.NullProto,
 	Properties: []es.Property[struct{}]{
@@ -199,7 +197,7 @@ func (ctor arrayConstructor) from(a *es.Agent, args []value.Value) value.Value {
 	return array.Value()
 }
 
-// arrayFromIterator is the part of Array.from that puts the values of an iterator into array, as mapped gives them.
+// arrayFromIterator puts the values of rec into array, as mapped gives them.
 func arrayFromIterator(a *es.Agent, array *es.Object, rec *es.IteratorRecord,
 	mapped func(v value.Value, k float64) value.Value,
 ) value.Value {
@@ -216,7 +214,6 @@ func arrayFromIterator(a *es.Agent, array *es.Object, rec *es.IteratorRecord,
 	return array.Value()
 }
 
-// constructOrArray constructs ctor with args when it is a constructor, and makes an Array otherwise.
 func constructOrArray(a *es.Agent, ctor value.Value, args []value.Value) *es.Object {
 	if obj := es.ObjectOf(ctor); obj != nil && obj.IsConstructor() {
 		return es.ObjectOf(es.Construct(a, obj, args, nil))
@@ -289,7 +286,6 @@ func (run *arrayFromAsync) next(a *es.Agent) {
 	}
 }
 
-// takeIteratorResult takes the settled result of the iterator.
 func (run *arrayFromAsync) takeIteratorResult(a *es.Agent, result value.Value) {
 	es.IfAbruptRejectPromise(a, run.capability, func() {
 		obj := es.CheckIteratorResult(a, result)
@@ -301,7 +297,6 @@ func (run *arrayFromAsync) takeIteratorResult(a *es.Agent, result value.Value) {
 	})
 }
 
-// mapElement passes the element k through the mapping function.
 func (run *arrayFromAsync) mapElement(a *es.Agent, v value.Value) {
 	if run.mapper.IsUndefined() {
 		run.defineElement(a, v)
@@ -316,7 +311,6 @@ func (run *arrayFromAsync) mapElement(a *es.Agent, v value.Value) {
 	}
 }
 
-// defineElement gives the array the element k.
 func (run *arrayFromAsync) defineElement(a *es.Agent, v value.Value) {
 	thrown := a.Catch(func() { es.CreateDataPropertyOrThrow(a, run.array, value.KeyFromNumber(run.k), v) })
 	if thrown != nil {

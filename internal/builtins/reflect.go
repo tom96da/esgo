@@ -10,7 +10,6 @@ import (
 
 // The Reflect Object (28.1).
 
-// reflectFunctions has the functions of Reflect as its methods.
 type reflectFunctions struct{}
 
 var reflectBuiltin = es.BuiltinObject[reflectFunctions]{

@@ -73,7 +73,6 @@ const (
 	ArgRef                     // An Ident, Member, SuperMember or PrivateMember, evaluated as a reference.
 )
 
-// ResultKind is what an operation gives.
 type ResultKind uint8
 
 const (

@@ -40,7 +40,6 @@ type jsonCase struct {
 	Tags            []string `json:"tags,omitempty"`
 }
 
-// The statuses of a case in the JSON form.
 const (
 	jsonPassed  = "passed"
 	jsonFailed  = "failed"

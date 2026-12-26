@@ -25,7 +25,6 @@ var (
 	ErrNoWorkerCommand = errors.New("no command that starts a worker")
 )
 
-// Outcome is how a run ended.
 type Outcome int
 
 const (
@@ -121,7 +120,6 @@ func (run *runSetup) warn(err error) {
 	}
 }
 
-// planned is the work of a run.
 type planned struct {
 	// The cases of the selected test files, in the order of their paths.
 	cases []*testCase
@@ -129,7 +127,6 @@ type planned struct {
 	groups []string
 }
 
-// plan selects the test files and returns the cases to run.
 func plan(engine Engine, run *runSetup) (*planned, error) {
 	sel, err := newSelection(run.Patterns)
 	if err != nil {
@@ -153,7 +150,6 @@ func plan(engine Engine, run *runSetup) (*planned, error) {
 	return &planned{cases: cases, groups: cat.proposalGroups(run.features)}, nil
 }
 
-// inputs are the files that a run reads besides the tests.
 type inputs struct {
 	known   *baseline
 	cache   record // The record of the last runs, which orders the cases.

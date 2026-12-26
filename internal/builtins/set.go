@@ -19,13 +19,11 @@ var (
 	keySize = value.KeyFromGo("size")
 )
 
-// setData is a [[SetData]].
 type setData = keyedCollection[noValue]
 
 // noValue is what the entry of a Set has next to the key.
 type noValue struct{}
 
-// setRecord is a Set Record.
 type setRecord struct {
 	setObject value.Value
 	size      float64
@@ -33,7 +31,6 @@ type setRecord struct {
 	keys      value.Value
 }
 
-// getSetRecord is GetSetRecord for the argument of the method called name.
 func getSetRecord(a *es.Agent, arg value.Value, name string) setRecord {
 	obj := es.ObjectOf(arg)
 	if obj == nil {
@@ -58,18 +55,15 @@ func getSetRecord(a *es.Agent, arg value.Value, name string) setRecord {
 	return setRecord{setObject: arg, size: size, has: has, keys: keys}
 }
 
-// callHas returns what the has method says of v.
 func (rec *setRecord) callHas(a *es.Agent, v value.Value) bool {
 	a.Safepoint()
 	return es.ToBoolean(es.Call(a, rec.has, rec.setObject, v))
 }
 
-// callKeys returns the iterator that the keys method returns.
 func (rec *setRecord) callKeys(a *es.Agent) *es.IteratorRecord {
 	return es.GetIteratorFromMethod(a, rec.setObject, rec.keys)
 }
 
-// setObject is a Set with its [[SetData]].
 type setObject struct {
 	es.Object
 
@@ -78,17 +72,14 @@ type setObject struct {
 
 var setKind = &es.ObjectKind{Name: "Set"}
 
-// asSet returns the Set in v, and false when v is none.
 func asSet(_ *es.Agent, v value.Value) (*setObject, bool) {
 	return es.OfKind[setObject](v, setKind)
 }
 
-// newSet returns a new Set of the current realm with the [[SetData]] data.
 func newSet(a *es.Agent, data setData) value.Value {
 	return es.Create(a, a.Realm().Intrinsic(es.SetPrototype), setKind, &setObject{data: data}).Value()
 }
 
-// setConstructor is the Set constructor. Its methods are the functions of Set, with the this value that they need.
 type setConstructor struct{ this value.Value }
 
 func asSetConstructor(_ *es.Agent, v value.Value) (setConstructor, bool) {
@@ -313,7 +304,6 @@ func (obj *setObject) values(a *es.Agent, _ []value.Value) value.Value {
 
 // Set Iterator Objects (24.2.6).
 
-// createSetIterator is CreateSetIterator.
 func createSetIterator(a *es.Agent, obj *setObject, kind iterationKind) value.Value {
 	r := a.Realm()
 	iter := &setIteratorObject{cursor: obj.data.cursor(), kind: kind, realm: r}
@@ -331,7 +321,6 @@ type setIteratorObject struct {
 
 var setIteratorKind = &es.ObjectKind{Name: "Set Iterator"}
 
-// asSetIterator returns the Set Iterator in v, and false when v is none.
 func asSetIterator(_ *es.Agent, v value.Value) (*setIteratorObject, bool) {
 	return es.OfKind[setIteratorObject](v, setIteratorKind)
 }

@@ -12,15 +12,12 @@ import (
 
 var keyMaxByteLength = value.KeyFromGo("maxByteLength")
 
-// arrayBufferConstructor is the ArrayBuffer constructor. Its methods are the functions of ArrayBuffer, with the this
-// value that they need.
 type arrayBufferConstructor struct{ this value.Value }
 
 func asArrayBufferConstructor(_ *es.Agent, v value.Value) (arrayBufferConstructor, bool) {
 	return arrayBufferConstructor{v}, true
 }
 
-// arrayBufferPrototype is the ArrayBuffer that a method of ArrayBuffer.prototype is called on.
 type arrayBufferPrototype struct{ *es.ArrayBuffer }
 
 func asArrayBufferPrototype(a *es.Agent, v value.Value) (arrayBufferPrototype, bool) {
@@ -106,7 +103,6 @@ func (buf arrayBufferPrototype) resizable(*es.Agent) value.Value {
 	return value.Bool(!buf.IsFixedLengthArrayBuffer())
 }
 
-// requireAttached throws TypeError for a detached buffer.
 func requireAttached(a *es.Agent, buf *es.ArrayBuffer) {
 	if buf.IsDetachedBuffer() {
 		a.ThrowTypeError("the ArrayBuffer is detached")

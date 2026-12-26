@@ -9,7 +9,6 @@ import (
 	"github.com/tom96da/esgo/internal/syntax"
 )
 
-// Script lowers a script that Analyze analyzed.
 func Script(info *scope.Info) *ir.Script { return newLowerer(info).script() }
 
 func (l *lowerer) script() *ir.Script {
@@ -40,7 +39,6 @@ func (l *lowerer) script() *ir.Script {
 	return unit
 }
 
-// Module lowers a module that Analyze analyzed.
 func Module(info *scope.Info) *ir.Module { return newLowerer(info).moduleUnit() }
 
 func (l *lowerer) moduleUnit() *ir.Module {

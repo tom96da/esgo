@@ -13,13 +13,8 @@ import (
 )
 
 // weakRounds moves the values of weak collections between the keys and the collections, so that Go frees those that the
-// program cannot reach. A value that is with its key goes with the key, and one that is with its collection goes with
-// the collection, also when the two refer to each other. In the first half of a round the values of the collections
-// that were not used for a while are with the collections, and in the second half all are with their keys. A value that
-// the program can reach is never lost, as it can reach both the key and the collection.
-//
-// A half lasts until a full garbage collection is over. A value can stay when it would go only with the values of an
-// unreachable collection on one side and those of a reachable one that is never used on the other.
+// program cannot reach. A value that the program can reach is never lost. A value can stay when it would go only with
+// the values of an unreachable collection on one side and those of a reachable one that is never used on the other.
 type weakRounds struct {
 	round   int
 	first   bool // Whether this is the first half of the round.

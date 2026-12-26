@@ -10,10 +10,8 @@ import (
 
 // The TypedArray Constructors (23.2.5).
 
-// typedArrayConstructor is the constructor of the TypedArrays of an element type.
 type typedArrayConstructor struct{ elementType es.ElementType }
 
-// typedArrayConstructors names the constructors in the order of their element types.
 var typedArrayConstructors = [es.ElementTypeCount]struct {
 	name        string
 	ctor, proto es.Intrinsic

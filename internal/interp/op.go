@@ -12,10 +12,8 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// opCompiler compiles one operation of the IR's table.
 type opCompiler func(cp *compiler, call *ir.OpCall) expr
 
-// unaryFunc is an operation of one value.
 type unaryFunc func(a *es.Agent, v value.Value) value.Value
 
 // opTable holds the compilers of the operations, built on first use, as they refer back to the compiler.
@@ -377,7 +375,6 @@ func compileRegExpCreate(_ *compiler, call *ir.OpCall) expr {
 	}
 }
 
-// compileDebugger compiles debugger, which does nothing without a debugger attached.
 func compileThrowError(_ *compiler, call *ir.OpCall) expr {
 	kind, msg := litString(call.Args[0]), litString(call.Args[1])
 	t := es.Error
@@ -399,7 +396,7 @@ func compileThrowError(_ *compiler, call *ir.OpCall) expr {
 	}
 }
 
-// The positions of arguments that operations take apart.
+// The positions of the static arguments of some operations.
 const (
 	prefixArg     = 2 // The prefix of SetFunctionName.
 	firstExcluded = 2 // The first excluded key of CopyDataProperties.

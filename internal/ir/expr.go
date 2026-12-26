@@ -22,7 +22,7 @@ type Lit struct {
 	Bool bool
 	Num  float64
 	// The text of a LitString, and the text of a LitBigInt without numeric separators and the n suffix, decimal or
-	// with a base prefix, with a minus sign when negative.
+	// with a base prefix.
 	Str string
 }
 
@@ -71,7 +71,6 @@ type Call struct {
 	Tail       bool   // In tail position in strict code.
 }
 
-// New is new Callee(Args).
 type New struct {
 	Meta
 
@@ -110,11 +109,13 @@ type DirectEval struct {
 
 	// The name eval, or in the normal form a temporary holding the reference of a dynamic name, which gives the this
 	// value of an ordinary call.
-	Callee                  Ref
-	CalleeValue             Expr   // The callee value read earlier, when the normal form keeps it across a suspension.
-	Args                    []Expr // May contain *Spread.
-	Visible                 []EvalBinding
-	VarEnv                  *Ref // Receives the var declarations of non-strict eval code, and nil means the global object.
+	Callee      Ref
+	CalleeValue Expr   // The callee value read earlier, when the normal form keeps it across a suspension.
+	Args        []Expr // May contain *Spread.
+	Visible     []EvalBinding
+	// Receives the var declarations of non-strict eval code, where nil means the global object, and is nil for strict
+	// code.
+	VarEnv                  *Ref
 	Strict                  bool
 	FuncKind                FuncKind // Of the closest non-arrow function, which decides whether new.target and super work.
 	InClassFieldInitializer bool     // In a class field initializer, where eval code may not use arguments.
@@ -194,7 +195,6 @@ type Logical struct {
 	L, R Expr
 }
 
-// Cond is Test ? Then : Else.
 type Cond struct {
 	Meta
 
@@ -221,7 +221,7 @@ type AssignOp uint8
 const (
 	AssignInit     AssignOp = iota // InitializeBinding of a declaration.
 	AssignSet                      // =
-	AssignCompound                 // An operator with =, which Assign.Bin names.
+	AssignCompound                 // An operator with =, whose binary operator the node holds.
 	AssignAnd                      // &&=
 	AssignOr                       // ||=
 	AssignCoalesce                 // ??=
@@ -341,7 +341,6 @@ type Yield struct {
 	Delegate   bool
 }
 
-// Await suspends until X settles.
 type Await struct {
 	Meta
 

@@ -48,7 +48,7 @@ type caseMapping struct {
 	severals [][]uint16
 }
 
-//nolint:gochecknoglobals // made from the tables on first use, as they depend on nothing else
+//nolint:gochecknoglobals // a cache of fixed tables made on first use
 var lowerMapping, upperMapping caseMapping
 
 // fill takes the mappings to one character from the unicode package, and those to several characters from rows.
@@ -152,7 +152,6 @@ func finalSigma(text []uint16, i int, checkpoint func()) bool {
 	return true
 }
 
-// cased is the property Cased.
 func cased(r rune) bool {
 	return unicode.In(r, unicode.Ll, unicode.Lu, unicode.Lt, unicode.Other_Lowercase, unicode.Other_Uppercase)
 }

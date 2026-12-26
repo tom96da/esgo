@@ -81,7 +81,6 @@ func (cp *compiler) expr(node ir.Expr) expr {
 	panic("interp: an expression of an unknown kind")
 }
 
-// literal returns the value of a literal.
 func literal(lit *ir.Lit) value.Value {
 	switch lit.Kind {
 	case ir.LitNull:
@@ -98,8 +97,8 @@ func literal(lit *ir.Lit) value.Value {
 	return value.Undefined()
 }
 
-// bigIntLiteral evaluates a BigInt literal. Its digits convert on the first evaluation, where a long conversion can
-// stop for interrupts, and a value longer than a BigInt may be throws RangeError at every evaluation.
+// bigIntLiteral compiles a BigInt literal. Its digits convert on the first evaluation, where a long conversion can
+// stop for interrupts. A literal over the largest BigInt throws RangeError at every evaluation.
 func bigIntLiteral(lit *ir.Lit) expr {
 	digits, _ := value.FromGo(lit.Str)
 	var n *big.Int
@@ -184,13 +183,12 @@ func (cp *compiler) logical(node *ir.Logical) expr {
 	}
 }
 
-// cond compiles e as a test.
 func (cp *compiler) cond(test ir.Expr) func(frm *frame) bool {
-	if u, ok := test.(*ir.Unary); ok && u.Op == ir.UnaryNot {
+	if u, ok := test.(*ir.Unary); ok && u.Op == ir.UnaryNot { // Avoids a boolean value for a negation.
 		x := cp.cond(u.X)
 		return func(frm *frame) bool { return !x(frm) }
 	}
-	if b, ok := test.(*ir.Binary); ok {
+	if b, ok := test.(*ir.Binary); ok { // Avoids a boolean value for a comparison.
 		if test := cp.comparison(b); test != nil {
 			return test
 		}

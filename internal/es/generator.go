@@ -88,7 +88,6 @@ func AsyncGeneratorOf(v value.Value) *Generator {
 	return nil
 }
 
-// GeneratorValidate returns the generator and throws TypeError if v is no generator of the brand or is running.
 func GeneratorValidate(a *Agent, v value.Value, brand string) *Generator {
 	g := GeneratorOf(v)
 	if g == nil || g.Brand != brand {
@@ -100,7 +99,6 @@ func GeneratorValidate(a *Agent, v value.Value, brand string) *Generator {
 	return g
 }
 
-// GeneratorResume resumes the generator v with a normal completion.
 func GeneratorResume(a *Agent, v, resumption value.Value, brand string) value.Value {
 	g := GeneratorValidate(a, v, brand)
 	if g.State == GeneratorCompleted {
@@ -109,7 +107,6 @@ func GeneratorResume(a *Agent, v, resumption value.Value, brand string) value.Va
 	return g.run(a, CompletionNormal, resumption)
 }
 
-// GeneratorResumeAbrupt resumes the generator v with a return or throw completion.
 func GeneratorResumeAbrupt(a *Agent, v value.Value, t CompletionType, resumption value.Value,
 	brand string,
 ) value.Value {
@@ -135,7 +132,6 @@ func (g *Generator) FinishAsyncBody(a *Agent, t CompletionType, v value.Value) {
 	g.AsyncGeneratorDrainQueue(a)
 }
 
-// AsyncGeneratorValidate returns the async generator and throws TypeError if v is no async generator of the brand.
 func AsyncGeneratorValidate(a *Agent, v value.Value, brand string) *Generator {
 	g := AsyncGeneratorOf(v)
 	if g == nil || g.Brand != brand {
@@ -144,7 +140,6 @@ func AsyncGeneratorValidate(a *Agent, v value.Value, brand string) *Generator {
 	return g
 }
 
-// AsyncGeneratorEnqueue appends a request to the queue of g.
 func (g *Generator) AsyncGeneratorEnqueue(t CompletionType, v value.Value, capability *PromiseCapability) {
 	g.Queue = append(g.Queue, AsyncGeneratorRequest{Type: t, Value: v, Capability: capability})
 }
@@ -185,14 +180,12 @@ func (g *Generator) AsyncGeneratorYield(a *Agent, v value.Value, previousRealm *
 	return AsyncGeneratorRequest{}, false
 }
 
-// AsyncGeneratorAwaitReturn awaits the value of the return request at the front of the queue, then settles it.
 func (g *Generator) AsyncGeneratorAwaitReturn(a *Agent) {
 	if !g.awaitReturn(a) {
 		g.AsyncGeneratorDrainQueue(a)
 	}
 }
 
-// AsyncGeneratorDrainQueue settles the requests that the completed generator g answers without running.
 func (g *Generator) AsyncGeneratorDrainQueue(a *Agent) {
 	for len(g.Queue) > 0 {
 		a.Safepoint()
@@ -212,7 +205,7 @@ func (g *Generator) AsyncGeneratorDrainQueue(a *Agent) {
 	g.State = GeneratorCompleted
 }
 
-// awaitReturn is AsyncGeneratorAwaitReturn up to where it drains the queue, and reports whether it waits for the value.
+// awaitReturn awaits the value of the return at the front of the queue, and reports whether it waits for it.
 func (g *Generator) awaitReturn(a *Agent) bool {
 	next := g.Queue[0]
 	var promise *Object

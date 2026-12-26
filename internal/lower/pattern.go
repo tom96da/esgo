@@ -105,7 +105,7 @@ func (l *lowerer) prepare(target syntax.Node, name string, mode bindMode, out *[
 	case *syntax.ObjectPattern, *syntax.ArrayPattern:
 		return func(v ir.Expr, out *[]ir.Stmt) { l.bindPattern(t, v, name, mode, out) }
 	}
-	//nolint:forbidigo // an unreachable state, as the parser allows no other target in a pattern
+	//nolint:forbidigo // the syntax allows no other target in a pattern
 	panic("lower: a pattern target of an unknown kind")
 }
 

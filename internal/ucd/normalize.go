@@ -8,7 +8,6 @@ import (
 	"slices"
 )
 
-// Form is a normalization form.
 type Form uint8
 
 const (
@@ -18,13 +17,10 @@ const (
 	NFKD
 )
 
-// composes reports whether the form has composites.
 func (f Form) composes() bool { return f == NFC || f == NFKC }
 
-// compatibility reports whether the form takes compatibility decompositions.
 func (f Form) compatibility() bool { return f == NFKC || f == NFKD }
 
-// classRange is a range of characters with the same Canonical_Combining_Class.
 type classRange struct {
 	first, last rune
 	class       uint8
@@ -56,7 +52,6 @@ func Normalize(form Form, text []uint16, limit int, checkpoint func()) ([]uint16
 	return n.out, len(n.out) <= limit
 }
 
-// normalizer takes characters and writes the normalized text.
 type normalizer struct {
 	form    Form
 	out     []uint16
@@ -65,8 +60,8 @@ type normalizer struct {
 	checkpoint func()
 }
 
-// character is a character in the low bits with its Canonical_Combining_Class above them, which is 0 for a starter. One
-// word for both keeps a long run of marks small.
+// character is a character in the low bits with its Canonical_Combining_Class above them, which is 0 for a starter.
+// Avoids a second word for each character of a long run of marks.
 type character uint32
 
 const (
@@ -98,7 +93,7 @@ const (
 // firstMapped is the first character with a decomposition.
 const firstMapped = 0xA0
 
-// decompose adds the full decomposition of r, whose characters are in canonical order in the tables.
+// decompose adds the full decomposition of r, which is in canonical order.
 func (n *normalizer) decompose(r rune) {
 	if r < firstMapped {
 		n.add(r)

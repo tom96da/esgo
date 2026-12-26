@@ -133,7 +133,7 @@ func (fn *function) callN(a *es.Agent, fobj *es.Function, this value.Value, args
 	}
 	if fn.resumable {
 		v := fn.start(a, fobj, fn.ordinaryCallBindThis(a, this), args)
-		a.Leave(saved, fn.weight)
+		a.Leave(saved, fn.weight) // Avoids a defer per call, as the catch of a throw restores the depth and the realm.
 		return v
 	}
 	frm, mark := fn.push(a, fobj, fobj.Captures)
@@ -144,11 +144,11 @@ func (fn *function) callN(a *es.Agent, fobj *es.Function, this value.Value, args
 	}
 	frm.release()
 	a.Stack.Release(mark)
-	a.Leave(saved, fn.weight)
+	a.Leave(saved, fn.weight) // Avoids a defer per call, as the catch of a throw restores the depth and the realm.
 	return v
 }
 
-// ordinaryCallBindThis is OrdinaryCallBindThis for a call, run in the callee's realm.
+// ordinaryCallBindThis runs in the callee's realm.
 func (fn *function) ordinaryCallBindThis(a *es.Agent, this value.Value) value.Value {
 	switch {
 	case fn.layout.Special.This < 0 || fn.src.Strict:
@@ -184,7 +184,7 @@ func (fn *function) construct(a *es.Agent, fobj *es.Function, args []value.Value
 	}
 	frm.release()
 	a.Stack.Release(mark)
-	a.Leave(saved, fn.weight)
+	a.Leave(saved, fn.weight) // Avoids a defer per call, as the catch of a throw restores the depth and the realm.
 	if derived {
 		return es.DerivedConstructResult(a, result, this)
 	}

@@ -12,10 +12,8 @@ import (
 
 // DataView Objects (25.3).
 
-// dataViewConstructor is the DataView constructor.
 type dataViewConstructor struct{}
 
-// dataViewPrototype is the DataView that a method of DataView.prototype is called on.
 type dataViewPrototype struct{ *es.DataView }
 
 func asDataViewPrototype(a *es.Agent, v value.Value) (dataViewPrototype, bool) {
@@ -124,14 +122,14 @@ func (view dataViewPrototype) validBytes(a *es.Agent) []byte {
 	return b
 }
 
-// getViewValue is GetViewValue with the arguments of a method.
+// getViewValue takes the arguments of a method.
 func (view dataViewPrototype) getViewValue(a *es.Agent, args []value.Value, t es.ElementType, role string) value.Value {
 	index := es.ToIndex(a, es.Argument(args, 0), role)
 	element := view.element(a, index, t, role)
 	return t.FromBits(inByteOrder(t.Bits(element), t, es.Argument(args, 1)))
 }
 
-// setViewValue is SetViewValue with the arguments of a method.
+// setViewValue takes the arguments of a method.
 func (view dataViewPrototype) setViewValue(a *es.Agent, args []value.Value, t es.ElementType, role string) value.Value {
 	index := es.ToIndex(a, es.Argument(args, 0), role)
 	v := t.Convert(a, es.Argument(args, 1))

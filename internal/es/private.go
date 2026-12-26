@@ -14,7 +14,6 @@ type PrivateName struct {
 	Description value.String // The source text of the name, with the leading #.
 }
 
-// Value returns the name as an internal value, which a frame slot of a private name binding holds.
 func (n *PrivateName) Value() value.Value { return value.FromInternal(unsafe.Pointer(n)) }
 
 // PrivateNameOf requires that v holds a private name.
@@ -39,7 +38,7 @@ type PrivateElement struct {
 	Setter value.Value
 }
 
-// PrivateElementFind returns the element of o named name, and nil when o has none.
+// PrivateElementFind returns nil where the specification returns empty.
 func PrivateElementFind(o *Object, name *PrivateName) *PrivateElement {
 	if o.ext == nil {
 		return nil
@@ -52,7 +51,6 @@ func PrivateElementFind(o *Object, name *PrivateName) *PrivateElement {
 	return nil
 }
 
-// PrivateFieldAdd adds the private field name to o, and throws TypeError when o has it already.
 func PrivateFieldAdd(a *Agent, o *Object, name *PrivateName, v value.Value) {
 	if PrivateElementFind(o, name) != nil {
 		a.ThrowTypeError("the object already has the private field " + Quote(name.Description))
@@ -61,7 +59,6 @@ func PrivateFieldAdd(a *Agent, o *Object, name *PrivateName, v value.Value) {
 	ext.private = append(ext.private, PrivateElement{Key: name, Kind: PrivateField, Value: v})
 }
 
-// PrivateMethodOrAccessorAdd adds a private method or accessor to o, and throws TypeError when o has it already.
 func PrivateMethodOrAccessorAdd(a *Agent, o *Object, method *PrivateElement) {
 	if PrivateElementFind(o, method.Key) != nil {
 		a.ThrowTypeError("the object already has the private method " + Quote(method.Key.Description))
@@ -70,8 +67,6 @@ func PrivateMethodOrAccessorAdd(a *Agent, o *Object, method *PrivateElement) {
 	ext.private = append(ext.private, *method)
 }
 
-// PrivateGet reads the private member name of obj through the getter of an accessor, and throws TypeError when
-// obj lacks it.
 func PrivateGet(a *Agent, obj *Object, name *PrivateName) value.Value {
 	entry := PrivateElementFind(obj, name)
 	if entry == nil {
@@ -88,8 +83,6 @@ func PrivateGet(a *Agent, obj *Object, name *PrivateName) value.Value {
 	return Call(a, entry.Getter, obj.Value())
 }
 
-// PrivateSet writes the private member name of obj through the setter of an accessor, and throws TypeError when
-// obj lacks it or it is a method.
 func PrivateSet(a *Agent, obj *Object, name *PrivateName, val value.Value) {
 	entry := PrivateElementFind(obj, name)
 	if entry == nil {
@@ -109,7 +102,6 @@ func PrivateSet(a *Agent, obj *Object, name *PrivateName, val value.Value) {
 	Call(a, entry.Setter, obj.Value(), val)
 }
 
-// InitializeInstanceElements adds the private methods and the fields of the class constructor f to o.
 func InitializeInstanceElements(a *Agent, o *Object, f *Function) {
 	if f.Class == nil {
 		return

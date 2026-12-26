@@ -102,8 +102,8 @@ func startsPropertyName(k tokenKind, allowPrivate bool) bool {
 		k == tokenLeftBracket || allowPrivate && k == tokenPrivateIdentifier
 }
 
-// PropName is PropName for a key that is not computed and is an IdentifierName or a string literal, whose name it
-// returns. It reports false for other keys, whose names need a numeric conversion or evaluation.
+// PropName returns the PropName of a key that is not computed and is an IdentifierName or a string literal. It
+// reports false for other keys, whose names need a numeric conversion or evaluation.
 func PropName(key Node) (string, bool) {
 	switch k := key.(type) {
 	case *IdentifierName:

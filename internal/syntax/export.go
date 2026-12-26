@@ -127,7 +127,6 @@ func (p *parser) parseExportedDeclaration() Stmt {
 	return nil
 }
 
-// addExportedBindings adds the export entries of an exported declaration.
 func (p *parser) addExportedBindings(decl Stmt) {
 	switch declaration := decl.(type) {
 	case *VarDecl:
@@ -152,7 +151,6 @@ func (p *parser) addLocalExport(id *Identifier) {
 // class, which no identifier can take.
 const DefaultBinding = "*default*"
 
-// parseExportDefault parses the rest of export default.
 func (p *parser) parseExportDefault(start Pos) Stmt {
 	decl := &ExportDefault{}
 	valueStart := p.tok.start

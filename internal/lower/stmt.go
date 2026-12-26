@@ -48,7 +48,7 @@ func (l *lowerer) resetCompletion(p ir.Pos, out *[]ir.Stmt) {
 	}
 }
 
-//nolint:cyclop,funlen // one case per node type, and a switch in parts no longer shows that every type has one
+//nolint:cyclop,funlen // a switch split in parts would no longer show one case for every node type
 func (l *lowerer) stmt(s syntax.Stmt, out *[]ir.Stmt) {
 	switch s := s.(type) {
 	case *syntax.BlockStmt:
@@ -111,7 +111,7 @@ func (l *lowerer) stmt(s syntax.Stmt, out *[]ir.Stmt) {
 	}
 }
 
-// scopedBlock lowers a statement list in the scope that the scope pass made for node, if it made one.
+// scopedBlock lowers a statement list in the scope of node, if node has one.
 func (l *lowerer) scopedBlock(node syntax.Node, list []syntax.Stmt) *ir.Block {
 	b := block(pos(node), nil)
 	if ss := l.info.Scopes[node]; ss != nil && (len(ss.Decls) > 0 || len(ss.Funcs) > 0) {
@@ -202,14 +202,14 @@ func (l *lowerer) pushLoop(normal *ir.Local) *jump {
 
 func (l *lowerer) popJump() { l.funcCtx.jumps = l.funcCtx.jumps[:len(l.funcCtx.jumps)-1] }
 
-// findJump returns the target of break or continue with an optional label, which the parser checked to exist.
+// findJump returns the target of break or continue with an optional label.
 func (l *lowerer) findJump(label string, isContinue bool) *jump {
 	for _, j := range slices.Backward(l.funcCtx.jumps) {
 		if label == "" && (j.loop || !isContinue && j.sw) || label != "" && slices.Contains(j.labels, label) {
 			return j
 		}
 	}
-	//nolint:forbidigo // an unreachable state, as the parser checks every target of break and continue
+	//nolint:forbidigo // an early error rejects a break or continue without its target
 	panic("lower: the target of a jump is not found")
 }
 
@@ -227,7 +227,7 @@ func (l *lowerer) with(s *syntax.WithStmt, out *[]ir.Stmt) {
 }
 
 // switchStmt lowers a switch to a Label around the case block, which finds the index of the clause to start at and
-// runs each clause whose index is not above it.
+// runs each clause whose index is not below it.
 func (l *lowerer) switchStmt(s *syntax.SwitchStmt, out *[]ir.Stmt) {
 	p := pos(s)
 	l.resetCompletion(p, out)

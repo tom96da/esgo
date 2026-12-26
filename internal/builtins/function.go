@@ -74,8 +74,6 @@ func (c functionConstructor) construct(a *es.Agent, args []value.Value, newTarge
 	return createDynamicFunction(a, c.ctor, newTarget, c.kind, args)
 }
 
-// createDynamicFunction is CreateDynamicFunction, which makes a function of the current realm from the source text
-// of its parameters and body.
 func createDynamicFunction(
 	a *es.Agent, constructor es.Intrinsic, newTarget *es.Object, kind es.DynamicFunctionKind, args []value.Value,
 ) value.Value {

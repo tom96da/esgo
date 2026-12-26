@@ -19,7 +19,6 @@ type stableSet [unitCount / bitsPerWord]uint64
 
 func (s *stableSet) has(unit uint16) bool { return s[unit/bitsPerWord]>>(unit%bitsPerWord)&1 != 0 }
 
-// prefix returns how many units at the start of the text are in the set.
 func (s *stableSet) prefix(text []uint16, checkpoint func()) int {
 	for start := 0; start < len(text); start += checkpointEvery {
 		for i, unit := range text[start:min(start+checkpointEvery, len(text))] {
@@ -56,7 +55,6 @@ func (s *stableSet) remove(first, last rune) {
 	}
 }
 
-// removeMapped removes the characters that have a mapping in the rows.
 func (s *stableSet) removeMapped(singles, severals []row) {
 	for _, x := range singles {
 		r := x.first
@@ -113,16 +111,14 @@ func (s *stableSet) allowComposites() {
 	s.remove(trailingNone+1, trailingNone+trailingCount-1)
 }
 
-// lazyStableSet is made on first use.
 type lazyStableSet struct {
 	once sync.Once
 	set  stableSet
 }
 
-//nolint:gochecknoglobals // made from the tables on first use, as they depend on nothing else
+//nolint:gochecknoglobals // a cache of fixed tables made on first use
 var stableInForms [NFKD + 1]lazyStableSet
 
-// stableIn returns the characters that are stable in the form.
 func stableIn(form Form) *stableSet {
 	l := &stableInForms[form]
 	l.once.Do(func() {

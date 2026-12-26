@@ -45,7 +45,7 @@ type Loop struct {
 	rejected []*es.Object // The promises rejected since the last checkpoint, in order.
 }
 
-// New returns a loop with a new agent, which the caller gives a realm before Run.
+// New returns a loop with a new agent, which needs a realm before Run.
 func New() *Loop {
 	return &Loop{agent: es.NewAgent(), wake: make(chan struct{}, 1), timerIDs: map[int]*timer{}}
 }
@@ -53,7 +53,6 @@ func New() *Loop {
 func (l *Loop) Agent() *es.Agent   { return l.agent }
 func (l *Loop) State() *exec.State { return &l.state }
 
-// Post adds a macrotask.
 func (l *Loop) Post(task es.Job) {
 	l.mu.Lock()
 	l.inbox = append(l.inbox, task)
@@ -99,7 +98,6 @@ func (l *Loop) signal() {
 	}
 }
 
-// hostPromiseRejectionTracker is the rejection tracker of the agent.
 func (l *Loop) hostPromiseRejectionTracker(_ *es.Agent, promise *es.Object, operation es.RejectionOperation) {
 	if operation == es.RejectionReject { // Avoids searching the list on a handle, which [[PromiseIsHandled]] marks.
 		l.rejected = append(l.rejected, promise)
@@ -144,7 +142,6 @@ func (l *Loop) next() (es.Job, bool) {
 	return task, true
 }
 
-// runTask runs one macrotask and the microtask checkpoint after it.
 func (l *Loop) runTask(task es.Job) error {
 	a := l.agent
 	task(a)
@@ -169,7 +166,6 @@ func (l *Loop) idle() bool {
 	return empty && l.timers.Len() == 0 && l.refs.Load() <= 0
 }
 
-// wait blocks until a post or an Unref signals, the next timer is due, or the context that the agent runs under ends.
 func (l *Loop) wait() {
 	var due <-chan time.Time
 	if t := l.timers.first(); t != nil {

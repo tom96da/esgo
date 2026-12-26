@@ -8,10 +8,8 @@ import (
 	"weak"
 )
 
-// The entries of weak collections, such as WeakMap. An entry is with its key and not with its collection, as Go has no
-// ephemerons. Its value may be with either, as each of the two keeps the other alive through some values.
-
-// WeakEntries are the entries of one key, at most one for each collection.
+// WeakEntries are the entries of one key, at most one for each collection. An entry is with its key and not with its
+// collection, as Go has no ephemerons, and its value may be with either.
 type WeakEntries struct {
 	list  []WeakEntry
 	index map[*WeakKeys]int // The indexes in list by the collection, once the list is longer than maxScan.
@@ -173,7 +171,7 @@ func (keys *WeakKeys) Pack(i, kept int) (*WeakEntry, int) {
 	return entry, kept + 1
 }
 
-// Truncate leaves the first n keys, once Pack has gone over all.
+// Truncate leaves the first n keys, once every key was packed.
 func (keys *WeakKeys) Truncate(n int) {
 	keys.list = keys.list[:n]
 	if n < cap(keys.list)/4 {

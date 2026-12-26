@@ -85,8 +85,6 @@ func (cp *compiler) deleteExpr(target ir.Expr) expr {
 	}
 }
 
-// numericOps maps the arithmetic operators of the IR to those of es.
-//
 //nolint:gochecknoglobals // a table that nothing writes to
 var numericOps = map[ir.BinaryOp]es.NumericOp{
 	ir.BinaryExp: es.OpExponentiate, ir.BinaryMul: es.OpMultiply, ir.BinaryDiv: es.OpDivide,
@@ -95,15 +93,15 @@ var numericOps = map[ir.BinaryOp]es.NumericOp{
 	ir.BinaryBitXor: es.OpBitwiseXor, ir.BinaryBitOr: es.OpBitwiseOr,
 }
 
-// binaryOp returns the operation of a binary operator on two values. The source names the right side name unless it
-// is empty, which in and instanceof report.
+// binaryOp returns the operation of a binary operator on two values. The name is the source name of the right side,
+// which the messages of in and instanceof give.
 func binaryOp(operator ir.BinaryOp, name string) func(a *es.Agent, l, r value.Value) value.Value {
 	if operator == ir.BinaryAdd {
 		return es.Add
 	}
 	if nop, ok := numericOps[operator]; ok {
 		return func(a *es.Agent, l, r value.Value) value.Value {
-			// Avoids the conversions of es.Numeric for two numbers.
+			// Avoids the conversions for two numbers.
 			if value.BothNumbers(l, r) {
 				return value.Number(es.NumberOp(nop, l.Float(), r.Float()))
 			}
@@ -114,7 +112,6 @@ func binaryOp(operator ir.BinaryOp, name string) func(a *es.Agent, l, r value.Va
 	return func(a *es.Agent, l, r value.Value) value.Value { return value.Bool(test(a, l, r)) }
 }
 
-// relation returns the test of a relational or equality operator, as binaryOp returns the operation.
 func relation(op ir.BinaryOp, name string) func(a *es.Agent, l, r value.Value) bool {
 	switch op {
 	case ir.BinaryLt:
@@ -168,7 +165,7 @@ func (cp *compiler) comparison(node *ir.Binary) func(frm *frame) bool {
 		return func(frm *frame) bool {
 			lv := left(frm)
 			rv := right(frm)
-			// Avoids the conversions of es.IsLessThan for two numbers.
+			// Avoids the conversions for two numbers.
 			if value.BothNumbers(lv, rv) {
 				return lv.Float() < rv.Float()
 			}

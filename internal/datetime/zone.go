@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-// The time zone of the system.
-
 // systemTimeZone returns the time zone of the system with its identifier. Finding it once keeps the search out of every
 // date.
 //

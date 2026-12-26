@@ -42,7 +42,7 @@ func (l *lowerer) function(fn *syntax.Function, name string) *ir.Function {
 	return f
 }
 
-// functionBody lowers the parameters and the body of fn into f.
+// functionBody lowers the parameters and the body of node into function.
 func (l *lowerer) functionBody(function *ir.Function, node *syntax.Function) {
 	fnInfo := l.info.Functions[node]
 	function.Generator, function.Async, function.Strict = node.Generator, node.Async, node.Strict
@@ -90,7 +90,7 @@ func (*lowerer) bodyVarNamed(fnInfo *scope.Function, name string) bool {
 	return b != nil && b.Kind == scope.BindVar
 }
 
-// params sets the parameters of f and the statements that bind them when the list has patterns or defaults.
+// params sets the parameters of function and the statements that bind them when the list has patterns or defaults.
 func (l *lowerer) params(function *ir.Function, node *syntax.Function, fnInfo *scope.Function) {
 	length, counting := 0, true
 	for i, p := range node.Params {

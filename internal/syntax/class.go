@@ -131,7 +131,6 @@ func (p *parser) parseClassMethod(class *Class, scope *privateScope, element *Cl
 	}
 }
 
-// parseField parses a FieldDefinition into element.
 func (p *parser) parseField(scope *privateScope, element *ClassElement, prefix methodPrefix, keyStart Pos,
 	name string, named bool,
 ) {
@@ -170,7 +169,6 @@ func (p *parser) parseField(scope *privateScope, element *ClassElement, prefix m
 	p.semicolon()
 }
 
-// parseStaticBlock parses a ClassStaticBlock from its {.
 func (p *parser) parseStaticBlock(start Pos) *ClassElement {
 	block := &Function{
 		Span: Span{Start: p.tok.start}, Kind: FuncStaticBlock, Static: true, SimpleParams: true, Strict: true,

@@ -33,19 +33,27 @@ const (
 	timeout   = 2 * time.Minute
 	mode      = 0o644
 	separator = "|"
-	lineWidth = 100 // The longest text of a row.
-
-	pairsOfLine = 8 // The most pairs of a starter and a composite in a line.
-
-	dataFile     = "UnicodeData.txt"
-	casingFile   = "SpecialCasing.txt"
-	derivedFile  = "DerivedNormalizationProps.txt"
-	casingFields = 5 // The fields of an unconditional line of SpecialCasing.txt, with its empty last one.
-
-	classField         = 3 // The fields of UnicodeData.txt.
-	decompositionField = 5
-	upperField         = 3 // The field of SpecialCasing.txt.
 )
+
+const lineWidth = 100 // The longest text of a row.
+
+const pairsOfLine = 8 // The most pairs of a starter and a composite in a line.
+
+const (
+	dataFile    = "UnicodeData.txt"
+	casingFile  = "SpecialCasing.txt"
+	derivedFile = "DerivedNormalizationProps.txt"
+)
+
+const casingFields = 5 // The fields of an unconditional line of SpecialCasing.txt, with its empty last one.
+
+// The fields of UnicodeData.txt.
+const (
+	classField         = 3
+	decompositionField = 5
+)
+
+const upperField = 3 // The field of SpecialCasing.txt.
 
 var errChanged = errors.New("the file is not the one this program was written against")
 
@@ -77,7 +85,7 @@ func main() {
 	out := flag.String("out", "", "file to write")
 	flag.Parse()
 	if err := run(*version, *tag, *out); err != nil {
-		log.Fatal(err) //nolint:forbidigo // a command reports its failure
+		log.Fatal(err) //nolint:forbidigo // a command reports its failure and ends
 	}
 }
 
@@ -147,7 +155,7 @@ func parseRunes(text string) []rune {
 	for field := range strings.FieldsSeq(text) {
 		r, err := strconv.ParseInt(field, 16, 32)
 		if err != nil {
-			log.Fatal(err) //nolint:forbidigo,revive // a command reports its failure, and ends there
+			log.Fatal(err) //nolint:forbidigo,revive // a command reports its failure and ends
 		}
 		runes = append(runes, rune(r))
 	}

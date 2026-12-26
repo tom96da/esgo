@@ -72,7 +72,6 @@ func (ta typedArrayPrototype) every(a *es.Agent, args []value.Value) value.Value
 	return value.Bool(!ta.anyElement(a, args, false, "the callback of %TypedArray%.prototype.every"))
 }
 
-// anyElement reports whether the callback gives result for an element. It is called until then.
 func (ta typedArrayPrototype) anyElement(a *es.Agent, args []value.Value, result bool, role string) bool {
 	length := ta.validateTypedArrayBounds(a)
 	callback := ta.callback(a, args, role)
@@ -85,7 +84,6 @@ func (ta typedArrayPrototype) anyElement(a *es.Agent, args []value.Value, result
 	return false
 }
 
-// callback returns the first argument of the method name, and throws TypeError when it is not callable.
 func (typedArrayPrototype) callback(a *es.Agent, args []value.Value, role string) value.Value {
 	return callable(a, es.Argument(args, 0), role).Value()
 }
@@ -197,7 +195,7 @@ func (ta typedArrayPrototype) indexOf(a *es.Agent, args []value.Value) value.Val
 	return value.Number(float64(index))
 }
 
-// findElement returns the first index from k on in direction, below length, whose element is equal to val, and -1
+// findElement returns the first index from k on, going by direction below length, whose element equals val, and -1
 // when there is none.
 func (ta typedArrayPrototype) findElement(a *es.Agent, val value.Value, k, length, direction int,
 	equal func(x, y value.Value) bool,
@@ -278,7 +276,6 @@ func (ta typedArrayPrototype) reduceRight(a *es.Agent, args []value.Value) value
 	return ta.reduceElements(a, args, descending, "the callback of %TypedArray%.prototype.reduceRight")
 }
 
-// reduceElements is the method called name, which reduces the elements in direction.
 func (ta typedArrayPrototype) reduceElements(a *es.Agent, args []value.Value, direction int, role string) value.Value {
 	length := ta.validateTypedArrayBounds(a)
 	callback := ta.callback(a, args, role)
@@ -384,7 +381,7 @@ func (ta typedArrayPrototype) slice(a *es.Agent, args []value.Value) value.Value
 	if resultType == t {
 		t, resultType, size, resultSize = es.Uint8, es.Uint8, 1, 1
 	}
-	for len(source) > 0 { // What is written to the shared bytes may be read again, which a copy would not do.
+	for len(source) > 0 { // Keeps each element reading what the writes before it left in the shared bytes.
 		a.Safepoint()
 		resultType.Set(target, t.Get(source))
 		target, source = target[resultSize:], source[size:]
@@ -403,8 +400,6 @@ func (ta typedArrayPrototype) sort(a *es.Agent, args []value.Value) value.Value 
 	return ta.Value()
 }
 
-// comparator returns the first argument of the method name, and throws TypeError when it is neither undefined nor
-// callable.
 func (typedArrayPrototype) comparator(a *es.Agent, args []value.Value, role string) value.Value {
 	comparator := es.Argument(args, 0)
 	if !comparator.IsUndefined() {
@@ -421,7 +416,7 @@ func (ta typedArrayPrototype) sortInto(a *es.Agent, target typedArrayPrototype, 
 	if comparator.IsUndefined() {
 		sorted, _ := target.Elements()
 		copy(sorted, source)
-		t.Sort(a, sorted)
+		t.Sort(a, sorted) // Avoids a value for each element.
 		return
 	}
 	length := float64(len(source) / t.Size())

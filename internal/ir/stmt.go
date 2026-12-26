@@ -11,14 +11,12 @@ type Block struct {
 	List  []Stmt
 }
 
-// ExprStmt evaluates X for its effects.
 type ExprStmt struct {
 	Meta
 
 	X Expr
 }
 
-// If runs Then or Else.
 type If struct {
 	Meta
 
@@ -69,7 +67,6 @@ type Return struct {
 	X Expr // Nil for undefined.
 }
 
-// Throw throws the value of X.
 type Throw struct {
 	Meta
 

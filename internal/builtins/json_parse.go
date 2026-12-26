@@ -39,7 +39,7 @@ func ParseJSON(a *es.Agent, text value.String) value.Value { return parseJSON(a,
 
 // parseJSON is ParseJSON. It fills record unless that is nil.
 //
-//nolint:revive // one operation with the exported one, which leaves out the record that only this package reads
+//nolint:revive // the exported function of the same name is this operation without the record of this package
 func parseJSON(a *es.Agent, text value.String, record *jsonParseRecord) value.Value {
 	if units, ok := text.Latin1(); ok {
 		parser := jsonParser[byte]{agent: a, source: text, text: units}
@@ -145,9 +145,10 @@ func (p *jsonParser[T]) finish(container jsonContainer) value.Value {
 		return container.object.Value()
 	}
 	elements := p.elements[container.first:]
+	// Avoids a copy when the list has no other elements and fills more than half of its array.
 	if container.first == 0 && len(elements) > cap(elements)/2 {
 		p.elements = nil
-		return es.CreateArrayFromList(p.agent, elements).Value() // Avoids a copy when the list has no other elements.
+		return es.CreateArrayFromList(p.agent, elements).Value()
 	}
 	array := es.CreateArrayFromList(p.agent, slices.Clone(elements)).Value()
 	clear(elements)
@@ -253,7 +254,6 @@ func (p *jsonParser[T]) unit() int {
 	return int(p.text[p.position])
 }
 
-// block returns the next code units, and none at the end of the text.
 func (p *jsonParser[T]) block() []T {
 	p.agent.Safepoint() // Avoids a safepoint for each code unit.
 	return p.text[p.position:min(p.position+unitBlock, len(p.text))]
@@ -313,8 +313,6 @@ func (p *jsonParser[T]) expect(word string) {
 	}
 }
 
-// parseNumber reads a number. The quotient of two exact numbers is rounded once, which makes it the nearest one. Avoids
-// the slower general conversion for most numbers with a fraction.
 func (p *jsonParser[T]) parseNumber() float64 {
 	const maxDigits = len(exactPowersOfTen) // Up to here, every integer is exact.
 	start := p.position
@@ -347,14 +345,15 @@ func (p *jsonParser[T]) parseNumber() float64 {
 		p.parseDigits(0)
 	}
 	if isSimple {
+		// Avoids the general conversion. The quotient of two exact numbers is rounded once, so it is the nearest one.
 		return sign * float64(digits) / exactPowersOfTen[power]
 	}
-	// The error is only that of a magnitude too large, for which the result is Infinity.
 	var buffer [32]byte // Avoids an allocation for a number of usual length.
 	literal := buffer[:0]
 	for _, unit := range p.text[start:p.position] {
 		literal = append(literal, byte(unit))
 	}
+	// The error is only that of a magnitude too large, given as Infinity.
 	number, _ := strconv.ParseFloat(string(literal), 64)
 	return number
 }
@@ -470,7 +469,8 @@ type jsonReviver struct {
 	waiting []jsonInternalization
 }
 
-// jsonInternalization is an InternalizeJSONProperty that waits for those of the elements or properties of its value.
+// jsonInternalization is a call of InternalizeJSONProperty that waits until the calls for the elements or properties
+// of its value are done.
 type jsonInternalization struct {
 	holder  *es.Object
 	name    value.Key
@@ -481,7 +481,6 @@ type jsonInternalization struct {
 	current value.Key // Of the element or property that is waited for.
 }
 
-// internalizeJSONProperty is InternalizeJSONProperty for the property name of holder.
 func (r *jsonReviver) internalizeJSONProperty(holder *es.Object, name value.Key, record *jsonParseRecord) value.Value {
 	for {
 		result, isOpen := r.start(holder, name, record)
@@ -550,7 +549,8 @@ func (r *jsonReviver) call(call *jsonInternalization, current value.Value) value
 	return es.Call(r.agent, r.reviver, call.holder.Value(), call.name.Value(), current, call.context.Value())
 }
 
-// waitFor waits for the element or property key of the value, and returns the value with the record of that.
+// waitFor makes the call wait for the element or property under key, and returns its holder with the parse record of
+// it.
 func (call *jsonInternalization) waitFor(key value.Key) (*es.Object, *jsonParseRecord) {
 	call.current = key
 	switch at := int(call.walk.index) - 1; {

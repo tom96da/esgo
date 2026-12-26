@@ -13,7 +13,7 @@ import (
 //nolint:gochecknoglobals // a key interned once for the process
 var keyConstructor = value.KeyFromGo("constructor")
 
-// classHeritage is the result of %ClassHeritage, kept in an internal value until the class definition reads it.
+// classHeritage returns a pointer, which an internal value can hold.
 func classHeritage(a *es.Agent, superclass value.Value, name string) *es.ClassParents {
 	parents := es.ClassHeritage(a, superclass, name)
 	return &parents
@@ -25,8 +25,6 @@ func (cp *compiler) class(node *ir.Class) expr {
 	return func(frm *frame) value.Value { return def(frm, name) }
 }
 
-// classElem is a compiled class element, which defines itself on the prototype or the constructor, or adds a private
-// method to a list.
 type classElem func(frm *frame, cls *classState)
 
 // classState is the state of one ClassDefinitionEvaluation.
@@ -87,8 +85,6 @@ func classParents(frm *frame, superclass expr, name string) *es.ClassParents {
 	return classHeritage(a, v, name)
 }
 
-// finish gives the constructor its fields and private methods, adds the static private methods and runs the static
-// initializer.
 func (cls *classState) finish(frm *frame, ctor *es.Function, instanceInit, staticInit *ir.Function) {
 	if instanceInit != nil || len(cls.instance) > 0 {
 		ctor.Class = &es.ClassFields{PrivateMethods: cls.instance}

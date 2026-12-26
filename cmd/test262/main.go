@@ -18,7 +18,6 @@ import (
 // workerEnv marks a process that the driver started as a worker.
 const workerEnv = "ESGO_TEST262_WORKER"
 
-// The exit statuses of the command.
 const (
 	exitPass        = 0
 	exitFail        = 1
@@ -33,7 +32,6 @@ func main() {
 	os.Exit(run(os.Args[1:]))
 }
 
-// run runs the command with the arguments that follow the program's name and returns its exit status.
 func run(args []string) int {
 	opts, err := parseOptions(args)
 	if err != nil {
@@ -72,8 +70,6 @@ func run(args []string) int {
 	return exitFail
 }
 
-// completeOptions adds what the command decides to the runner's options, which are its output, its warnings, the
-// command that starts a worker and the cache of results.
 func completeOptions(runner *test262.Options) (*test262.Options, error) {
 	runner.Stdout, runner.Stderr, runner.Warn = os.Stdout, os.Stderr, warn
 	exe, err := os.Executable()
@@ -108,7 +104,7 @@ func printError(err error) { fmt.Fprintf(os.Stderr, "%s: %v\n", programName(), e
 
 func warn(err error) { fmt.Fprintf(os.Stderr, "%s: warning: %v\n", programName(), err) }
 
-// cacheFile is where the record of the last runs is kept as the cache of times and memory. It is apart for each
+// cacheFile is where the record of the last runs is kept as the cache of times and statuses. It is apart for each
 // program, so that runners of different engines do not mix.
 func cacheFile() (string, error) {
 	dir, err := os.UserCacheDir()

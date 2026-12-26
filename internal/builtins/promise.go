@@ -21,7 +21,6 @@ var (
 	keyValue   = value.KeyFromGo("value")
 )
 
-// promiseConstructor is the this value of the functions of Promise, which is the constructor of the promises they make.
 type promiseConstructor struct{ this value.Value }
 
 func asPromiseConstructor(_ *es.Agent, v value.Value) (promiseConstructor, bool) {
@@ -175,16 +174,12 @@ func (ctor promiseConstructor) race(a *es.Agent, args []value.Value) value.Value
 	}, "Promise.race")
 }
 
-// promiseCombination is what is particular to one of the functions that combine promises. Of PerformPromiseAll,
-// PerformPromiseAllSettled, PerformPromiseAny and PerformPromiseRace, each has the steps for the next promise and done
-// those for when there are no more.
 type promiseCombination struct {
-	each func(promise value.Value)
-	done func()
+	each func(promise value.Value) // Runs for each promise.
+	done func()                    // Runs after the last one.
 }
 
-// combine has the steps that the functions that combine promises share. They are those of the function itself, and the
-// loop over iterable of the abstract operation that it performs, for which start returns the rest.
+// combine runs the steps that the functions that combine promises share, and start gives those that differ.
 func (ctor promiseConstructor) combine(a *es.Agent, iterable value.Value,
 	start func(capability *es.PromiseCapability) promiseCombination, method string,
 ) value.Value {
@@ -202,13 +197,11 @@ func (ctor promiseConstructor) combine(a *es.Agent, iterable value.Value,
 	return capability.Promise.Value()
 }
 
-// getPromiseResolve is GetPromiseResolve.
 func getPromiseResolve(a *es.Agent, ctor *es.Object, method string) value.Value {
 	return callable(a, ctor.Get(a, keyResolve, ctor.Value()),
 		`the property "resolve" of the this value of `+method).Value()
 }
 
-// resolveWith returns a function that resolves the promise of capability with an array.
 func resolveWith(capability *es.PromiseCapability) func(a *es.Agent, values *es.Object) value.Value {
 	return func(a *es.Agent, values *es.Object) value.Value {
 		return es.Call(a, capability.Resolve, value.Undefined(), values.Value())
@@ -333,7 +326,6 @@ func (promise promiseInstance) then(a *es.Agent, args []value.Value) value.Value
 	return es.PerformPromiseThen(a, promise.Object, es.Argument(args, 0), es.Argument(args, 1), capability)
 }
 
-// unchanged is the Go function that gives its argument back.
 func unchanged(_ *es.Agent, v value.Value) value.Value { return v }
 
 // awaitValue is Await for a built-in, which goes on in onFulfilled or onRejected.

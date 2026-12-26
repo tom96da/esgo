@@ -75,10 +75,8 @@ var globalBuiltin = es.BuiltinObject[struct{}]{
 	},
 }
 
-// SetDefaultGlobalBindings gives the global object of the realm r the properties that the specification defines.
 func SetDefaultGlobalBindings(r *es.Realm) { globalBuiltin.Extend(r, r.GlobalObject()) }
 
-// globalFunctions has the functions of the global object as its methods.
 type globalFunctions struct{}
 
 var evalBuiltin = es.BuiltinFunction[globalFunctions]{
@@ -103,7 +101,6 @@ func (globalFunctions) isFinite(a *es.Agent, args []value.Value) value.Value {
 	return value.Bool(isFinite(es.ToNumber(a, es.Argument(args, 0))))
 }
 
-// isFinite reports whether num is a finite Number.
 func isFinite(num float64) bool { return !math.IsInf(num, 0) && !math.IsNaN(num) }
 
 var isNaNBuiltin = es.BuiltinFunction[globalFunctions]{

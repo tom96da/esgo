@@ -10,7 +10,6 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// decimalRadix is the radix in which ToString writes a BigInt.
 const decimalRadix = 10
 
 // Hint is the preferred type of ToPrimitive.
@@ -153,13 +152,10 @@ func toNumberSlow(a *Agent, val value.Value) float64 {
 	return math.NaN()
 }
 
-// ToIntegerOrInfinity returns val without its fraction, and 0 for NaN.
 func ToIntegerOrInfinity(a *Agent, val value.Value) float64 {
 	return value.ToIntegerOrInfinity(ToNumber(a, val))
 }
 
-// ToBigInt returns val as a BigInt, and throws TypeError for a value that has no BigInt and SyntaxError for a string
-// that spells none.
 func ToBigInt(a *Agent, val value.Value) *big.Int {
 	prim := ToPrimitive(a, val, HintNumber)
 	switch prim.Kind() {
@@ -209,8 +205,6 @@ func ToString(a *Agent, val value.Value) value.String {
 	return value.Empty()
 }
 
-// ToObject returns the object of val, wrapping a primitive in the current realm, and throws TypeError for undefined
-// and null.
 // ToObject names val in a message by role.
 func ToObject(a *Agent, val value.Value, role string) *Object {
 	r := a.realm
@@ -236,7 +230,7 @@ func ToObject(a *Agent, val value.Value, role string) *Object {
 }
 
 func ToPropertyKey(a *Agent, val value.Value) value.Key {
-	switch {
+	switch { // Avoids the conversions for a string, a symbol or a number.
 	case val.IsString():
 		return value.KeyFromString(val.Str())
 	case val.IsSymbol():
@@ -251,7 +245,6 @@ func ToPropertyKey(a *Agent, val value.Value) value.Key {
 	return value.KeyFromString(ToString(a, key))
 }
 
-// ToLength returns val as an integer from 0 to 2^53 - 1.
 func ToLength(a *Agent, val value.Value) float64 {
 	return min(max(ToIntegerOrInfinity(a, val), 0), value.MaxSafeInteger)
 }
@@ -274,7 +267,7 @@ func ToAbsoluteIndex(a *Agent, val value.Value, length float64) float64 {
 	return index
 }
 
-// ToClampedIndex is ToAbsoluteIndex with a result from 0 to length.
+// ToClampedIndex returns val as an integer, counted from the end when negative and clamped to 0 and length.
 func ToClampedIndex(a *Agent, val value.Value, length float64) float64 {
 	return min(max(ToAbsoluteIndex(a, val, length), 0), length)
 }

@@ -1,8 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-// Package ucd holds the case conversions and the normalization of the Unicode Standard, with the data that Go's
-// unicode package does not have, of the Unicode version of that package.
+// Package ucd holds the Unicode case conversions and normalization that Go lacks, at the Unicode version of Go.
 package ucd
 
 import (
@@ -78,7 +77,6 @@ const (
 	surrogateLast  = 0xDFFF
 )
 
-// pairUnits is the number of code units of a surrogate pair.
 const pairUnits = 2
 
 // codePointAt returns the code point at i, which is a lone surrogate by itself, and its number of code units.

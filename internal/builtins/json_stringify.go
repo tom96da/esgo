@@ -32,7 +32,6 @@ func (jsonFunctions) stringify(a *es.Agent, args []value.Value) value.Value {
 	return state.serializeJSONProperty(wrapper, key)
 }
 
-// jsonPropertyList returns the keys that the array replacer names, each once.
 func jsonPropertyList(a *es.Agent, replacer *es.Object) []value.Key {
 	var list []value.Key
 	seen := map[value.Key]bool{}
@@ -53,7 +52,6 @@ func jsonPropertyList(a *es.Agent, replacer *es.Object) []value.Key {
 	return list
 }
 
-// jsonGap returns the indentation step that the argument space asks for.
 func jsonGap(a *es.Agent, space value.Value) value.String {
 	if _, ok := primitiveOf(space, value.KindNumber); ok {
 		count := clamp(es.ToIntegerOrInfinity(a, space), maxJSONGap)
@@ -89,7 +87,6 @@ type jsonSerializedObject struct {
 	isCounted bool // Whether the level counts as a call.
 }
 
-// serializeJSONProperty is SerializeJSONProperty for the property key of holder.
 func (state *jsonSerializationRecord) serializeJSONProperty(holder *es.Object, key value.Key) value.Value {
 	whole := state.prepare(holder, key)
 	if !hasJSONText(whole) {
@@ -177,7 +174,7 @@ func (state *jsonSerializationRecord) prepare(holder *es.Object, key value.Key) 
 // hasJSONText reports whether v has a JSON text, or is a BigInt, which throws.
 func hasJSONText(v value.Value) bool { return !v.IsUndefined() && !v.IsSymbol() && !es.IsCallable(v) }
 
-// write adds the text of part, which has one, and only the start of it for an object, which goes onto the stack.
+// write adds the text of part. For an object it adds only the start and puts the object onto the stack.
 func (state *jsonSerializationRecord) write(part value.Value) {
 	a := state.agent
 	switch {
@@ -212,7 +209,6 @@ func (state *jsonSerializationRecord) breakLine() {
 	}
 }
 
-// quoteJSONString adds QuoteJSONString(s).
 func (state *jsonSerializationRecord) quoteJSONString(s value.String) {
 	state.text.AddUnit('"')
 	if units, ok := s.Latin1(); ok {
@@ -277,7 +273,6 @@ func (state *jsonSerializationRecord) escape(unit uint16) {
 	}
 }
 
-// jsonStackSetLength is the longest stack in which an object is sought one by one.
 const jsonStackSetLength = 32
 
 func (state *jsonSerializationRecord) openObject(obj *es.Object) {
@@ -321,7 +316,7 @@ func (state *jsonSerializationRecord) isOnStack(obj *es.Object) bool {
 	if state.onStack != nil {
 		return state.onStack[obj]
 	}
-	if len(state.stack) < jsonStackSetLength {
+	if len(state.stack) < jsonStackSetLength { // Avoids a map for a short stack.
 		return slices.ContainsFunc(state.stack, func(open jsonSerializedObject) bool { return open.walk.object == obj })
 	}
 	state.onStack = map[*es.Object]bool{}

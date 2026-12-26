@@ -22,7 +22,8 @@ func (an *analyzer) function(node *syntax.Function) {
 	if node.Name != nil && !node.Declaration && node.Kind == syntax.FuncNormal {
 		an.declareFunctionName(function, node.Name)
 	}
-	paramScope := an.push(KindParams, nil) // Info.Scopes keeps a function as a key for the block of an if branch.
+	// The function is no key of its parameter scope, as it keys the block of an if branch whose body it is (B.3.3).
+	paramScope := an.push(KindParams, nil)
 	paramScope.Node = node
 	function.ParamScope = paramScope
 	function.VarScope = paramScope
@@ -111,7 +112,8 @@ func (an *analyzer) declareArguments(function *Function, params map[string]bool)
 func evalVars(function *Function, s *Scope, prefix string) *Binding {
 	pos := function.Node.Start
 	b := &Binding{Name: prefix + strconv.Itoa(int(pos)), Kind: BindEvalVars, Scope: s, Function: function, Pos: pos}
-	// It comes first, so that Visible lists it after the bindings of the var scope, which a lookup consults first.
+	// It comes first, so that the bindings visible at a direct eval list it after those of the var scope, which a
+	// lookup consults first.
 	s.Decls = append([]*Binding{b}, s.Decls...)
 	s.Dynamic = b
 	return b

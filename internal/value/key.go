@@ -8,10 +8,9 @@ import (
 	"strconv"
 )
 
-const (
-	maxIndexDigits = 10
-	indexLimit     = 1<<32 - 1 // Array indices are below 2^32 - 1.
-)
+const maxIndexDigits = 10
+
+const indexLimit = 1<<32 - 1 // Array indices are below 2^32 - 1.
 
 // Key is a property key, either an array index or an atom. Keys are normalized once, when they are made, so equal
 // keys have equal fields.

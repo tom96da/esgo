@@ -3,18 +3,27 @@
 
 package value
 
-// The numbers below are rounded from 60 decimal digits.
-
+// The bits of ln 2 down to 2^-42, which an exponent multiplies exactly, and the rest, rounded from 60 decimal digits.
 const (
-	ln2High = 0x1.62e42fefa38p-1 // The bits of ln 2 down to 2^-42, which an exponent multiplies exactly.
+	ln2High = 0x1.62e42fefa38p-1
 	ln2Low  = 0x1.ef35793c7673p-45
+)
 
-	log2EHigh  = 0x1.71547652b82fep+0 // The logarithm of e to base 2.
-	log2ELow   = 0x1.777d0ffda0d24p-56
-	log10EHigh = 0x1.bcb7b1526e50ep-2 // The logarithm of e to base 10.
+// The logarithm of e to base 2, rounded from 60 decimal digits.
+const (
+	log2EHigh = 0x1.71547652b82fep+0
+	log2ELow  = 0x1.777d0ffda0d24p-56
+)
+
+// The logarithm of e to base 10, rounded from 60 decimal digits.
+const (
+	log10EHigh = 0x1.bcb7b1526e50ep-2
 	log10ELow  = 0x1.95355baaafad3p-57
+)
 
-	stepHigh = 0x1.62e42fefcp-8 // The bits of ln 2 / 128 down to 2^-42.
+// The bits of ln 2 / 128 down to 2^-42, and the rest, rounded from 60 decimal digits.
+const (
+	stepHigh = 0x1.62e42fefcp-8
 	stepLow  = -0x1.c610ca86c3899p-44
 )
 

@@ -29,7 +29,6 @@ const (
 	KindWith                     // The object of a with statement.
 )
 
-// BindingKind is the kind of a declared name.
 type BindingKind uint8
 
 const (
@@ -51,7 +50,6 @@ const (
 	BindPrivateName                     // A private name of a class, whose name has the #.
 )
 
-// Binding is a declared name.
 type Binding struct {
 	Name             string
 	Kind             BindingKind
@@ -60,25 +58,25 @@ type Binding struct {
 	Decl             *syntax.Identifier // The declaring identifier, the last one for a merged var, and nil when implicit.
 	Pos              syntax.Pos
 	Lexical          bool // A lexically scoped declaration, for the rules of redeclaration.
-	AsyncOrGenerator bool // A BindFunction declared async or as a generator, which cannot repeat (B.3.2).
+	AsyncOrGenerator bool // A function declared async or as a generator. It cannot repeat (B.3.2).
 	Uninit           bool // Starts in its temporal dead zone.
 	// InitEnd is where references stop needing a check of the temporal dead zone, and 0 for never.
 	InitEnd syntax.Pos
-	Outer   int                 // For BindOuter, the index into Options.Outer.
-	OuterOf OuterKind           // For BindOuter, the kind of the outer entry.
-	Private *syntax.PrivateDecl // For BindPrivate.
-	Getter  bool                // For BindPrivate, an accessor with a getter.
-	Setter  bool                // For BindPrivate, an accessor with a setter.
+	Outer   int                 // For an outer binding, its index among the outer bindings.
+	OuterOf OuterKind           // For an outer binding, the kind of the outer entry.
+	Private *syntax.PrivateDecl // For a private name.
+	Getter  bool                // For a private name, an accessor with a getter.
+	Setter  bool                // For a private name, an accessor with a setter.
 }
 
 // Scope is an environment and the bindings it declares.
 type Scope struct {
 	Kind     Kind
-	Node     syntax.Node // The node that makes the scope, and nil for a scope of eval or a function.
+	Node     syntax.Node // The node that makes the scope, and nil when none does.
 	Parent   *Scope
 	Function *Function
 	Names    map[string]*Binding
-	Decls    []*Binding         // In the order of declaration.
+	Decls    []*Binding         // In the order of declaration, with the variable object of a direct eval first.
 	Funcs    []*syntax.Function // The function declarations that entering the scope initializes, in order.
 	Strict   bool
 	// SimpleCatch tells that a catch parameter is one name, which a var of the same name may redeclare (B.3.4).
@@ -96,7 +94,7 @@ type Function struct {
 	Arrow         bool
 	Top           bool
 	ParamScope    *Scope // Nil for the top level.
-	VarScope      *Scope // The ParamScope unless the parameters have expressions.
+	VarScope      *Scope // The scope of the parameters without expressions in them, and the code's scope at the top level.
 	ParamExprs    bool   // The parameters have expressions, so the var declarations have their own scope.
 	FunctionName  *Binding
 	Arguments     *Binding // The implicit arguments binding, and nil when the function has none.
@@ -127,7 +125,7 @@ const (
 	OuterSpecial                   // A binding that is not a name, such as this or new.target.
 )
 
-// OuterEntry is a binding visible at a direct eval, as the caller passes it in Options.Outer.
+// OuterEntry is a binding visible at a direct eval.
 type OuterEntry struct {
 	Name    string
 	Kind    OuterKind
@@ -135,7 +133,7 @@ type OuterEntry struct {
 	Lexical bool
 }
 
-// Options select the code that Analyze analyzes.
+// Options select the code to analyze.
 type Options struct {
 	Module bool
 	Eval   bool         // Eval code, direct or indirect.
@@ -143,7 +141,6 @@ type Options struct {
 	Outer  []OuterEntry // For a direct eval, the bindings visible at the call, innermost first.
 }
 
-// Info is the result of Analyze.
 type Info struct {
 	Program     *syntax.Program
 	Options     Options

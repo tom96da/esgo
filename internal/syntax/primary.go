@@ -113,7 +113,6 @@ func (p *parser) parseIdentifierPrimary() Expr {
 	return id
 }
 
-// asyncArrowFollows reports whether async name => follows, with no line terminator before the name.
 func (p *parser) asyncArrowFollows() bool {
 	_, second := p.peek2()
 	return second.kind == tokenArrow

@@ -39,8 +39,7 @@ func (s String) Trim(start, end bool) String {
 	return str.Sub(i, j)
 }
 
-// asciiText returns the units of s as the bytes of a Go string, and false if a unit is above 0xFF. The grammars of
-// numbers and BigInts reject every other non-ASCII byte later.
+// asciiText returns the units of s as the bytes of a Go string, and false if a unit is above 0xFF.
 func (s String) asciiText() (string, bool) {
 	if s.isLatin1() {
 		return string(s.bytes()), true
@@ -49,7 +48,6 @@ func (s String) asciiText() (string, bool) {
 	return string(b), b != nil
 }
 
-// StringToNumber returns StringToNumber of s.
 func StringToNumber(s String) float64 {
 	s = s.Trim(true, true)
 	if s.Len() == 0 {
@@ -124,7 +122,7 @@ func parseRadix(digits string, radix int) float64 {
 	return f
 }
 
-// decimalSyntax reports whether text holds only the characters of a decimal literal. It rejects what ParseFloat
+// decimalSyntax reports whether text holds only the characters of a decimal literal. It rejects what strconv.ParseFloat
 // accepts beyond the grammar, such as "inf" and "0x1p3".
 func decimalSyntax(text string) bool {
 	for i := range len(text) {
@@ -159,7 +157,7 @@ func StringToBigInt(s String, poll func()) (*big.Int, bool) {
 	return b, ok
 }
 
-// NumericValue returns the NumericValue of a NumericLiteral without the BigInt suffix, whose text the parser checked.
+// NumericValue returns the NumericValue of a NumericLiteral without the BigInt suffix, which needs a valid literal.
 // The text is decimal, has a base prefix or is legacy octal, and may hold numeric separators.
 func NumericValue(literal string) float64 {
 	if strings.IndexByte(literal, '_') >= 0 {
@@ -172,15 +170,15 @@ func NumericValue(literal string) float64 {
 		return parseRadix(literal[1:], radixOctal)
 	}
 	if len(literal) <= maxExactDigits && !strings.ContainsAny(literal, ".eE") {
-		// Avoids ParseFloat for an integer that a float64 holds exactly.
+		// Avoids strconv.ParseFloat for an integer that a float64 holds exactly.
 		var v int64
 		for _, c := range []byte(literal) {
 			v = v*radixDecimal + int64(c-'0')
 		}
 		return float64(v)
 	}
-	// ParseFloat rounds to nearest as the MV does, and its only error here is an overflow to the infinity that the MV
-	// rounds to, as the parser let through only the syntax that ParseFloat takes.
+	// ParseFloat of strconv rounds to nearest as the MV does, and its only error here is an overflow to the infinity
+	// that the MV rounds to, as a valid literal has only syntax that it takes.
 	v, _ := strconv.ParseFloat(literal, float64Bits)
 	return v
 }
@@ -199,7 +197,6 @@ func legacyOctal(literal string) bool {
 	return true
 }
 
-// ParseFloat is the parseFloat function (19.2.4) on a string.
 func ParseFloat(s String) float64 {
 	s = s.Trim(true, false)
 	end := decimalPrefix(s)
@@ -244,7 +241,6 @@ func decimalPrefix(s String) int {
 	return end
 }
 
-// skipDigits returns the first index from i on at which s has no decimal digit.
 func skipDigits(s String, i int) int {
 	for c := s.CharCodeAt(i); c >= '0' && c <= '9'; c = s.CharCodeAt(i) {
 		i++
@@ -252,7 +248,7 @@ func skipDigits(s String, i int) int {
 	return i
 }
 
-// ParseInt is the parseInt function (19.2.5) on a string, with a radix of 0 for none.
+// ParseInt takes a radix of 0 for none.
 func ParseInt(s String, radix int) float64 {
 	if radix != 0 && (radix < radixBinary || radix > radixLargest) {
 		return math.NaN()

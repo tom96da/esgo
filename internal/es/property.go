@@ -62,7 +62,6 @@ var (
 	keyConfigurable = value.KeyFromGo("configurable")
 )
 
-// FromPropertyDescriptor returns an object with a property for each field of desc.
 func FromPropertyDescriptor(a *Agent, desc PropertyDescriptor) *Object {
 	obj := OrdinaryObjectCreate(a, a.realm.Intrinsic(ObjectPrototype))
 	if desc.has(HasValue) {
@@ -86,8 +85,6 @@ func FromPropertyDescriptor(a *Agent, desc PropertyDescriptor) *Object {
 	return obj
 }
 
-// ToPropertyDescriptor reads a property descriptor from the fields of val, and throws TypeError if val is not an
-// object or has the fields of both a data and an accessor descriptor.
 // ToPropertyDescriptor names val in a message by role, or as the property key of what role names when key is not nil.
 func ToPropertyDescriptor(a *Agent, val value.Value, role string, key *value.Key) PropertyDescriptor {
 	obj := ObjectOf(val)
@@ -129,7 +126,6 @@ func ToPropertyDescriptor(a *Agent, val value.Value, role string, key *value.Key
 	return desc
 }
 
-// completePropertyDescriptor fills the absent fields of a descriptor for a new property with their defaults.
 func completePropertyDescriptor(desc PropertyDescriptor) PropertyDescriptor {
 	attrs := desc.Attrs & (AttrEnumerable | AttrConfigurable)
 	if desc.IsAccessor() {
@@ -179,7 +175,7 @@ func (o *Object) OrdinarySetPrototypeOf(a *Agent, proto *Object) bool {
 }
 
 func (o *Object) OrdinaryPreventExtensions(a *Agent) {
-	o.materialize(a) // The lazy installation defines properties, which a non-extensible object would refuse.
+	o.materialize(a) // Keeps the lazy properties from being refused once the object is not extensible.
 	if o.shape.extensible() {
 		o.shape = o.shape.withoutExtensions()
 	}
@@ -539,8 +535,8 @@ func (o *Object) enumerableKeys(a *Agent) []value.Key {
 	return keys
 }
 
-// EnumerableKeyCache gives the keys of EnumerableOwnProperties, and the same list for objects of one shape. The list
-// must not be changed.
+// EnumerableKeyCache gives the enumerable own string keys of an object, the same list for objects of one shape. The
+// list must not be changed.
 type EnumerableKeyCache [keyCacheSize]struct {
 	shape *Shape
 	keys  []value.Key
@@ -551,7 +547,8 @@ const keyCacheSize = 8
 // Keys returns the string keys of the enumerable own properties of obj.
 func (cache *EnumerableKeyCache) Keys(a *Agent, obj *Object) []value.Key {
 	shape := obj.shape
-	// Avoids a list of its own for each object that has private elements or is a key of a weak collection.
+	// Avoids a list of its own for an object whose extension holds only private elements or the values of weak
+	// collections.
 	hasElements := obj.elems.n != 0 || obj.ext != nil && len(obj.ext.sparse) != 0
 	isOfShape := obj.flags&objectLazy == 0 && !hasElements && !shape.dictionary()
 	if !isOfShape || !obj.hasOrdinaryProperties() {

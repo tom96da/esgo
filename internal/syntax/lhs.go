@@ -97,7 +97,6 @@ func (p *parser) parseSuper(allowCall bool) Expr {
 	return nil
 }
 
-// parsePropertyIdentifierName parses the IdentifierName after a dot.
 func (p *parser) parsePropertyIdentifierName() *IdentifierName {
 	if !p.tok.kind.isIdentifierName() {
 		p.failExpected("a property name")
@@ -216,7 +215,6 @@ func (p *parser) parseDotMember(object Expr, start Pos, optional bool) Expr {
 	return p.nodes.member(MemberExpr{Span: p.span(start), Object: object, Property: name, Optional: optional})
 }
 
-// parseArguments parses an argument list in parentheses.
 func (p *parser) parseArguments() []Expr {
 	p.expect(tokenLeftParen)
 	saved := p.f.noIn

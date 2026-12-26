@@ -15,7 +15,6 @@ var (
 	keyRevoke = value.KeyFromGo("revoke")
 )
 
-// proxyConstructor is the Proxy constructor. Its methods are the functions of Proxy.
 type proxyConstructor struct{}
 
 var proxyBuiltin = es.BuiltinClass{

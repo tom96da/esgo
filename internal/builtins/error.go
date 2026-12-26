@@ -57,7 +57,7 @@ func (ctor errorConstructor) construct(a *es.Agent, args []value.Value, newTarge
 	return ctor.create(a, es.Argument(args, 0), es.Argument(args, 1), newTarget).Value()
 }
 
-// create makes an error with the message msg and the cause of options, as every constructor of errors does.
+// create makes an error with the message msg and the cause of options.
 func (ctor errorConstructor) create(a *es.Agent, msg, options value.Value, newTarget *es.Object) *es.Object {
 	if newTarget == nil {
 		newTarget = a.Realm().Intrinsic(ctor.ctor)
@@ -93,7 +93,7 @@ func (obj errorPrototype) toString(a *es.Agent, _ []value.Value) value.Value {
 	return es.Concat(a, name, es.GoString(": "), msg).Value()
 }
 
-// The native errors (20.5.5), whose [[Prototype]] is %Error%.
+// NativeError Object Structure (20.5.6).
 
 var evalErrorBuiltin = es.BuiltinClass{
 	Name: "EvalError",
@@ -233,7 +233,8 @@ var uriErrorBuiltin = es.BuiltinClass{
 	},
 }
 
-// aggregateErrorConstructor is the AggregateError constructor (20.5.7).
+// AggregateError Objects (20.5.7).
+
 var aggregateErrorBuiltin = es.BuiltinClass{
 	Name: "AggregateError",
 	Constructor: &es.BuiltinConstructor[errorConstructor]{
@@ -297,7 +298,6 @@ func (ctor errorConstructor) constructSuppressed(a *es.Agent, args []value.Value
 	return obj.Value()
 }
 
-// installErrorCause is InstallErrorCause.
 func installErrorCause(a *es.Agent, obj *es.Object, options value.Value) {
 	if opts := es.ObjectOf(options); opts != nil && opts.HasProperty(a, keyCause) {
 		es.CreateNonEnumerableDataPropertyOrThrow(a, obj, keyCause, opts.Get(a, keyCause, options))

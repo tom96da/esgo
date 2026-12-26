@@ -46,7 +46,6 @@ func milliseconds(d time.Duration) float64 { return float64(d) / float64(time.Mi
 // record holds results by their cases, as the record of results that a run writes.
 type record map[caseID]*result
 
-// readRecord reads a record of results, which is one JSON object per line.
 func readRecord(file string) (record, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
@@ -77,7 +76,6 @@ func (rec record) add(results []*result) {
 	}
 }
 
-// write writes the record sorted by path and mode.
 func (rec record) write(file string) error {
 	results := make([]*result, 0, len(rec))
 	for _, r := range rec {

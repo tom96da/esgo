@@ -8,7 +8,7 @@ const slabSize = 256
 // slab hands out values of T from chunks that the tree then owns.
 type slab[T any] struct{ free []T }
 
-// Avoids one allocation per node for the node types that a program has most of.
+// Avoids one allocation per node for frequent node types.
 func (s *slab[T]) alloc(v T) *T {
 	if len(s.free) == 0 {
 		s.free = make([]T, slabSize)
@@ -19,7 +19,6 @@ func (s *slab[T]) alloc(v T) *T {
 	return x
 }
 
-// nodeAllocator holds the slabs of the most frequent node types.
 type nodeAllocator struct {
 	identifiers     slab[Identifier]
 	identifierNames slab[IdentifierName]

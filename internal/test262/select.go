@@ -32,7 +32,6 @@ func (c *testCase) result() *result {
 // standardGroup names the cases that need no enabled proposal.
 const standardGroup = "standard"
 
-// groupNames returns the groups that a case counts under.
 func (c *testCase) groupNames() []string {
 	if len(c.groups) == 0 {
 		return []string{standardGroup}
@@ -40,7 +39,6 @@ func (c *testCase) groupNames() []string {
 	return c.groups
 }
 
-// caseID names a test file in one of its modes.
 type caseID struct {
 	path string
 	mode Mode
@@ -48,7 +46,6 @@ type caseID struct {
 
 func (id caseID) String() string { return id.path + " > " + string(id.mode) }
 
-// compare orders cases by path and then by mode.
 func (id caseID) compare(other caseID) int {
 	return cmp.Or(strings.Compare(id.path, other.path), strings.Compare(string(id.mode), string(other.mode)))
 }
@@ -117,7 +114,6 @@ func needsIntl(path string) bool {
 	return false
 }
 
-// testFile returns the path of the file of the test rel.
 func testFile(root, rel string) string { return filepath.Join(root, "test", filepath.FromSlash(rel)) }
 
 func readTest(root, rel string) (string, error) {

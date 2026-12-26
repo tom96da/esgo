@@ -10,16 +10,15 @@ import (
 )
 
 const (
-	// A chunk of a builder grows by doubling up to chunkCopied units. After that a new one follows it, as long as what
-	// the builder holds and at most chunkMax, which keeps what is there from being copied again.
-	chunkFirst  = 32
-	chunkCopied = 1 << 12
-	chunkMax    = 1 << 20
-	// A chunk of which more than 1/wasteFraction is empty is copied to its size when it is done.
-	wasteFraction = 4
-
-	headerUnits = headerSize / bytesPerUnit
+	chunkFirst  = 32      // The units of the first chunk of a builder.
+	chunkCopied = 1 << 12 // The units up to which a chunk grows by doubling.
+	chunkMax    = 1 << 20 // The units of the largest chunk.
 )
+
+// The reciprocal of the share of a done chunk that may be empty before the chunk is copied to its size.
+const wasteFraction = 4
+
+const headerUnits = headerSize / bytesPerUnit
 
 // Builder collects code units into a string. A long piece joins it as it is, and the units between gather in chunks
 // that become parts of the string, so that building takes little more memory than the string. The zero Builder is
@@ -99,7 +98,6 @@ func (bd *Builder) AddUnit(c uint16) {
 	bd.u = append(bd.u, c)
 }
 
-// AddRune adds the code point r as one unit or a surrogate pair.
 func (bd *Builder) AddRune(r rune) {
 	if r <= maxUnit {
 		bd.AddUnit(uint16(r & maxUnit))
@@ -146,13 +144,12 @@ func (bd *Builder) piece(s String, i, j int) String {
 	return s.share(i, j-i)
 }
 
-// join adds s to what is done.
 func (bd *Builder) join(s String) {
 	if bd.parts.Len() == 0 {
 		bd.parts = s
 		return
 	}
-	bd.parts = newRope(bd.parts, s) // Concat would copy into an append buffer with room to grow.
+	bd.parts = newRope(bd.parts, s) // Avoids copying into an append buffer with room to grow.
 }
 
 // nextChunk is how many units a chunk after a full one of size units takes when k units come.
@@ -160,10 +157,9 @@ func (bd *Builder) nextChunk(size, k int) int {
 	if size < chunkCopied {
 		return max(growthFactor*size, chunkFirst, size+k)
 	}
-	return max(min(bd.n, chunkMax), k)
+	return max(min(bd.n, chunkMax), k) // Avoids copying what the builder holds again, with a chunk as large as it.
 }
 
-// room makes room for k more units in a Latin-1 chunk.
 func (bd *Builder) room(k int) {
 	if len(bd.b)+k <= cap(bd.b) {
 		return
@@ -180,7 +176,6 @@ func (bd *Builder) room(k int) {
 	bd.b = b
 }
 
-// roomWide makes room for k more units in a UTF-16 chunk.
 func (bd *Builder) roomWide(k int) {
 	if bd.u != nil && len(bd.u)+k <= cap(bd.u) {
 		return
@@ -251,7 +246,6 @@ func anyWide(units []uint16) bool {
 	return or >= latin1Units
 }
 
-// copyFlat returns the units of s in a payload of their own.
 func copyFlat(s String) String {
 	if s.isRope() {
 		return flatten(s)

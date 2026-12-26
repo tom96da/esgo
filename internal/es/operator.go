@@ -81,8 +81,6 @@ func compareBigIntNumber(b *big.Int, f float64) int {
 	return new(big.Float).SetInt(b).Cmp(big.NewFloat(f))
 }
 
-// IsLooselyEqual is the == operator.
-//
 //nolint:cyclop,gocognit // each case is one step of the specification, in its order, to be checked against it
 func IsLooselyEqual(a *Agent, x, y value.Value) bool {
 	for {
@@ -128,7 +126,6 @@ func Increment(a *Agent, n value.Value, delta int64) value.Value {
 	return value.Number(n.Float() + float64(delta))
 }
 
-// ThrowDeleteSuper throws ReferenceError for the delete operator on a super property.
 func ThrowDeleteSuper(a *Agent) {
 	a.ThrowReferenceError("cannot delete a super property")
 }
@@ -145,7 +142,6 @@ var (
 	typeofFunction  = GoString("function").Value()
 )
 
-// Typeof is the typeof operator applied to a value.
 func Typeof(val value.Value) value.Value {
 	switch val.Kind() {
 	case value.KindUndefined:
@@ -190,12 +186,13 @@ func BitwiseNot(a *Agent, v value.Value) value.Value {
 	return value.Number(float64(^value.ToInt32(n.Float())))
 }
 
-// InOperator is the in operator with a property key. The source names target name unless it is empty.
+// InOperator is the in operator with a property key. A message names target by its source name when name is not empty.
 func InOperator(a *Agent, val, target value.Value, name string) bool {
 	return inTarget(a, target, name).HasProperty(a, ToPropertyKey(a, val))
 }
 
-// PrivateInOperator is the in operator with a private name. The source names target name unless it is empty.
+// PrivateInOperator is the in operator with a private name. A message names target by its source name when name is not
+// empty.
 func PrivateInOperator(a *Agent, pn *PrivateName, target value.Value, name string) bool {
 	return PrivateElementFind(inTarget(a, target, name), pn) != nil
 }
@@ -208,7 +205,7 @@ func inTarget(a *Agent, target value.Value, name string) *Object {
 	return o
 }
 
-// InstanceofOperator is the instanceof operator. The source names target name unless it is empty.
+// InstanceofOperator is the instanceof operator. A message names target by its source name when name is not empty.
 func InstanceofOperator(a *Agent, val, target value.Value, name string) bool {
 	if !target.IsObject() {
 		a.ThrowTypeError(NotA(NameOr(name, "the right-hand side of instanceof"), target, "an object"))
@@ -258,8 +255,7 @@ func Add(a *Agent, l, r value.Value) value.Value {
 	}
 	left, right := ToPrimitive(a, l, HintDefault), ToPrimitive(a, r, HintDefault)
 	if left.IsString() || right.IsString() {
-		// Concat appends to a string built by appends, or makes a rope, where copying both parts would make a loop
-		// of appends quadratic.
+		// Avoids a copy of both parts at each append.
 		s, ok := value.Concat(ToString(a, left), ToString(a, right))
 		if !ok {
 			ThrowInvalidStringLength(a)
@@ -269,7 +265,6 @@ func Add(a *Agent, l, r value.Value) value.Value {
 	return Numeric(a, OpAdd, left, right)
 }
 
-// ThrowInvalidStringLength throws RangeError for a string past the maximum length.
 func ThrowInvalidStringLength(a *Agent) { a.ThrowRangeError("invalid string length") }
 
 // Numeric is ApplyStringOrNumericBinaryOperator from the conversion of both operands to numeric values on, which is
@@ -359,17 +354,14 @@ const MaxBigIntBits = (maxBigIntDigits - 1) * 100_000 / 30_103
 
 func ThrowBigIntTooLarge(a *Agent) { a.ThrowRangeError("maximum BigInt size exceeded") }
 
-// BigIntTooLarge reports whether b is longer than a BigInt may be.
 func BigIntTooLarge(b *big.Int) bool { return b.BitLen() > MaxBigIntBits }
 
-// CheckBigInt throws RangeError if b is longer than a BigInt may be.
 func CheckBigInt(a *Agent, b *big.Int) {
 	if BigIntTooLarge(b) {
 		ThrowBigIntTooLarge(a)
 	}
 }
 
-// bigIntValue returns b as a value, and throws RangeError if it is longer than a BigInt may be.
 func bigIntValue(a *Agent, b *big.Int) value.Value {
 	CheckBigInt(a, b)
 	return value.FromBigInt(b)

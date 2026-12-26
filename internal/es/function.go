@@ -17,7 +17,6 @@ type Cell struct {
 	V value.Value
 }
 
-// Value returns the cell as an internal value, which a frame slot of a boxed local holds.
 func (cell *Cell) Value() value.Value { return value.FromInternal(unsafe.Pointer(cell)) }
 
 // CellOf requires that v holds a cell.
@@ -35,8 +34,8 @@ func InternalOf(v value.Value) *Internal { return (*Internal)(v.Pointer()) }
 
 // Code is the code slot of a source function in one agent, which all its closures share. Replacing code stores new
 // entries here. Every entry that runs JavaScript or a built-in counts the call depth and switches the realm on the
-// callee side. The args of CallN and Construct may lie on the value stack and stay valid only during the call, so an
-// entry that keeps them copies them.
+// callee side. The arguments of a call may lie on the value stack and stay valid only during the call, so an entry
+// that keeps them copies them.
 type Code struct {
 	CallN     func(a *Agent, f *Function, this value.Value, args []value.Value) value.Value
 	Construct func(a *Agent, f *Function, args []value.Value, newTarget *Object) value.Value
@@ -78,7 +77,6 @@ func IsCallable(v value.Value) bool {
 	return o != nil && o.IsCallable()
 }
 
-// Call calls f, and throws TypeError if f is not callable.
 func Call(a *Agent, f, this value.Value, args ...value.Value) value.Value {
 	o := ObjectOf(f)
 	if o == nil || !o.IsCallable() {
@@ -111,8 +109,6 @@ func Construct(a *Agent, f *Object, args []value.Value, newTarget *Object) value
 	return f.shape.kind.Construct(a, f, args, newTarget)
 }
 
-// GetFunctionRealm returns the realm of a function object, and the current realm for a function object that has
-// none of its own. It throws TypeError for a proxy that was revoked.
 func GetFunctionRealm(a *Agent, f *Object) *Realm {
 	realm, revoked := functionRealm(a, f)
 	if revoked != nil {
@@ -121,7 +117,7 @@ func GetFunctionRealm(a *Agent, f *Object) *Realm {
 	return realm
 }
 
-// functionRealm is GetFunctionRealm, which returns the proxy that was revoked instead of throwing.
+// functionRealm returns the realm of f, and the proxy that was revoked instead of throwing for one.
 func functionRealm(a *Agent, f *Object) (*Realm, *Object) {
 	for {
 		switch kind := f.shape.kind; {
@@ -187,7 +183,6 @@ func MakeConstructor(a *Agent, f *Object, writable bool, proto *Object) {
 	f.DefineOwnProperty(a, keyPrototype, DataDescriptor(proto.Value(), attrs))
 }
 
-// SetFunctionName defines the name property of f from a property key value and a prefix.
 func SetFunctionName(a *Agent, f *Object, name value.Value, prefix string) {
 	f.DefineOwnProperty(a, keyName, DataDescriptor(functionName(a, name, prefix).Value(), AttrConfigurable))
 }
@@ -232,7 +227,6 @@ func SetFunctionLength(a *Agent, f *Object, length float64) {
 //nolint:misspell // a name of the specification
 type Behaviour func(a *Agent, this value.Value, args []value.Value) value.Value
 
-// CreateBuiltinFunction returns a built-in function of the realm r with its length and name properties.
 func CreateBuiltinFunction(
 	a *Agent,
 	behaviour Behaviour, //nolint:misspell // a name of the specification
@@ -242,7 +236,7 @@ func CreateBuiltinFunction(
 		saved := a.Enter(f.Realm, 1)
 		a.Safepoint()                 // Lets a loop that calls only built-ins be interrupted.
 		v := behaviour(a, this, args) //nolint:misspell // a name of the specification
-		a.Leave(saved, 1)             // Avoids a defer per call, as Catch restores the depth and the realm after a throw.
+		a.Leave(saved, 1)             // Avoids a defer per call, as the catch of a throw restores the depth and the realm.
 		return v
 	}}
 	f := NewFunction(a, r.Intrinsic(FunctionPrototype), code, r)

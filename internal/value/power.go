@@ -7,7 +7,7 @@ import "math"
 
 const (
 	maxMultiplied    = 1 << 7  // Up to here, repeated multiplication takes no longer than a logarithm.
-	maxExactExponent = 1 << 32 // Below this, the rounding errors of exactPower stay far below its result.
+	maxExactExponent = 1 << 32 // Below this, the rounding errors of repeated squaring stay far below the result.
 
 	minNormalExponent = -1021 // From here on, a number from 1/2 on times 2 to this power has all its bits.
 )
@@ -85,13 +85,15 @@ func logarithmicPower(base, exponent float64) (doubled, int, float64) {
 	const (
 		overflow      = 800  // Beyond the logarithms of all numbers.
 		overflowScale = 3000 // Beyond the exponents of all numbers.
-		// The rounding errors of the exponential function add up to less than the first, and those of the logarithm to
-		// less than the second times the result.
+	)
+	// The rounding errors of the exponential function add up to less than the first, and those of the logarithm to less
+	// than the second times the result.
+	const (
 		exponentialError = 0x1p-59
 		logarithmError   = 0x1p-65
 	)
 	logBase := logarithm(base)
-	x := float64(exponent * logBase.high) // Not fused with a sum below.
+	x := float64(exponent * logBase.high) // Keeps the product from being fused with a sum.
 	if math.Abs(x) >= overflow {
 		return doubled{high: 1}, int(math.Copysign(overflowScale, x)), 0
 	}

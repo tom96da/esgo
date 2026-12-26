@@ -35,8 +35,6 @@ func (view *DataView) Bytes() ([]byte, bool) {
 	return view.viewedArrayBuffer.viewed(view.byteOffset, view.byteLength, byteShift)
 }
 
-// ViewedArrayBuffer returns [[ViewedArrayBuffer]].
 func (view *DataView) ViewedArrayBuffer() *ArrayBuffer { return view.viewedArrayBuffer }
 
-// ByteOffset returns [[ByteOffset]].
 func (view *DataView) ByteOffset() int { return view.byteOffset }

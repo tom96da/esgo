@@ -24,12 +24,11 @@ type regExpObject struct {
 
 	matcher       *re7es.Regexp
 	flags         re7es.Flag
-	originalFlags string // As they were written.
+	originalFlags string
 }
 
 var regExpKind = &es.ObjectKind{Name: "RegExp"}
 
-// asRegExp returns the RegExp in v, and false when v has no [[RegExpMatcher]].
 func asRegExp(_ *es.Agent, v value.Value) (*regExpObject, bool) {
 	return es.OfKind[regExpObject](v, regExpKind)
 }
@@ -49,12 +48,12 @@ var (
 	keySplit     = value.AtomKey(value.SymbolSplit.Symbol())
 )
 
-// regExpFlag is a flag with the property that tells it, in the order in which the flags property reads them.
 type regExpFlag struct {
 	letter string
 	name   string
 }
 
+// The order in which the flags getter reads them.
 var regExpFlags = []regExpFlag{
 	{"d", "hasIndices"},
 	{"g", "global"},
@@ -66,7 +65,6 @@ var regExpFlags = []regExpFlag{
 	{"y", "sticky"},
 }
 
-// regExpConstructor is the this value of the functions of RegExp.
 type regExpConstructor struct{ this value.Value }
 
 func asRegExpConstructor(_ *es.Agent, v value.Value) (regExpConstructor, bool) {
@@ -81,8 +79,7 @@ func asRegExpPrototype(_ *es.Agent, v value.Value) (regExpPrototype, bool) {
 	return regExpPrototype{obj}, obj != nil
 }
 
-// regExpOrPrototype is the this value of the getters of the source and the flags, which is a RegExp, or nothing for
-// regExpOrPrototype is a RegExp, or nil for %RegExp.prototype%.
+// regExpOrPrototype holds nil for %RegExp.prototype%.
 type regExpOrPrototype struct{ *regExpObject }
 
 func asRegExpOrPrototype(a *es.Agent, v value.Value) (regExpOrPrototype, bool) {
@@ -158,12 +155,10 @@ var regExpPrototypeExecBuiltin = es.BuiltinFunction[*regExpObject]{
 	Method:    (*regExpObject).exec,
 }
 
-// regExpCreate is RegExpCreate.
 func regExpCreate(a *es.Agent, pattern, flags value.Value) *es.Object {
 	return &regExpInitialize(a, regExpAlloc(a, a.Realm().Intrinsic(es.RegExpConstructor)), pattern, flags).Object
 }
 
-// regExpAlloc is RegExpAlloc.
 func regExpAlloc(a *es.Agent, newTarget *es.Object) *regExpObject {
 	proto := es.GetPrototypeFromConstructor(a, newTarget, es.RegExpPrototype)
 	obj := es.Create(a, proto, regExpKind, &regExpObject{})
@@ -171,7 +166,6 @@ func regExpAlloc(a *es.Agent, newTarget *es.Object) *regExpObject {
 	return obj
 }
 
-// regExpInitialize is RegExpInitialize.
 func regExpInitialize(a *es.Agent, obj *regExpObject, pattern, flags value.Value) *regExpObject {
 	var source, flagsText string
 	if !pattern.IsUndefined() {
@@ -184,8 +178,7 @@ func regExpInitialize(a *es.Agent, obj *regExpObject, pattern, flags value.Value
 	return obj
 }
 
-// initialize is the part of RegExpInitialize once the pattern and the flags are strings. The matcher comes from
-// compile.
+// initialize gives obj the flags and the matcher that compile returns for them.
 func (obj *regExpObject) initialize(a *es.Agent, flags string, compile func(set re7es.Flag) (*re7es.Regexp, error)) {
 	set, err := re7es.ParseFlags(flags)
 	if err != nil {
@@ -203,8 +196,7 @@ func (obj *regExpObject) initialize(a *es.Agent, flags string, compile func(set 
 	setLastIndex(a, &obj.Object, 0)
 }
 
-// throwPatternError throws what the error err of compiling a pattern becomes. A pattern that is valid but beyond what
-// the matcher runs is a RangeError.
+// throwPatternError throws a RangeError for a pattern that is valid but beyond what the matcher runs.
 func throwPatternError(a *es.Agent, err error) {
 	if syntaxError, ok := errors.AsType[*re7.SyntaxError](err); ok {
 		a.ThrowSyntaxError("invalid regular expression: " + syntaxError.Msg)
@@ -232,12 +224,10 @@ func regExpLiteral(a *es.Agent, pattern, flags value.String, site *any) *es.Obje
 	return &obj.Object
 }
 
-// setLastIndex sets the lastIndex property of a RegExp.
 func setLastIndex(a *es.Agent, obj *es.Object, index float64) {
 	es.Set(a, obj, keyLastIndex, value.Number(index), true)
 }
 
-// getLastIndex returns the lastIndex property of a RegExp as a length.
 func getLastIndex(a *es.Agent, obj *es.Object) float64 {
 	return es.ToLength(a, obj.Get(a, keyLastIndex, obj.Value()))
 }
@@ -273,7 +263,6 @@ func (regExpConstructor) construct(a *es.Agent, args []value.Value, newTarget *e
 	return regExpInitialize(a, regExpAlloc(a, newTarget), source, flags).Value()
 }
 
-// isRegExp is IsRegExp.
 func isRegExp(a *es.Agent, v value.Value) bool {
 	obj := es.ObjectOf(v)
 	if obj == nil {
@@ -323,7 +312,6 @@ func (re regExpOrPrototype) regExpHasFlag(flag re7es.Flag) value.Value {
 }
 
 func (re regExpOrPrototype) global(*es.Agent) value.Value { return re.regExpHasFlag(re7es.Global) }
-
 func (re regExpOrPrototype) hasIndices(*es.Agent) value.Value {
 	return re.regExpHasFlag(re7es.HasIndices)
 }
@@ -359,8 +347,7 @@ func (obj regExpPrototype) test(a *es.Agent, args []value.Value) value.Value {
 }
 
 // unmodifiedRegExp returns the RegExp of obj when RegExpExec of obj would find the built-in exec, through data
-// properties only. The result of a match then reaches no code of a program, so a method whose name ends in Direct may
-// take all of its matches from the matcher in one call.
+// properties only. The result of a match then reaches no code of a program.
 func unmodifiedRegExp(a *es.Agent, obj *es.Object) (*regExpObject, bool) {
 	re, ok := asRegExp(a, obj.Value())
 	if !ok || obj.GetPrototypeOf(a) != a.Realm().Intrinsic(es.RegExpPrototype) {
@@ -383,7 +370,7 @@ func (obj *regExpObject) testDirect(a *es.Agent, s value.String) value.Value {
 	return value.Bool(obj.withLastIndex(a, s, func(lastIndex int) (int, bool) {
 		obj.matcher.SetLastIndex(lastIndex)
 		var found bool
-		if text, ok := s.Latin1(); ok {
+		if text, ok := s.Latin1(); ok { // Avoids converting Latin-1 text to UTF-16.
 			view := obj.matcher.Latin1()
 			view.Hooks = re7es.Hooks[byte]{re7.OnCheckpoint(a.SafepointFunc())}
 			found = view.Test(text)
@@ -439,8 +426,7 @@ func (obj *regExpObject) regExpBuiltinExec(a *es.Agent, s value.String) *es.Obje
 	return obj.matchArray(a, s, match)
 }
 
-// withLastIndex reads and writes lastIndex as RegExpBuiltinExec does, before and after find, which looks for a match
-// of s from an index and returns where it ends. Without g and y, the end is not used.
+// withLastIndex reads lastIndex, calls find with it, and writes the end that find returns, as RegExpBuiltinExec does.
 func (obj *regExpObject) withLastIndex(a *es.Agent, s value.String, find func(lastIndex int) (int, bool)) bool {
 	lastIndex := getLastIndex(a, &obj.Object)
 	counts := obj.flags&(re7es.Global|re7es.Sticky) != 0
@@ -469,7 +455,7 @@ type regExpMatch struct {
 // execFrom runs the matcher on s from lastIndex, and returns nil for no match.
 func (obj *regExpObject) execFrom(a *es.Agent, s value.String, lastIndex int) *regExpMatch {
 	obj.matcher.SetLastIndex(lastIndex)
-	if text, ok := s.Latin1(); ok {
+	if text, ok := s.Latin1(); ok { // Avoids converting Latin-1 text to UTF-16.
 		view := obj.matcher.Latin1()
 		view.Hooks = re7es.Hooks[byte]{re7.OnCheckpoint(a.SafepointFunc())}
 		if result := view.Exec(text); result != nil {
@@ -485,7 +471,6 @@ func (obj *regExpObject) execFrom(a *es.Agent, s value.String, lastIndex int) *r
 	return nil
 }
 
-// matchArray makes the array that a match of s gives.
 func (obj *regExpObject) matchArray(a *es.Agent, s value.String, match *regExpMatch) *es.Object {
 	substring := func(start, end int) value.Value {
 		if start < 0 {
@@ -526,8 +511,7 @@ func (obj *regExpObject) matchArray(a *es.Agent, s value.String, match *regExpMa
 	return array
 }
 
-// groupsObject makes the object of the named groups with the name and the value that of gives for each, or undefined
-// without any.
+// groupsObject returns undefined without any named group.
 func groupsObject[G any](a *es.Agent, groups []G, nameAndValue func(group G) (string, value.Value)) value.Value {
 	if groups == nil {
 		return value.Undefined()
@@ -540,7 +524,6 @@ func groupsObject[G any](a *es.Agent, groups []G, nameAndValue func(group G) (st
 	return obj.Value()
 }
 
-// advanceStringIndex is AdvanceStringIndex.
 func advanceStringIndex(s value.String, index float64, unicode bool) float64 {
 	if unicode && index+1 < float64(s.Len()) && s.CodePointAt(int(index)) > math.MaxUint16 {
 		return index + 2

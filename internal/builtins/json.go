@@ -10,7 +10,6 @@ import (
 
 // The JSON Object (25.5).
 
-// jsonFunctions has the functions of JSON as its methods.
 type jsonFunctions struct{}
 
 var jsonBuiltin = es.BuiltinObject[jsonFunctions]{
@@ -64,7 +63,6 @@ type jsonWalk struct {
 	index   float64
 }
 
-// next returns the key of the next element or property, and false after the last.
 func (walk *jsonWalk) next() (value.Key, bool) {
 	at := walk.index
 	walk.index++

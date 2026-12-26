@@ -17,7 +17,6 @@ import (
 // about where the transform becomes faster than math/big.
 const mulThreshold = 1 << 20
 
-// Mul returns x * y.
 func Mul(x, y *big.Int, poll func()) *big.Int {
 	if x.Sign() == 0 || y.Sign() == 0 {
 		return new(big.Int)

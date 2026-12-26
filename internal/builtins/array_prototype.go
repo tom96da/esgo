@@ -55,7 +55,6 @@ func (obj arrayPrototype) concat(a *es.Agent, args []value.Value) value.Value {
 	return array.Value()
 }
 
-// isConcatSpreadable is IsConcatSpreadable.
 func isConcatSpreadable(a *es.Agent, v value.Value) bool {
 	obj := es.ObjectOf(v)
 	if obj == nil {
@@ -88,7 +87,6 @@ const (
 	descending = -1
 )
 
-// firstIndex returns where a method that goes through length elements in direction starts.
 func firstIndex(length, direction float64) float64 {
 	if direction == descending {
 		return length - 1
@@ -96,7 +94,6 @@ func firstIndex(length, direction float64) float64 {
 	return 0
 }
 
-// moveElement gives the index to the element of the index from, and deletes it when from has none.
 func (obj arrayPrototype) moveElement(a *es.Agent, from, to float64) {
 	a.Safepoint()
 	fromKey, toKey := value.KeyFromNumber(from), value.KeyFromNumber(to)
@@ -397,7 +394,6 @@ func (obj arrayPrototype) reduceRight(a *es.Agent, args []value.Value) value.Val
 	return obj.reduceElements(a, args, descending, "the callback of Array.prototype.reduceRight")
 }
 
-// reduceElements is the method called name, which reduces the elements in direction.
 func (obj arrayPrototype) reduceElements(a *es.Agent, args []value.Value, direction float64, role string) value.Value {
 	length := es.LengthOfArrayLike(a, obj.Object)
 	callback := callable(a, es.Argument(args, 0), role).Value()
@@ -539,7 +535,6 @@ func (obj arrayPrototype) sortIndexedProperties(a *es.Agent, length float64, com
 	return items
 }
 
-// compareArrayElements is CompareArrayElements, which sorts undefined last.
 func compareArrayElements(a *es.Agent, x, y, comparator value.Value) int {
 	switch {
 	case x.IsUndefined() && y.IsUndefined():
@@ -594,7 +589,7 @@ func (obj arrayPrototype) splice(a *es.Agent, args []value.Value) value.Value {
 	return deleted.Value()
 }
 
-// spliceRange returns where splice and toSpliced with args start, and how many of the length elements they leave out.
+// spliceRange returns where a splice with args starts, and how many of the length elements it leaves out.
 func spliceRange(a *es.Agent, args []value.Value, length float64) (float64, float64) {
 	start := es.ToClampedIndex(a, es.Argument(args, 0), length)
 	switch len(args) {

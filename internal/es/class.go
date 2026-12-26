@@ -5,7 +5,6 @@ package es
 
 import "github.com/tom96da/esgo/internal/value"
 
-// ThrowClassConstructorCall throws TypeError for a call of the class constructor of the class name without new.
 func ThrowClassConstructorCall(a *Agent, name string) {
 	if name == "" {
 		a.ThrowTypeError("a class constructor cannot be called without new")
@@ -27,7 +26,6 @@ func DerivedConstructResult(a *Agent, result, this value.Value) value.Value {
 	return this
 }
 
-// GetSuperConstructor returns the [[Prototype]] of the active function f, the constructor that super() calls.
 func GetSuperConstructor(a *Agent, f value.Value) value.Value {
 	if proto := ObjectOf(f).GetPrototypeOf(a); proto != nil {
 		return proto.Value()
@@ -44,12 +42,10 @@ func CheckSuperConstructor(a *Agent, f value.Value) *Object {
 	return o
 }
 
-// ThrowSuperCalledTwice throws ReferenceError for a super() call after the this binding was initialized.
 func ThrowSuperCalledTwice(a *Agent) {
 	a.ThrowReferenceError("the super constructor is called twice")
 }
 
-// ThrowThisBeforeSuper throws ReferenceError for a use of this in a derived constructor before super().
 func ThrowThisBeforeSuper(a *Agent) {
 	a.ThrowReferenceError("this is accessed before the super constructor is called")
 }
@@ -60,7 +56,7 @@ type ClassParents struct {
 }
 
 // ClassHeritage checks the superclass of a class definition and returns the parents of the class that extends it.
-// The source names the superclass name unless it is empty.
+// A message names the superclass by its source name when name is not empty.
 func ClassHeritage(a *Agent, superclass value.Value, name string) ClassParents {
 	if superclass.IsNull() {
 		return ClassParents{Constructor: a.Realm().Intrinsic(FunctionPrototype)}

@@ -10,7 +10,6 @@ import (
 
 // Map Objects (24.1).
 
-// mapObject is a Map with its [[MapData]].
 type mapObject struct {
 	es.Object
 
@@ -21,12 +20,10 @@ var keySet = value.KeyFromGo("set")
 
 var mapKind = &es.ObjectKind{Name: "Map"}
 
-// asMap returns the Map in v, and false when v is none.
 func asMap(_ *es.Agent, v value.Value) (*mapObject, bool) {
 	return es.OfKind[mapObject](v, mapKind)
 }
 
-// mapConstructor is the Map constructor. Its methods are the functions of Map, with the this value that they need.
 type mapConstructor struct{ this value.Value }
 
 func asMapConstructor(_ *es.Agent, v value.Value) (mapConstructor, bool) {
@@ -86,7 +83,6 @@ func (mapConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.O
 	return obj.Value()
 }
 
-// addEntriesFromIterable is AddEntriesFromIterable, which gives each key with its value to add.
 func addEntriesFromIterable(a *es.Agent, iterable value.Value, add func(k, v value.Value), role, elementRole string) {
 	rec := es.GetIterator(a, iterable, es.IteratorSync, "", role)
 	es.EachIteratorValue(a, rec, func(next value.Value, _ float64) bool {
@@ -191,7 +187,6 @@ func (obj *mapObject) values(a *es.Agent, _ []value.Value) value.Value {
 
 // Map Iterator Objects (24.1.5).
 
-// createMapIterator is CreateMapIterator.
 func createMapIterator(a *es.Agent, obj *mapObject, kind iterationKind) value.Value {
 	r := a.Realm()
 	iter := &mapIteratorObject{cursor: obj.data.cursor(), kind: kind, realm: r}
@@ -209,7 +204,6 @@ type mapIteratorObject struct {
 
 var mapIteratorKind = &es.ObjectKind{Name: "Map Iterator"}
 
-// asMapIterator returns the Map Iterator in v, and false when v is none.
 func asMapIterator(_ *es.Agent, v value.Value) (*mapIteratorObject, bool) {
 	return es.OfKind[mapIteratorObject](v, mapIteratorKind)
 }

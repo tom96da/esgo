@@ -17,7 +17,6 @@ var (
 	errNoTotalMemory = errors.New("the total memory is not known")
 )
 
-// The units of size.
 const (
 	kilo = 1e3
 	mega = 1e6
@@ -27,7 +26,6 @@ const (
 	gibi = 1 << 30
 )
 
-// unitScale returns the bytes in a unit of size.
 func unitScale(unit string) (float64, bool) {
 	switch unit {
 	case "k", "kb":
@@ -87,7 +85,7 @@ func totalMemory() uint64 {
 	return physicalMemory()
 }
 
-// The files that hold the memory limit of a cgroup, in version 2 and in version 1, under its directory.
+// The directory of the cgroups, and the files under it that hold the memory limit in version 2 and in version 1.
 const (
 	cgroupRoot   = "/sys/fs/cgroup"
 	cgroup2Limit = "memory.max"
@@ -102,7 +100,8 @@ const cgroup1NoLimit = 1 << 62
 // the path.
 const cgroupFields = 3
 
-// cgroupMemoryLimit reads the memory limit of the process's cgroup on Linux, and returns 0 when there is none.
+// cgroupMemoryLimit reads the memory limit of the process's cgroup in version 2, or of the root in version 1, on Linux,
+// and returns 0 when there is none.
 func cgroupMemoryLimit() uint64 {
 	b, err := os.ReadFile("/proc/self/cgroup")
 	if err != nil {

@@ -8,7 +8,6 @@ import (
 	"github.com/tom96da/esgo/internal/syntax"
 )
 
-// declareImports declares the import bindings of a module before anything else.
 func (an *analyzer) declareImports(prog *syntax.Program, top *Scope) {
 	for _, s := range prog.Body {
 		if d, ok := s.(*syntax.ImportDecl); ok {

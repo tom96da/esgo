@@ -5,10 +5,8 @@ package es
 
 import "github.com/tom96da/esgo/internal/value"
 
-// executorLength is the length of the executor that NewPromiseCapability makes.
 const executorLength = 2
 
-// PromiseCapability is a PromiseCapability Record.
 type PromiseCapability struct {
 	Promise *Object
 	Resolve value.Value
@@ -154,7 +152,6 @@ func RejectPromise(a *Agent, promise *Object, reason value.Value) {
 	TriggerPromiseReactions(a, reactions, reason)
 }
 
-// TriggerPromiseReactions enqueues the job of each reaction in order.
 func TriggerPromiseReactions(a *Agent, reactions []*PromiseReaction, arg value.Value) {
 	for _, reaction := range reactions {
 		job, realm := NewPromiseReactionJob(a, reaction, arg)
@@ -180,11 +177,11 @@ func (a *Agent) hostPromiseRejectionTracker(promise *Object, operation Rejection
 func NewPromiseReactionJob(a *Agent, reaction *PromiseReaction, arg value.Value) (Job, *Realm) {
 	job := func(a *Agent) {
 		if reaction.Native != nil {
-			// Avoids the closure for each await that returning the realm would take.
+			// Avoids a closure for each await to carry the realm of its handlers.
 			saved := a.realm
 			a.realm = reaction.Realm
 			reaction.Native(a, arg)
-			a.realm = saved // Avoids a defer per job, as Catch restores the realm after a throw.
+			a.realm = saved // Avoids a defer per job, as the catch of a throw restores the realm.
 			return
 		}
 		result, rejected := arg, reaction.Type == ReactionReject
@@ -240,7 +237,7 @@ func (a *Agent) hostEnqueuePromiseJob(job Job, realm *Realm) {
 		saved := a.realm
 		a.realm = realm
 		job(a)
-		a.realm = saved // Avoids a defer per job, as Catch restores the realm after a throw.
+		a.realm = saved // Avoids a defer per job, as the catch of a throw restores the realm.
 	})
 }
 
@@ -342,7 +339,6 @@ func NewPromise(a *Agent, proto *Object) *Object {
 
 func promiseOf(o *Object) *promise { return As[promise](o) }
 
-// PromiseStateOf returns the state and the result of the promise o.
 func PromiseStateOf(o *Object) (PromiseState, value.Value) {
 	p := promiseOf(o)
 	return p.state, p.result

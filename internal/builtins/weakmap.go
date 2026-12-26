@@ -10,7 +10,6 @@ import (
 
 // WeakMap Objects (24.3).
 
-// weakMapObject is a WeakMap with its [[WeakMapData]].
 type weakMapObject struct {
 	es.Object
 
@@ -19,12 +18,10 @@ type weakMapObject struct {
 
 var weakMapKind = &es.ObjectKind{Name: "WeakMap"}
 
-// asWeakMap returns the WeakMap in v, and false when v is none.
 func asWeakMap(_ *es.Agent, v value.Value) (*weakMapObject, bool) {
 	return es.OfKind[weakMapObject](v, weakMapKind)
 }
 
-// weakMapConstructor is the WeakMap constructor.
 type weakMapConstructor struct{}
 
 var weakMapBuiltin = es.BuiltinClass{

@@ -11,9 +11,8 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// keyedCollection is a [[MapData]] or a [[SetData]], whose entries have a V next to the key. An entry is found through
-// the hash of its key. The List of the specification keeps the entries that became empty, and this one removes them
-// from time to time.
+// keyedCollection is a [[MapData]] or a [[SetData]], whose entries have a V next to the key. The List of the
+// specification keeps the entries that became empty, and this one removes them from time to time.
 type keyedCollection[V any] struct {
 	entries []keyedEntry[V] // At most as many as buckets.
 	buckets []int           // The last entry of each bucket, counted from 1. Their number is a power of two.
@@ -29,14 +28,14 @@ type keyedCollection[V any] struct {
 }
 
 type keyedEntry[V any] struct {
-	value  V           // Comes first, as a field without a size takes room at the end.
+	value  V           // Avoids the padding that a field without a size takes at the end.
 	key    value.Value // A hole when the entry is empty.
 	before int         // The entry before in the bucket, counted from 1, and 0 for none.
 }
 
 const minBuckets = 1 << 2
 
-// find returns the index of the entry with the key k, or -1, and the hash of k.
+// find returns the hash of k too.
 func (data *keyedCollection[V]) find(k value.Value) (int, int) {
 	hash := hashKey(k)
 	if data.size == 0 {
@@ -73,7 +72,6 @@ func (data *keyedCollection[V]) add(k value.Value, hash int, val V) {
 	data.size++
 }
 
-// set gives the entry with the key k the value v, and appends one when there is none.
 func (data *keyedCollection[V]) set(k value.Value, v V) {
 	if i, hash := data.find(k); i >= 0 {
 		data.entries[i].value = v
@@ -82,7 +80,6 @@ func (data *keyedCollection[V]) set(k value.Value, v V) {
 	}
 }
 
-// remove empties the entry with the key k, and returns false when there is none.
 func (data *keyedCollection[V]) remove(k value.Value) bool {
 	i, _ := data.find(k)
 	if i < 0 {
@@ -99,12 +96,10 @@ func (data *keyedCollection[V]) remove(k value.Value) bool {
 	return true
 }
 
-// clear empties all entries.
 func (data *keyedCollection[V]) clear() {
 	*data = keyedCollection[V]{nextPlace: data.nextPlace, removals: data.removals + 1, cursors: data.cursors}
 }
 
-// clone returns a copy without the empty entries.
 func (data *keyedCollection[V]) clone() keyedCollection[V] {
 	copied := keyedCollection[V]{
 		entries:   append(make([]keyedEntry[V], 0, len(data.buckets)), data.entries...),
@@ -122,7 +117,7 @@ func (data *keyedCollection[V]) clone() keyedCollection[V] {
 func (data *keyedCollection[V]) rebuild(n int) {
 	old := data.entries
 	kept := old[:0]
-	if n == len(data.buckets) {
+	if n == len(data.buckets) { // Avoids new buckets and entries when their count stays.
 		clear(data.buckets)
 	} else {
 		kept = make([]keyedEntry[V], 0, n)
@@ -207,7 +202,6 @@ func (cursor *keyedCursor[V]) next() *keyedEntry[V] {
 
 // Abstract Operations for Keyed Collections (24.5).
 
-// canonicalizeKeyedCollectionKey is CanonicalizeKeyedCollectionKey.
 func canonicalizeKeyedCollectionKey(k value.Value) value.Value {
 	if k.IsNumber() {
 		return value.Number(k.Float() + 0)

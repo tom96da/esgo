@@ -151,13 +151,11 @@ func (ta *TypedArray) Length() (int, bool) {
 // HasAutoLength reports whether the length follows that of the buffer.
 func (ta *TypedArray) HasAutoLength() bool { return ta.arrayLength == AutoLength }
 
-// ViewedArrayBuffer returns [[ViewedArrayBuffer]].
 func (ta *TypedArray) ViewedArrayBuffer() *ArrayBuffer { return ta.viewedArrayBuffer }
 
 // ElementType is TypedArrayElementType.
 func (ta *TypedArray) ElementType() ElementType { return ta.elementType }
 
-// ByteOffset returns [[ByteOffset]].
 func (ta *TypedArray) ByteOffset() int { return ta.byteOffset }
 
 // Element is TypedArrayGetElement for an index that is not negative.

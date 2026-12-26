@@ -36,7 +36,6 @@ type Options struct {
 	WorkerEnv     []string // Added to the environment of a worker process.
 }
 
-// Pool is where the cases run.
 type Pool int
 
 const (
@@ -44,7 +43,6 @@ const (
 	PoolGoroutine             // On goroutines of the runner's own process.
 )
 
-// Reporter is the form of the report.
 type Reporter int
 
 const (
@@ -52,7 +50,6 @@ const (
 	ReporterJSON                    // The whole run as one JSON value at its end.
 )
 
-// Color is whether the report is colored.
 type Color int
 
 const (

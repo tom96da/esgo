@@ -5,9 +5,8 @@ package syntax
 
 import "github.com/tom96da/esgo/internal/chars"
 
-// checkIdentifier applies the early errors that IdentifierReference, BindingIdentifier and LabelIdentifier share,
-// which concern reserved words, words that strict mode code reserves, and yield and await where they are operators
-// or reserved.
+// checkIdentifier applies the early errors that IdentifierReference, BindingIdentifier and LabelIdentifier share, and
+// records an await for the check of the parameters of an async arrow function.
 func (p *parser) checkIdentifier(name string, pos Pos, escaped bool) {
 	if _, reserved := reservedWordKinds[name]; reserved && escaped {
 		p.fail(pos, "a keyword cannot contain escaped characters")
@@ -56,7 +55,6 @@ func (p *parser) checkStrictBinding(id *Identifier) {
 	}
 }
 
-// parseBindingIdentifier parses a BindingIdentifier.
 func (p *parser) parseBindingIdentifier() *Identifier {
 	if !p.at(tokenIdentifier) {
 		if p.tok.kind.isReservedWord() {

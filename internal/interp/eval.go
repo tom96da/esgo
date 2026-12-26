@@ -16,7 +16,7 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// evalCall is what a direct eval hands to its eval code.
+// evalCall is what an eval hands to its eval code.
 type evalCall struct {
 	ctx      *lower.EvalContext
 	cells    []*es.Cell // The cells of ctx.Visible.
@@ -25,7 +25,6 @@ type evalCall struct {
 	referrer exec.Referrer // The script or module of the caller of a direct eval, and none for an indirect eval.
 }
 
-// directEvalSite is a compiled DirectEval.
 type directEvalSite struct {
 	ctx         *lower.EvalContext
 	callee      *binding
@@ -117,7 +116,6 @@ func (site *directEvalSite) run(frm *frame) value.Value {
 	return frm.fn.in.performEval(x, call)
 }
 
-// cell compiles the cell of a boxed binding.
 func (cp *compiler) cell(r ir.Ref) func(frm *frame) *es.Cell {
 	switch r.Kind {
 	case ir.RefLocal:
@@ -134,7 +132,6 @@ func (cp *compiler) cell(r ir.Ref) func(frm *frame) *es.Cell {
 	return func(*frame) *es.Cell { return &es.Cell{V: value.Undefined()} }
 }
 
-// performEval is PerformEval.
 func (in *Interp) performEval(x value.Value, call *evalCall) value.Value {
 	if !x.IsString() {
 		return x
@@ -179,8 +176,7 @@ func syntaxMessage(err error) string {
 	return err.Error()
 }
 
-// evalDeclarationInstantiation is EvalDeclarationInstantiation. It returns the names that functions in blocks declared
-// as vars (B.3.2).
+// evalDeclarationInstantiation returns the names that functions in blocks declared as vars (B.3.2).
 func evalDeclarationInstantiation(frm *frame, code *ir.Eval, call *evalCall) map[string]bool {
 	global := !code.Strict && call.varEnv == nil
 	checkEvalDeclarations(frm.agent, code, call, global)
@@ -231,7 +227,6 @@ func annexBDefinable(a *es.Agent, call *evalCall, global bool, n string) bool {
 	return !a.Realm().HasLexicalDeclaration(name) && a.Realm().CanDeclareGlobalVar(a, name)
 }
 
-// declareEvalFunction creates a function declaration of eval code in its variable environment.
 func declareEvalFunction(frm *frame, code *ir.Eval, call *evalCall, global bool, init ir.FuncInit) {
 	a := frm.agent
 	fobj := frm.closure(init.Fn, nil)
@@ -263,7 +258,6 @@ func lexicallyVisible(call *evalCall, n string) bool {
 	return false
 }
 
-// declareEvalVar creates a var of non-strict eval code in its variable environment unless it has the binding.
 func declareEvalVar(frm *frame, call *evalCall, global bool, n string) {
 	a := frm.agent
 	name := value.Intern(n)

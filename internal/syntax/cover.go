@@ -47,7 +47,6 @@ func (p *parser) endArrowParameters(c *arrowCover, async bool) bool {
 	return directEval
 }
 
-// endExpressionCover ends a cover that stayed an expression.
 func (p *parser) endExpressionCover(c *arrowCover) {
 	if p.f.cover.pos != 0 {
 		p.failCover()
@@ -173,7 +172,6 @@ func (p *parser) parseCoverArguments() ([]Expr, bool) {
 	return args, trailingComma
 }
 
-// toParameters turns the expressions of a cover into binding elements.
 func (p *parser) toParameters(exprs []Expr) []Node {
 	params := make([]Node, len(exprs))
 	for i, e := range exprs {

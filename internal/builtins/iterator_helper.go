@@ -11,7 +11,7 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// Iterator Helper Objects (27.1.2), and the functions of Iterator that return them.
+// Iterator Helper Objects (27.1.2).
 
 const iteratorHelperBrand = "Iterator Helper"
 
@@ -51,7 +51,6 @@ func (helper *iteratorHelper) Resume(a *es.Agent, t es.CompletionType, _ value.V
 
 type iteratorHelperPrototype struct{ *es.Generator }
 
-// asIteratorHelperPrototype returns the Iterator Helper in v, and false when v is none.
 func asIteratorHelperPrototype(_ *es.Agent, v value.Value) (iteratorHelperPrototype, bool) {
 	gen := es.GeneratorOf(v)
 	return iteratorHelperPrototype{gen}, gen != nil && gen.Brand == iteratorHelperBrand

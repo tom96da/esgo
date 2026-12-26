@@ -14,7 +14,6 @@ import (
 
 var keyToString = value.KeyFromGo("toString")
 
-// objectConstructor is the Object constructor. Its methods are the functions of Object.
 type objectConstructor struct{}
 
 // objectPrototype is the this value of the methods of Object.prototype, which take any value.
@@ -122,8 +121,6 @@ func (objectConstructor) defineProperties(a *es.Agent, args []value.Value) value
 	return obj.Value()
 }
 
-// objectDefineProperties is ObjectDefineProperties, which defines on obj the properties that the enumerable own
-// properties of properties describe.
 func objectDefineProperties(a *es.Agent, obj *es.Object, properties value.Value, role string) {
 	props := es.ToObject(a, properties, role)
 	type definition struct {
@@ -376,12 +373,10 @@ func (recv objectPrototype) valueOf(a *es.Agent, _ []value.Value) value.Value {
 	return es.ToObject(a, recv.this, "the this value of Object.prototype.valueOf").Value()
 }
 
-// getProto is the getter of __proto__.
 func (recv objectPrototype) proto(a *es.Agent) value.Value {
 	return orNull(es.ToObject(a, recv.this, "the this value of Object.prototype.__proto__").GetPrototypeOf(a))
 }
 
-// setProto is the setter of __proto__.
 func (recv objectPrototype) setProto(a *es.Agent, proto value.Value) {
 	if recv.this.IsNullish() {
 		a.ThrowTypeError(
@@ -396,7 +391,6 @@ func (recv objectPrototype) setProto(a *es.Agent, proto value.Value) {
 	}
 }
 
-// defineGetter is __defineGetter__.
 func (recv objectPrototype) defineGetter(a *es.Agent, args []value.Value) value.Value {
 	obj := es.ToObject(a, recv.this, "the this value of Object.prototype.__defineGetter__")
 	getter := callable(a, es.Argument(args, 1), "the getter of Object.prototype.__defineGetter__")
@@ -407,7 +401,6 @@ func (recv objectPrototype) defineGetter(a *es.Agent, args []value.Value) value.
 	return value.Undefined()
 }
 
-// defineSetter is __defineSetter__.
 func (recv objectPrototype) defineSetter(a *es.Agent, args []value.Value) value.Value {
 	obj := es.ToObject(a, recv.this, "the this value of Object.prototype.__defineSetter__")
 	setter := callable(a, es.Argument(args, 1), "the setter of Object.prototype.__defineSetter__")
@@ -418,7 +411,6 @@ func (recv objectPrototype) defineSetter(a *es.Agent, args []value.Value) value.
 	return value.Undefined()
 }
 
-// lookupGetter is __lookupGetter__.
 func (recv objectPrototype) lookupGetter(a *es.Agent, args []value.Value) value.Value {
 	desc, ok := recv.lookupProperty(a, es.Argument(args, 0), "the this value of Object.prototype.__lookupGetter__")
 	if ok && desc.IsAccessor() {
@@ -427,7 +419,6 @@ func (recv objectPrototype) lookupGetter(a *es.Agent, args []value.Value) value.
 	return value.Undefined()
 }
 
-// lookupSetter is __lookupSetter__.
 func (recv objectPrototype) lookupSetter(a *es.Agent, args []value.Value) value.Value {
 	desc, ok := recv.lookupProperty(a, es.Argument(args, 0), "the this value of Object.prototype.__lookupSetter__")
 	if ok && desc.IsAccessor() {

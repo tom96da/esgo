@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-// Package chars holds the forms of text that both the frontend and the runtime read or write.
+// Package chars reads and writes the encodings of ECMAScript text and tells its classes of characters.
 package chars
 
 import (
@@ -36,8 +36,7 @@ func Pair(r rune) (uint16, uint16) {
 	return uint16(r>>surrogateBits&surrogateMask) + leadMin, uint16(r&surrogateMask) + trailMin
 }
 
-// WTF-8 is UTF-8 in which a lone surrogate takes the three bytes that UTF-8 gives other code points of its size. The
-// frontend writes string literals in it, and the runtime reads them back without losing a lone surrogate.
+// WTF-8 is UTF-8 in which a lone surrogate takes the three bytes that UTF-8 gives other code points of its size.
 
 // SurrogateLen is the length of a surrogate in WTF-8.
 const SurrogateLen = 3
@@ -199,8 +198,8 @@ func IsStrWhiteSpaceChar(r rune) bool { return IsWhiteSpace(r) || IsLineTerminat
 // writes it, so that a quoted value fits in one line of a traditional terminal of 80 columns.
 const MaxQuotedUnits = 75
 
-// Quote returns s in double quotes for a message, as a JavaScript string literal writes it, cut after MaxQuotedUnits
-// code units of that form, with "..." before the closing quote.
+// Quote returns s in double quotes for a message, as a JavaScript string literal writes it, cut to the length that a
+// message keeps of that form, with "..." before the closing quote.
 func Quote(s string) string {
 	kept, cut := Cut(s)
 	if cut {
@@ -209,7 +208,7 @@ func Quote(s string) string {
 	return `"` + kept + `"`
 }
 
-// Cut returns s as a JavaScript string literal writes it, without the quotes, cut after MaxQuotedUnits code units of
+// Cut returns s as a JavaScript string literal writes it, without the quotes, cut to the length that a message keeps of
 // that form where it splits neither an escape nor a surrogate pair, and whether it cut any. It escapes the controls and
 // the line and paragraph separators too. The text then stays on one line and cannot steer a terminal.
 func Cut(s string) (string, bool) {

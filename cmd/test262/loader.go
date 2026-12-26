@@ -29,8 +29,8 @@ type moduleKind struct {
 
 const typeAttribute = "type"
 
-// hostLoadImportedModule is HostLoadImportedModule. A specifier is a path relative to the file of the module that
-// imports it, or of the test otherwise, and the module is loaded at once.
+// hostLoadImportedModule takes a specifier as a path relative to the file of the module that imports it, or of the
+// test otherwise, and loads the module at once.
 func (host *testHost) hostLoadImportedModule(a *es.Agent, referrer exec.Referrer, request ir.ModuleRequest,
 	payload *exec.Payload,
 ) {
@@ -49,7 +49,6 @@ func (host *testHost) hostLoadImportedModule(a *es.Agent, referrer exec.Referrer
 	exec.FinishLoadingImportedModule(a, referrer, request, payload, m, thrown)
 }
 
-// load returns the module record of key, whose file it parses on the first request.
 func (host *testHost) load(a *es.Agent, key moduleKey) (*exec.Module, *es.Throw) {
 	if m := host.modules[key]; m != nil {
 		return m, nil
@@ -70,7 +69,6 @@ func (host *testHost) load(a *es.Agent, key moduleKey) (*exec.Module, *es.Throw)
 	return m, nil
 }
 
-// parse makes the module record of key from the text of its file.
 func (host *testHost) parse(key moduleKey, text string) (*exec.Module, *es.Throw) {
 	if key.kind.isGiven {
 		return host.engine.ParseJSONModule(key.realm, text)
@@ -82,7 +80,6 @@ func (host *testHost) parse(key moduleKey, text string) (*exec.Module, *es.Throw
 	return m, nil
 }
 
-// add records the module of key.
 func (host *testHost) add(key moduleKey, m *exec.Module) {
 	host.modules[key], host.paths[m] = m, key.path
 }

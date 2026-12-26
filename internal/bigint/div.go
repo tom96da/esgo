@@ -12,8 +12,8 @@ import (
 // longest BigInt. A longer division runs in steps.
 const divThreshold = 1 << 21
 
-// digitBits is the size of a digit of the long division by a short divisor, half of divThreshold, so that each step
-// divides a number below 2^divThreshold.
+// digitBits is the size of a digit of the long division by a short divisor, so that each step divides a number of
+// at most twice its size.
 const digitBits = divThreshold >> 1
 
 // quotientGuard is how many bits beyond the quotient a truncated division or a reciprocal carries, which keeps the

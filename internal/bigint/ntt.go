@@ -8,16 +8,15 @@ import (
 	"math/bits"
 )
 
-// The number-theoretic transform works modulo the prime p = 2^64 - 2^32 + 1, where 2^64 = 2^32 - 1 and 2^96 = -1, so
-// that a product reduces with shifts and additions. Every correction is a comparison and a conditional assignment,
-// which avoids copying the carry flag of an addition into a register, as the compiler makes it a conditional move.
-
 const (
+	// The number-theoretic transform works modulo this prime, 2^64 - 2^32 + 1, where 2^64 = 2^32 - 1 and 2^96 = -1, so
+	// that a product reduces with shifts and additions.
 	prime     = 0xFFFFFFFF00000001
 	epsilon   = 0xFFFFFFFF // 2^64 mod prime.
 	generator = 7          // A generator of the multiplicative group mod prime.
-	halfWord  = 32
 )
+
+const halfWord = 32
 
 // leaf is the length below which a transform runs level by level, as its coefficients stay in the cache, and the
 // length of the steps between polls.
@@ -29,7 +28,7 @@ const leafLog = 12
 func addMod(a, b uint64) uint64 {
 	nb := prime - b
 	t := a - nb
-	if a < nb {
+	if a < nb { // Avoids copying the carry flag into a register, as the compiler makes this a conditional move.
 		t = a + b
 	}
 	return t
@@ -38,7 +37,7 @@ func addMod(a, b uint64) uint64 {
 // subMod returns a - b mod prime for a and b below prime.
 func subMod(a, b uint64) uint64 {
 	d := a - b
-	if a < b {
+	if a < b { // Avoids copying the carry flag into a register, as the compiler makes this a conditional move.
 		d += prime
 	}
 	return d
@@ -48,7 +47,7 @@ func subMod(a, b uint64) uint64 {
 func reduce(hi, lo uint64) uint64 {
 	hh := hi >> halfWord
 	t0 := lo - hh
-	if lo < hh {
+	if lo < hh { // Avoids copying the carry flag into a register, as the compiler makes this a conditional move.
 		t0 -= epsilon
 	}
 	t1 := (hi&epsilon)<<halfWord - hi&epsilon
@@ -114,7 +113,7 @@ func twiddles(n, logN int) []uint64 {
 // forwardButterflies is a function of its own, which avoids spilling the butterflies' values to the stack while the
 // loop of its caller holds registers.
 func forwardButterflies(x, y, w []uint64) {
-	y, w = y[:len(x)], w[:len(x)]
+	y, w = y[:len(x)], w[:len(x)] // Avoids the bounds checks in the loop.
 	for k, u := range x {
 		v := y[k]
 		x[k] = addMod(u, v)
@@ -126,7 +125,7 @@ func forwardButterflies(x, y, w []uint64) {
 // x[0] is the butterfly g = from of its block.
 func inverseButterflies(x, y, w []uint64, from int) {
 	order := len(w)
-	y = y[:len(x)]
+	y = y[:len(x)] // Avoids the bounds checks in the loop.
 	k := 0
 	if from == 0 {
 		u, v := x[0], y[0]
@@ -295,7 +294,7 @@ func mulNTT(x, y *big.Int, poll func()) *big.Int {
 	t := &transform{tw: twiddles(n, logN), poll: poll}
 	coeffs := split(x, b, n)
 	t.forward(coeffs)
-	if x == y {
+	if x == y { // Avoids a second transform for a square.
 		for i, c := range coeffs {
 			coeffs[i] = mulMod(c, c)
 		}

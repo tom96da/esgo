@@ -450,7 +450,6 @@ func validateNonRevokedProxy(a *Agent, o *Object) *proxy {
 	return p
 }
 
-// ProxyCreate is ProxyCreate.
 func ProxyCreate(a *Agent, target, handler value.Value, name string) *Object {
 	if !target.IsObject() {
 		a.ThrowTypeError(NotA("the target of "+name, target, "an object"))

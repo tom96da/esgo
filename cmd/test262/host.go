@@ -11,7 +11,7 @@ import (
 // hostGlobals are the print and $262 that Test262 expects its host to add to the global object. The functions are
 // methods of the host of the test that runs.
 //
-//nolint:gochecknoglobals // a definition, which every realm makes its object of
+//nolint:gochecknoglobals // every realm makes its object from this definition
 var hostGlobals = es.BuiltinObject[*testHost]{
 	This: hostOf,
 	Properties: []es.Property[*testHost]{

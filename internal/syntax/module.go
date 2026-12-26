@@ -29,7 +29,6 @@ func (p *parser) parseImportDeclaration() *ImportDecl {
 	return decl
 }
 
-// parseImportClause parses the default binding, the namespace import and the named imports of an ImportClause.
 func (p *parser) parseImportClause(decl *ImportDecl) {
 	if p.at(tokenIdentifier) {
 		decl.Default = p.parseBindingIdentifier()

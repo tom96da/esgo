@@ -78,7 +78,7 @@ func (l *lowerer) forLoop(s *syntax.ForStmt, out *[]ir.Stmt) {
 	*out = append(*out, block(p, head, append(pre, loop)...))
 }
 
-// forInOfHeadEvaluation lowers the expression after in or of into the temporary it, and returns the scope of the
+// forInOfHeadEvaluation lowers the expression after in or of into the temporary iter, and returns the scope of the
 // bindings of a lexical head for one iteration. While the expression runs, the head's names are in a temporal dead zone
 // of their own.
 func (l *lowerer) forInOfHeadEvaluation(node, left syntax.Node, right syntax.Expr, start func(ir.Expr) ir.Expr,

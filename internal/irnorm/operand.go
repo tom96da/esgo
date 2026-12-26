@@ -22,10 +22,10 @@ const (
 type operand struct {
 	slot   *ir.Expr
 	wrap   wrap
-	spread *ir.Spread // For wrapSpread.
-	prop   *ir.Prop   // For wrapNamedClass.
-	name   string     // The source name of the operand for wrapSpread and wrapHeritage, which their checks report.
-	static bool       // For wrapKey, the key of a static method, getter or setter.
+	spread *ir.Spread // For a spread.
+	prop   *ir.Prop   // For a class named after its property key.
+	name   string     // The source name of a spread or a heritage, for the message of its check.
+	static bool       // For a key, whether it is of a static method, getter or setter.
 }
 
 // list rewrites operands that are evaluated in order. The operands before the last that suspends are evaluated now

@@ -97,13 +97,11 @@ func (p palette) folderLine(dir *folder) string {
 	return line
 }
 
-// runningFolderLine returns the line of a folder in the list of those that are running.
 func (p palette) runningFolderLine(dir *folder) string {
 	return " " + p.bold(p.yellow(markRunning)) + " " + dir.name +
 		p.dim(fmt.Sprintf(" %d/%d", dir.cases.ended(), dir.cases.total))
 }
 
-// runningLine returns the line of a case that has not ended, below the line of its folder.
 func (p palette) runningLine(c runningCase) string {
 	took := formatTime(milliseconds(time.Since(c.began)))
 	name := p.caseName(path.Base(c.path), c.mode)

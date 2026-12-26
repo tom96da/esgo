@@ -35,7 +35,6 @@ func (c *counts) format(p palette) string {
 	return strings.Join(parts, p.dim(" | ")) + p.gray(fmt.Sprintf(" (%d)", c.total))
 }
 
-// count counts a case that ended.
 func (c *counts) count(r *result) {
 	switch {
 	case r.unexpected:

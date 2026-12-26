@@ -13,7 +13,6 @@ import (
 	"time"
 )
 
-// The width of the titles of the summary.
 const titleWidth = 11
 
 // slowCaseMS is the time from which a case counts as slow, in milliseconds.
@@ -31,7 +30,6 @@ const (
 	markRunning = "\u276f"
 )
 
-// summary is what a run found.
 type summary struct {
 	cases   []*testCase
 	results []*result // Of the cases that ended or were skipped, sorted by path and mode.
@@ -301,7 +299,6 @@ func (rep *reporter) printTitled(title, text string) {
 	fmt.Fprintln(rep.out, rep.color.titled(title, text))
 }
 
-// titled returns a line of the summary.
 func (p palette) titled(title, text string) string {
 	return p.dim(fmt.Sprintf("%*s", titleWidth, title)) + "  " + text
 }

@@ -53,7 +53,6 @@ func NewError(a *Agent, t ErrorType, message string) *Object {
 	return NewErrorWithPrototype(a, a.realm.Intrinsic(t.prototype()), message)
 }
 
-// NewErrorWithPrototype is NewError with the prototype proto.
 func NewErrorWithPrototype(a *Agent, proto *Object, message string) *Object {
 	errObj := &ordinary{}
 	InitHeader(a, &errObj.Object, proto, errorKind)

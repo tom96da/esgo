@@ -189,7 +189,7 @@ func NewRealm(a *Agent) *Realm {
 // throwTypeErrorFunction is the receiver of %ThrowTypeError%, which has no state.
 type throwTypeErrorFunction struct{}
 
-//nolint:gochecknoglobals // a definition, which every realm makes its function of
+//nolint:gochecknoglobals // every realm makes its function from this definition
 var throwTypeErrorBuiltin = BuiltinFunction[throwTypeErrorFunction]{
 	Intrinsic: ThrowTypeError, Method: throwTypeErrorFunction.call, Fixed: true,
 }

@@ -19,9 +19,9 @@ const (
 	AttrEnumerable                     // Listed by for-in and Object.keys.
 	AttrConfigurable                   // May be deleted or redefined.
 	AttrAccessor                       // The slot holds an accessor pair, and AttrWritable is unused.
-
-	AttrDefault = AttrWritable | AttrEnumerable | AttrConfigurable
 )
+
+const AttrDefault = AttrWritable | AttrEnumerable | AttrConfigurable
 
 const (
 	shapeExtensible uint8 = 1 << iota // Properties may be added.

@@ -20,7 +20,6 @@ func (p *parser) parseBindingTarget() Node {
 	return p.parseBindingIdentifier()
 }
 
-// parseBindingElement parses a binding target with an optional initializer.
 func (p *parser) parseBindingElement() Node {
 	start := p.tok.start
 	target := p.parseBindingTarget()
@@ -55,8 +54,6 @@ func (p *parser) parseObjectBindingPattern() Node {
 	return pattern
 }
 
-// parseBindingProperty parses a BindingProperty, which is key: element or a shorthand name with an optional
-// initializer.
 func (p *parser) parseBindingProperty() *PatternProperty {
 	start := p.tok.start
 	keyToken := *p.tok

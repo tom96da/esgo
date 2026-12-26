@@ -6,7 +6,6 @@ package ir
 
 // Strings of source text in the IR, such as literals, templates and specifiers, are WTF-8 to keep lone surrogates.
 
-// Version stays 0 while esgo promises no compatibility, as stored IR is keyed by the build.
 const Version = 0
 
 // Pos is the byte offset of a node's origin in its source plus one, so that the zero Pos means an unknown position.
@@ -16,13 +15,12 @@ const NoPos Pos = 0
 
 func MakePos(off uint32) Pos { return Pos(off + 1) }
 
-// Offset requires that p is not NoPos.
+// Offset requires a position that is set.
 func (p Pos) Offset() uint32 { return uint32(p) - 1 }
 
 // TypeAnn is a static type, absent for JavaScript.
 type TypeAnn struct{}
 
-// Meta is embedded in every node.
 type Meta struct {
 	P Pos
 	T *TypeAnn
@@ -31,7 +29,6 @@ type Meta struct {
 func (m *Meta) Pos() Pos       { return m.P }
 func (m *Meta) Type() *TypeAnn { return m.T }
 
-// Node is what every expression and statement node implements.
 type Node interface {
 	Pos() Pos
 	Type() *TypeAnn

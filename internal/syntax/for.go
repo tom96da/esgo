@@ -3,7 +3,6 @@
 
 package syntax
 
-// parseFor parses a for, for-in, for-of or for await statement.
 func (p *parser) parseFor() Stmt {
 	start := p.tok.start
 	p.next()
@@ -130,7 +129,6 @@ func (p *parser) finishForInOfDeclaration(start Pos, isAwait bool, decl *VarDecl
 	return p.finishForInOf(start, isAwait, decl, isOf)
 }
 
-// finishFor parses the rest of a for statement after its initialization.
 func (p *parser) finishFor(start Pos, init Node) Stmt {
 	p.expect(tokenSemicolon)
 	stmt := &ForStmt{Init: init}

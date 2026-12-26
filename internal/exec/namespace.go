@@ -11,7 +11,6 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// namespace is a module namespace exotic object.
 type namespace struct {
 	es.Object
 
@@ -26,7 +25,6 @@ type namespaceBinding struct {
 	mod  *Module
 }
 
-// export is an export name with its resolved binding.
 type export struct {
 	name    string
 	binding *ResolvedBinding
@@ -126,8 +124,8 @@ func namespaceOwnPropertyKeys(a *es.Agent, o *es.Object) []value.Key {
 	return append(slices.Clone(namespaceOf(o).exports), o.OrdinaryOwnPropertyKeys(a)...)
 }
 
-// moduleNamespaceCreate is ModuleNamespaceCreate. A cell of an export is the exporter's own cell, which exists from the
-// creation of its module, so the namespace keeps it.
+// A cell of an export is the exporter's own cell, which exists from the creation of its module, so the namespace keeps
+// it.
 func moduleNamespaceCreate(a *es.Agent, exports []export) *es.Object {
 	namespaceKindOnce.Do(setNamespaceMethods)
 	object := &namespace{bindings: make(map[value.Key]namespaceBinding, len(exports))}

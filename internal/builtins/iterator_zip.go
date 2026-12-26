@@ -8,7 +8,7 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// Iterator.zip, Iterator.zipKeyed and IteratorZip.
+// Iterator.zip (27.1.3.2.4) and Iterator.zipKeyed (27.1.3.2.5), with IteratorZip (27.1.3.4.1).
 
 var (
 	keyMode    = value.KeyFromGo("mode")

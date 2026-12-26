@@ -20,10 +20,9 @@ const (
 	maxRadix     = 36
 )
 
-// maxFormatDigits is the most digits that a format of a number can be asked for.
+// maxFormatDigits is the most digits that the specification lets toExponential, toFixed and toPrecision be asked for.
 const maxFormatDigits = 100
 
-// numberConstructor is the Number constructor. Its methods are the functions of Number.
 type numberConstructor struct{}
 
 // numberPrototype is the Number that the this value of a method of Number.prototype is or wraps.
@@ -109,7 +108,6 @@ func (numberConstructor) isInteger(_ *es.Agent, args []value.Value) value.Value 
 	return value.Bool(isIntegralNumber(es.Argument(args, 0)))
 }
 
-// isIntegralNumber reports whether v is an integral Number.
 func isIntegralNumber(v value.Value) bool {
 	return v.IsNumber() && isFinite(v.Float()) && math.Trunc(v.Float()) == v.Float()
 }
@@ -137,7 +135,8 @@ func (n numberPrototype) toExponential(a *es.Agent, args []value.Value) value.Va
 	return goValue(value.ToExponential(n.Float(), int(count)))
 }
 
-// requireDigits throws RangeError unless count is from least to the most digits that a format can be asked for.
+// requireDigits throws RangeError unless count is from least to the most digits that the specification allows a
+// format.
 func requireDigits(a *es.Agent, count, least float64, role string) {
 	if count < least || count > maxFormatDigits {
 		a.ThrowRangeError(role + " must be from " + strconv.Itoa(int(least)) + " to " +

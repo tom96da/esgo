@@ -80,14 +80,19 @@ func (atom *Atom) CanonicalNumericIndexString() (float64, bool) {
 const (
 	idChunkBits = 12
 	idChunkSize = 1 << idChunkBits
-	// Symbols take their ids from a counter of their own with this bit set. They stay out of the id table, so that
-	// they can be collected and do not stretch the table.
-	symbolIDBit = 1 << 31
-	// The header of a string keeps the id of its atom at atomWordOffset before the payload, after the hash.
-	atomWordOffset = 4
-	tableInitial   = 1 << 10
-	loadPercent    = 75
-	percent        = 100
+)
+
+// Symbols take their ids from a counter of their own with this bit set. They stay out of the id table, so that they can
+// be collected and do not stretch the table.
+const symbolIDBit = 1 << 31
+
+// The header of a string keeps the id of its atom at this offset before the payload, after the hash.
+const atomWordOffset = 4
+
+const (
+	tableInitial = 1 << 10
+	loadPercent  = 75
+	percent      = 100
 )
 
 // atomEntry is the place of an interned string in the hash table and the id table. It holds the atom weakly, so that
@@ -115,7 +120,7 @@ var (
 	idTable      atomic.Pointer[[]*idChunk]
 	table        atomic.Pointer[atomTable]
 	atomMu       sync.Mutex
-	tableEntries int // The entries in the hash table, of live and freed atoms.
+	tableEntries int
 	freeIDs      []uint32
 )
 
@@ -147,7 +152,6 @@ func registerID(entry *atomEntry) {
 	(*chunks)[n][entry.id&(idChunkSize-1)].Store(entry)
 }
 
-// atomByID returns the live atom with the id, and nil if there is none.
 func atomByID(id uint32) *Atom {
 	if e := (*idTable.Load())[id>>idChunkBits][id&(idChunkSize-1)].Load(); e != nil {
 		return e.atom.Value()
@@ -198,7 +202,6 @@ func find(s String, h uint32) *Atom {
 	}
 }
 
-// internString returns the atom of s, creating it if needed.
 func internString(s String) *Atom {
 	if a := cachedAtom(s); a != nil {
 		return a
@@ -212,10 +215,9 @@ func internString(s String) *Atom {
 	return a
 }
 
-// Intern requires a name known to the engine and shorter than MaxLength. An ASCII text that is already interned is
-// found without allocating.
+// Intern requires a name known to the engine and shorter than the longest string.
 func Intern(text string) *Atom {
-	if asciiString(text) {
+	if asciiString(text) { // Avoids an allocation for an ASCII text that is already interned.
 		h := foldHash(maphash.String(hashSeed, text))
 		t := loadTable()
 		for i := h & t.mask; ; i = (i + 1) & t.mask {
@@ -320,6 +322,7 @@ func atomString(s String) String {
 	return a
 }
 
+// WellKnown has no symbol for its zero value.
 type WellKnown uint8
 
 const (
@@ -341,7 +344,7 @@ const (
 	wellKnownCount
 )
 
-//nolint:gochecknoglobals // the well-known symbols are shared by all realms, as the specification requires
+//nolint:gochecknoglobals // the specification shares the well-known symbols among all realms
 var wellKnown = makeWellKnown()
 
 func makeWellKnown() *[wellKnownCount]*Atom {

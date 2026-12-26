@@ -12,8 +12,7 @@ import (
 
 // The methods of String.prototype that take a regular expression (22.1.3), with GetSubstitution.
 
-// stringCoercible is the this value of the methods that take a regular expression, which may get it before it becomes a
-// string.
+// stringCoercible is the this value before ToString, as a method of the regular expression may take it first.
 type stringCoercible struct{ this value.Value }
 
 func asStringCoercible(_ *es.Agent, v value.Value) (stringCoercible, bool) {
@@ -45,7 +44,6 @@ func requireGlobal(a *es.Agent, pattern value.Value, role string) {
 	}
 }
 
-// invokeRegExp calls the method k of a new RegExp of pattern with s.
 func invokeRegExp(a *es.Agent, k value.Key, s value.String, pattern, flags value.Value) value.Value {
 	obj := regExpCreate(a, pattern, flags)
 	return es.Call(a, obj.Get(a, k, obj.Value()), obj.Value(), s.Value())
@@ -105,7 +103,7 @@ type matchedText struct {
 type replacer struct {
 	function value.Value // Undefined for a template.
 	template value.String
-	// What a search for each match would find again.
+	// Avoids a search of the template for each match.
 	firstDollar int // The first "$" of the template, and -1 without one.
 	lastGreater int // The last ">" of the template, and -1 without one.
 }
@@ -121,7 +119,6 @@ func newReplacer(a *es.Agent, v value.Value) *replacer {
 	}
 }
 
-// replacement returns the text that replaces match.
 func (r *replacer) replacement(a *es.Agent, match *matchedText) value.String {
 	if r.function.IsUndefined() {
 		groups := match.groups

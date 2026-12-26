@@ -1,8 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-// Package engine puts esgo together for a host, which keeps only its own globals, the loading of module files and
-// the running of jobs.
+// Package engine puts the engine together for a host, which keeps its globals, the loading of module files and jobs.
 package engine
 
 import (
@@ -49,7 +48,6 @@ func (e *Engine) ParseScript(text string, r *es.Realm, name string) (*exec.Scrip
 // EarlyError returns the error object of the current realm that an error of the parse becomes.
 func (e *Engine) EarlyError(err error) *es.Object { return interp.EarlyError(e.agent, err) }
 
-// ScriptEvaluation is ScriptEvaluation, which returns the completion value of s or throws.
 func (e *Engine) ScriptEvaluation(s *exec.Script) value.Value {
 	e.agent.Safepoint() // Keeps a terminated agent from running a script that reaches no other safepoint.
 	return e.tier.ScriptEvaluation(s)
@@ -63,8 +61,8 @@ func (e *Engine) ParseModule(text string, r *es.Realm, name string) (*exec.Modul
 	return exec.NewModule(code, r), nil
 }
 
-// ParseJSONModule is ParseJSONModule. It returns the record of a module in the realm r whose default export is the
-// value of the JSON text, or what parsing it threw.
+// ParseJSONModule returns the record of a module in the realm r whose default export is the value of the JSON text, or
+// what parsing it threw.
 func (e *Engine) ParseJSONModule(r *es.Realm, text string) (*exec.Module, *es.Throw) {
 	a := e.agent
 	saved := a.Realm()
@@ -81,16 +79,12 @@ func (e *Engine) ParseJSONModule(r *es.Realm, text string) (*exec.Module, *es.Th
 	return module, thrown
 }
 
-// LoadRequestedModules loads the graph of m through the host's hook and returns the promise that settles when it
-// is loaded.
 func (e *Engine) LoadRequestedModules(m *exec.Module) *es.Object {
 	return exec.LoadRequestedModules(e.agent, e.state, m)
 }
 
-// Link links the loaded graph of m, or throws.
 func (e *Engine) Link(m *exec.Module) { exec.Link(e.agent, m, e.tier) }
 
-// Evaluate evaluates the linked graph of m and returns the promise of its evaluation.
 func (e *Engine) Evaluate(m *exec.Module) *es.Object {
 	e.agent.Safepoint() // Keeps a terminated agent from running a module that reaches no other safepoint.
 	return exec.Evaluate(e.agent, e.state, m, e.tier)

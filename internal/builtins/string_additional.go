@@ -57,7 +57,6 @@ func (s stringPrototype) createHTML(a *es.Agent, tag, attr string, attrValue val
 	return es.Concat(a, parts...).Value()
 }
 
-// escapeQuotes returns s with &quot; in the place of each quotation mark.
 func escapeQuotes(a *es.Agent, s value.String) value.String {
 	quote, escaped := value.FromUnit('"'), es.GoString("&quot;")
 	var builder value.Builder
@@ -68,7 +67,7 @@ func escapeQuotes(a *es.Agent, s value.String) value.String {
 		addString(a, &builder, escaped)
 		start = at + 1
 	}
-	if start == 0 {
+	if start == 0 { // Avoids a copy of a string with nothing to escape.
 		return s
 	}
 	addSubstring(a, &builder, s, start, s.Len())

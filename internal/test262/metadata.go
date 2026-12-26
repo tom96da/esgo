@@ -16,7 +16,6 @@ type Metadata struct {
 	Features []string
 }
 
-// Negative is the error that a negative test expects.
 type Negative struct {
 	Phase Phase
 	Type  string
@@ -24,7 +23,6 @@ type Negative struct {
 
 func (m *Metadata) HasFlag(name string) bool { return slices.Contains(m.Flags, name) }
 
-// The flags that change how the runner runs a test.
 const (
 	flagOnlyStrict      = "onlyStrict"
 	flagNoStrict        = "noStrict"
@@ -39,9 +37,8 @@ const (
 	frontmatterEnd   = "---*/"
 )
 
-// parseMetadata reads the frontmatter of a test. It knows the part of YAML with top-level keys that hold scalars, flow
-// lists such as [a, b] or block lists, and the nested map of negative. It skips any other key and the indented text of
-// a scalar of several lines.
+// parseMetadata reads the frontmatter of a test in the part of YAML that the metadata of Test262 uses, and skips any
+// other key.
 func parseMetadata(src string) *Metadata {
 	meta := &Metadata{}
 	_, body, ok := strings.Cut(src, frontmatterStart)
@@ -70,7 +67,6 @@ func parseMetadata(src string) *Metadata {
 	return meta
 }
 
-// readKey reads a line that starts a top-level key and returns the key.
 func (m *Metadata) readKey(text string) string {
 	key, value, ok := strings.Cut(text, ":")
 	if !ok {
@@ -121,7 +117,6 @@ func (m *Metadata) add(key, value string) {
 	}
 }
 
-// modes returns the modes in which a test file runs.
 func (m *Metadata) modes() []Mode {
 	switch {
 	case m.HasFlag(flagModule):

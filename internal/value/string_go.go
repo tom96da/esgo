@@ -11,11 +11,11 @@ import (
 	"github.com/tom96da/esgo/internal/chars"
 )
 
-const (
-	// An ASCII Go string of aliasMin bytes or more is shared instead of copied. Shorter ones get a header, which
-	// keeps their hash and atom.
-	aliasMin = 32
+// The bytes from which an ASCII Go string is shared instead of copied. A shorter one gets a header to keep its hash
+// and atom.
+const aliasMin = 32
 
+const (
 	wordBytes     = 8
 	maxUnit       = 0xFFFF
 	utf8TwoBytes  = 0x800
@@ -150,7 +150,7 @@ func utf16ToGo(units []uint16, wtf8 bool) string {
 		case c < utf8TwoBytes:
 			size += 2
 		default:
-			size += utf8ThreeByte // A pair takes four bytes for its two units, and a lone surrogate three.
+			size += utf8ThreeByte // Enough for a pair, whose two units take four bytes, and for a lone surrogate.
 		}
 	}
 	out := make([]byte, 0, size) // Avoids growing the buffer while encoding.

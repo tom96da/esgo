@@ -22,7 +22,6 @@ func CreateDefaultExportSyntheticModule(r *es.Realm, v value.Value) *Module {
 	}
 }
 
-// setSyntheticModuleExport is SetSyntheticModuleExport.
 func setSyntheticModuleExport(mod *Module, name string, v value.Value) { mod.Environment[name].V = v }
 
 // resolveSyntheticExport is ResolveExport of a synthetic module.

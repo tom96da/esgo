@@ -14,19 +14,21 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
+// DefaultDepthLimit is the weighted call depth at which a call throws RangeError.
+const DefaultDepthLimit = 10_000
+
 const (
-	// DefaultDepthLimit is the weighted call depth at which a call throws RangeError.
-	DefaultDepthLimit       = 10_000
 	numberCacheBits         = 12
-	numberCacheMaxEntries   = 1 << numberCacheBits // The most entries of the cache.
-	numberCacheFirstEntries = 1 << 6               // The entries of a new cache.
+	numberCacheMaxEntries   = 1 << numberCacheBits
+	numberCacheFirstEntries = 1 << 6
 	numberCacheGrowth       = 4
 	fibonacciHash           = 0x9E37_79B9_7F4A_7C15
 	float64Bits             = 64
-	// The loop back edges between two yields of the processor, which keep CPU-bound agents from starving other
-	// goroutines.
-	yieldEvery = 1 << 12
 )
+
+// yieldEvery is how many loop back edges run between two yields of the processor, which keep CPU-bound agents from
+// starving other goroutines.
+const yieldEvery = 1 << 12
 
 // Job is work that an agent runs, from its microtask queue or at a safepoint.
 type Job func(a *Agent)
@@ -56,14 +58,13 @@ type Agent struct {
 	safepointWork    []Job
 	safepointPending atomic.Bool
 
-	safepointFunc func() // Nil until SafepointFunc makes it.
+	safepointFunc func() // Nil until its first use.
 
-	// Stack holds the call frames of the agent.
 	Stack Stack
 	// CaptureStack records the call stack on a new error object, and nil records none.
 	CaptureStack func(a *Agent, e *Object)
-	// ReleaseFrames lets go of what the calls deeper than d, down to the depth last, used when a throw ended them. It is
-	// nil in an agent whose calls keep nothing outside of Stack.
+	// ReleaseFrames frees what the calls deeper than d and not deeper than last kept, when a throw ended them. It is nil
+	// in an agent whose calls keep nothing outside of Stack.
 	ReleaseFrames func(d, last int)
 	// PerformEval is PerformEval for an indirect eval of x. It is nil in an agent that cannot evaluate source
 	// text.
@@ -194,8 +195,8 @@ func (a *Agent) SafepointFunc() func() {
 	return a.safepointFunc
 }
 
-// Safepoint terminates the agent when its context has ended, and runs the work that other goroutines asked for. What
-// runs for long calls it from time to time.
+// Safepoint terminates the agent when its context has ended, and runs the work that other goroutines asked for. A long
+// run needs to call it from time to time.
 func (a *Agent) Safepoint() {
 	if a.safepointPending.Load() || a.ctx.Err() != nil {
 		a.runSafepoint() // Avoids the lock of the queue when nothing waits.
@@ -289,7 +290,7 @@ func (a *Agent) runSafepoint() {
 }
 
 // numberSlot maps an int32 by its value, so that consecutive integers never collide, and other numbers by a hash of
-// their bits. The size is a power of two up to numberCacheSize.
+// their bits. The size is a power of two.
 func numberSlot(f float64, bits uint64, size int) int {
 	if i := int32(f); float64(i) == f {
 		return int(i) & (size - 1)

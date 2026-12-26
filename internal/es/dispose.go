@@ -30,7 +30,6 @@ const (
 	AsyncDispose DisposeKind = true
 )
 
-// DisposableResource is a DisposableResource Record.
 type DisposableResource struct {
 	resourceValue value.Value
 	Kind          DisposeKind
@@ -38,9 +37,7 @@ type DisposableResource struct {
 	wrapSync      bool // The method is a sync dispose method that an await using calls.
 }
 
-// AddDisposableResource adds val with its dispose method, the async one first for an async hint, and throws
-// TypeError when val is not an object or has no such method. Undefined and null add nothing to a sync scope, and a
-// resource without a method to an async one. The source names val name unless it is empty.
+// AddDisposableResource names val in a message by its source name when name is not empty.
 func (dc *DisposableResourceStack) AddDisposableResource(a *Agent, val value.Value, kind DisposeKind, name string) {
 	if val.IsNullish() {
 		if kind == AsyncDispose {
@@ -69,7 +66,6 @@ func (dc *DisposableResourceStack) AddDisposableResource(a *Agent, val value.Val
 	dc.resources = append(dc.resources, r)
 }
 
-// HasDisposeMethod reports whether the resource has a dispose method.
 func (r *DisposableResource) HasDisposeMethod() bool { return !r.disposeMethod.IsUndefined() }
 
 // Dispose calls the dispose method. For a sync method that an await using calls, it returns a promise, rejected
@@ -97,8 +93,7 @@ func (dc *DisposableResourceStack) Pop() *DisposableResource {
 	return r
 }
 
-// DisposeResources disposes the sync resources in reverse order, and throws the error that remains, err when
-// hasError is set and nothing else throws.
+// DisposeResources disposes the sync resources, with the completion err when hasError is set.
 func (dc *DisposableResourceStack) DisposeResources(a *Agent, hasError bool, err value.Value) {
 	for _, r := range slices.Backward(dc.resources) {
 		if thrown := a.Catch(func() { Call(a, r.disposeMethod, r.resourceValue) }); thrown != nil {

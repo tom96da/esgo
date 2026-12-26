@@ -10,7 +10,6 @@ import (
 
 // Symbol Objects (20.4).
 
-// symbolConstructor is the Symbol constructor. Its methods are the functions of Symbol.
 type symbolConstructor struct{}
 
 // symbolPrototype is the Symbol that the this value of a method of Symbol.prototype is or wraps.
@@ -74,7 +73,6 @@ func (symbolConstructor) construct(a *es.Agent, args []value.Value, newTarget *e
 	return value.FromSymbol(value.NewSymbol(desc))
 }
 
-// forKey is Symbol.for.
 func (symbolConstructor) forKey(a *es.Agent, args []value.Value) value.Value {
 	return value.FromSymbol(es.GlobalSymbol(a, es.ToString(a, es.Argument(args, 0))))
 }
@@ -95,7 +93,6 @@ func (s symbolPrototype) toString(a *es.Agent, _ []value.Value) value.Value {
 	return symbolDescriptiveString(a, s.Symbol())
 }
 
-// symbolDescriptiveString is SymbolDescriptiveString.
 func symbolDescriptiveString(a *es.Agent, sym *value.Atom) value.Value {
 	desc := value.Empty()
 	if d := sym.Description(); !d.IsUndefined() {

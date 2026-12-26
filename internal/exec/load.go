@@ -11,7 +11,6 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// moduleRequestsEqual is ModuleRequestsEqual.
 func moduleRequestsEqual(x, y ir.ModuleRequest) bool {
 	if x.Specifier != y.Specifier || len(x.Attributes) != len(y.Attributes) {
 		return false
@@ -41,8 +40,6 @@ func LoadRequestedModules(a *es.Agent, state *State, mod *Module) *es.Object {
 	return capability.Promise
 }
 
-// innerModuleLoading is InnerModuleLoading.
-//
 //nolint:gocognit // the specification's steps in order, to be checked against it
 func innerModuleLoading(a *es.Agent, state *State, graph *graphLoadingState, mod *Module) {
 	if mod.isCyclic() && mod.Status == StatusNew && !slices.Contains(graph.visited, mod) {
@@ -113,8 +110,8 @@ func HostLoadImportedModule(a *es.Agent, state *State, referrer Referrer, reques
 	state.Hooks.LoadImportedModule(a, referrer, request, payload)
 }
 
-// FinishLoadingImportedModule is FinishLoadingImportedModule, with the result as the module or what was thrown. Only
-// the requests of a module's own code are kept, as only the assertion of this step reads the others.
+// FinishLoadingImportedModule takes the result as the module or what was thrown. Only the requests of a module's own
+// code are kept, as only the assertion of this step reads the others.
 func FinishLoadingImportedModule(a *es.Agent, referrer Referrer, request ir.ModuleRequest, payload *Payload,
 	mod *Module, thrown *es.Throw,
 ) {
@@ -132,7 +129,6 @@ func FinishLoadingImportedModule(a *es.Agent, referrer Referrer, request ir.Modu
 	ContinueDynamicImport(a, payload, mod, thrown)
 }
 
-// allImportAttributesSupported is AllImportAttributesSupported.
 func allImportAttributesSupported(state *State, attrs [][2]string) bool {
 	for _, attr := range attrs {
 		if !slices.Contains(state.Hooks.SupportedImportAttributes, attr[0]) {

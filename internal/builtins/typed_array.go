@@ -10,14 +10,12 @@ import (
 
 // TypedArray Objects (23.2).
 
-// intrinsicTypedArrayConstructor is the this value of the functions of %TypedArray%, which construct what it is.
 type intrinsicTypedArrayConstructor struct{ this value.Value }
 
 func asIntrinsicTypedArrayConstructor(_ *es.Agent, v value.Value) (intrinsicTypedArrayConstructor, bool) {
 	return intrinsicTypedArrayConstructor{v}, true
 }
 
-// typedArrayPrototype is the TypedArray that a method of %TypedArray.prototype% is called on.
 type typedArrayPrototype struct{ *es.TypedArray }
 
 func asTypedArrayPrototype(a *es.Agent, v value.Value) (typedArrayPrototype, bool) {
@@ -113,7 +111,7 @@ func (ctor intrinsicTypedArrayConstructor) from(a *es.Agent, args []value.Value)
 	return target.Value()
 }
 
-// constructor throws TypeError when the this value of the function called name is no constructor.
+// constructor returns the this value as a constructor, and throws TypeError when it is none.
 func (ctor intrinsicTypedArrayConstructor) constructor(a *es.Agent, name string) *es.Object {
 	obj := es.ObjectOf(ctor.this)
 	if obj == nil || !obj.IsConstructor() {
@@ -160,7 +158,6 @@ func (ctor intrinsicTypedArrayConstructor) species(*es.Agent) value.Value { retu
 
 // Abstract Operations for TypedArray Objects (23.2.4).
 
-// typedArrayCreateFromConstructor is TypedArrayCreateFromConstructor.
 func typedArrayCreateFromConstructor(a *es.Agent, ctor *es.Object, args ...value.Value) typedArrayPrototype {
 	result := es.Construct(a, ctor, args, nil)
 	ta, ok := es.AsTypedArray(a, result)
@@ -194,7 +191,7 @@ func requireSameContent(a *es.Agent, t, other es.ElementType) {
 	}
 }
 
-// validateTypedArrayBounds is ValidateTypedArrayBounds, and returns the length.
+// validateTypedArrayBounds returns the length.
 func (ta typedArrayPrototype) validateTypedArrayBounds(a *es.Agent) int {
 	length, ok := ta.Length()
 	if !ok {

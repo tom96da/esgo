@@ -10,9 +10,6 @@ import (
 	"strings"
 )
 
-// The formats of the methods of Number.prototype (21.1.3) for a finite number. A number halfway between two results
-// takes the one farther from zero, where strconv takes the even one.
-
 const (
 	fixedTop      = 1e21 // From here on, toFixed gives the same text as toString.
 	smallestFixed = -6   // The smallest exponent that toPrecision writes without exponential notation.
@@ -26,7 +23,6 @@ func ToExponential(num float64, fraction int) string {
 	return sign + digits + exponentText(exponent)
 }
 
-// ToFixed returns num with fraction digits after the decimal point.
 func ToFixed(num float64, fraction int) string {
 	if math.Abs(num) >= fixedTop {
 		return string(AppendNumber(nil, num))
@@ -125,7 +121,8 @@ func isHalfway(num float64, fraction int) bool {
 	return true
 }
 
-// roundUp takes the last digit off digits, and adds one to the digit before it.
+// roundUp takes the last digit off digits, and adds one to the digit before it. A number halfway between two results
+// so takes the one farther from zero, where strconv takes the even one.
 func roundUp(digits string) string {
 	b := []byte(strings.TrimSuffix(digits[:len(digits)-1], "."))
 	for i := len(b) - 1; i >= 0; i-- {

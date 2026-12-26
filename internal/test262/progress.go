@@ -24,7 +24,10 @@ const (
 	eraseBelow  = "\r\x1b[J"
 	autoWrapOff = "\x1b[?7l"
 	autoWrapOn  = "\x1b[?7h"
-	// What comes between these two appears at once, so that nothing flickers.
+)
+
+// What comes between these two appears at once, so that nothing flickers.
+const (
 	updateBegin = "\x1b[?2026h"
 	updateEnd   = "\x1b[?2026l"
 )

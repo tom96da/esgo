@@ -5,9 +5,10 @@ package es
 
 import "github.com/tom96da/esgo/internal/value"
 
-// The numbers of values in the chunks of the value stack.
+// The numbers of values in the chunks of the value stack. The first is smaller, which keeps an agent small that runs
+// little.
 const (
-	firstStackChunk = 256 // Keeps an agent small that runs little.
+	firstStackChunk = 256
 	stackChunk      = 1 << 12
 )
 
@@ -25,12 +26,11 @@ type StackMark struct {
 	chunk, used int
 }
 
-// Mark returns the position that Release goes back to.
 func (s *Stack) Mark() StackMark { return StackMark{chunk: s.chunk, used: s.used} }
 
 // Alloc returns n values on top of the stack, which are +0 until the caller sets them.
 func (s *Stack) Alloc(n int) []value.Value {
-	if end := s.used + n; end <= len(s.top) {
+	if end := s.used + n; end <= len(s.top) { // Avoids a call for an allocation that fits.
 		frame := s.top[s.used:end:end]
 		s.used = end
 		return frame

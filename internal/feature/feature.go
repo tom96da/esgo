@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Flag names a proposal that esgo implements. A flag is added with the first implementation of its proposal.
+// Flag names a proposal that esgo implements.
 type Flag int
 
 const flagCount = 0
@@ -29,7 +29,7 @@ func Lookup(name string) (Flag, bool) {
 // ErrUnknown reports a name that is not the Test262 name of a flag.
 var ErrUnknown = errors.New("not a proposal flag")
 
-// Set is a set of flags. The zero Set enables none.
+// Set enables none in its zero value.
 type Set struct {
 	words [(flagCount + wordBits - 1) / wordBits]uint64
 }

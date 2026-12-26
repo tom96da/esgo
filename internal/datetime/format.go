@@ -16,7 +16,6 @@ var (
 	}
 )
 
-// shortNameLength is the length of a short name.
 const shortNameLength = 3
 
 // appendPadded is ToZeroPaddedDecimalString, with the sign of a negative number before the digits.

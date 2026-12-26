@@ -8,7 +8,6 @@ import (
 	"strings"
 )
 
-// The escape sequences of the styles and colors of the report.
 const (
 	sgrBold      = "\x1b[1m"
 	sgrDim       = "\x1b[2m"
