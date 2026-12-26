@@ -9,7 +9,7 @@ func (p *parser) parseFor() Stmt {
 	p.next()
 	isAwait := false
 	if p.isWord(wordAwait) {
-		if !p.g.await || p.g.inParams {
+		if !p.g.await {
 			p.fail(p.tok.start, `"for await" is only valid in async functions and modules`)
 		}
 		isAwait = true

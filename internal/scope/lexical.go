@@ -77,7 +77,6 @@ func (an *analyzer) lexicalFunction(decl *syntax.Function, s *Scope, name string
 		an.failRedeclaration(pos, name)
 	}
 	b := an.declare(s, name, BindFunction, true, id, pos)
-	b.FuncDecl = decl
 	b.Async = b.Async || decl.Async || decl.Generator
 	s.Funcs = append(s.Funcs, decl)
 }

@@ -13,11 +13,8 @@ func (p *parser) parseClass(declaration, nameOptional bool) *Class {
 	class := &Class{Declaration: declaration}
 	outerStrict := p.g.strict
 	p.g.strict = true // All parts of a class are strict mode code.
-	if p.at(tokenIdentifier) && !p.isWord("extends") {
+	if p.at(tokenIdentifier) {
 		class.Name = p.parseBindingIdentifier()
-		if class.Name.Name == wordLet {
-			p.fail(class.Name.Start, `"let" cannot be the name of a class`)
-		}
 	} else if declaration && !nameOptional {
 		p.failExpected("a class name")
 	}
@@ -157,7 +154,6 @@ func (p *parser) parseField(scope *privateScope, element *ClassElement, prefix m
 		p.g = grammar{
 			strict:        true,
 			awaitReserved: p.opts.Module || p.g.await || p.g.awaitReserved,
-			inFieldInit:   true,
 			superProperty: true,
 			newTarget:     true,
 			noArguments:   true,

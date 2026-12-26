@@ -122,14 +122,13 @@ func (a *Agent) Init() {
 	a.ctx, a.cancel = context.WithCancelCause(context.Background())
 }
 
-func (a *Agent) CanBlock() bool             { return a.canBlock }
-func (a *Agent) SetCanBlock(b bool)         { a.canBlock = b }
-func (a *Agent) Realm() *Realm              { return a.realm }
-func (a *Agent) SetRealm(r *Realm)          { a.realm = r }
-func (a *Agent) SetDepthLimit(n int)        { a.depthLimit = n }
-func (a *Agent) Depth() int                 { return a.depth }
-func (a *Agent) EnqueueMicrotask(job Job)   { a.microtasks = append(a.microtasks, job) }
-func (a *Agent) HasPendingMicrotasks() bool { return len(a.microtasks) > 0 }
+func (a *Agent) CanBlock() bool           { return a.canBlock }
+func (a *Agent) SetCanBlock(b bool)       { a.canBlock = b }
+func (a *Agent) Realm() *Realm            { return a.realm }
+func (a *Agent) SetRealm(r *Realm)        { a.realm = r }
+func (a *Agent) SetDepthLimit(n int)      { a.depthLimit = n }
+func (a *Agent) Depth() int               { return a.depth }
+func (a *Agent) EnqueueMicrotask(job Job) { a.microtasks = append(a.microtasks, job) }
 
 // Enter counts a call of the given weight into code of the realm r and makes r current. It throws RangeError past
 // the depth limit, and returns the realm that was current, which the end of the call makes current again.

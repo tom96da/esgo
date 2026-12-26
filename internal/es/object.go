@@ -94,7 +94,6 @@ func ObjectOf(v value.Value) *Object {
 	return (*Object)(v.Pointer())
 }
 
-func (o *Object) Shape() *Shape     { return o.shape }
 func (o *Object) Kind() *ObjectKind { return o.shape.kind }
 
 // As converts o to the struct of its kind. It requires that T embeds Object as its first field and that o was

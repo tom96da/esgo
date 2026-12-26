@@ -197,21 +197,8 @@ func find(s String, h uint32) *Atom {
 	}
 }
 
-// Lookup returns the atom of s without creating one, and nil if there is none. A computed-key read uses it, as no
-// object has a key that was never interned.
-func Lookup(s String) *Atom {
-	if a := cachedAtom(s); a != nil {
-		return a
-	}
-	a := find(s, s.Hash())
-	if a != nil {
-		cacheAtom(s, a)
-	}
-	return a
-}
-
-// InternString returns the atom of s, creating it if needed.
-func InternString(s String) *Atom {
+// internString returns the atom of s, creating it if needed.
+func internString(s String) *Atom {
 	if a := cachedAtom(s); a != nil {
 		return a
 	}
@@ -245,7 +232,7 @@ func Intern(text string) *Atom {
 		}
 	}
 	s, _ := FromGo(text)
-	return InternString(s)
+	return internString(s)
 }
 
 func insert(s String, hash uint32) *Atom {

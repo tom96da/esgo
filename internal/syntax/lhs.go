@@ -67,9 +67,6 @@ func (p *parser) parsePropertyIdentifierName() *IdentifierName {
 // parseImport parses an ImportCall or ImportMeta.
 func (p *parser) parseImport() Expr {
 	start := p.tok.start
-	if p.tok.escaped() {
-		p.fail(start, "a keyword cannot contain escaped characters")
-	}
 	p.next()
 	if p.eat(tokenDot) {
 		if !p.isWord("meta") {

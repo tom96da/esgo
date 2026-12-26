@@ -97,23 +97,8 @@ func ConcatN(parts ...String) (String, bool) {
 		}
 		return builder.Build()
 	}
-	return joinParts(parts, emptyString)
-}
-
-// Join allocates once, and reports false if the result would be longer than MaxLength.
-func Join(parts []String, sep String) (String, bool) {
-	return joinParts(parts, sep)
-}
-
-func joinParts(parts []String, sep String) (String, bool) {
-	if len(parts) == 0 {
-		return emptyString, true
-	}
-	n := sep.Len() * (len(parts) - 1)
+	n := 0
 	all, some := flagLatin1|flagASCII, uint64(0)
-	if len(parts) > 1 { // A lone part is written without the separator, so its form must not count.
-		all, some = sep.w, sep.w&flagWide
-	}
 	for _, p := range parts {
 		n += p.Len()
 		all &= p.w
@@ -137,13 +122,8 @@ func joinParts(parts []String, sep String) (String, bool) {
 		s, u = allocUTF16(n)
 		dst = unsafe.Pointer(&u[0])
 	}
-	sep = sep.flat()
 	off := 0
-	for i, p := range parts {
-		if i > 0 {
-			putFlat(dst, latin1, off, sep)
-			off += sep.Len()
-		}
+	for _, p := range parts {
 		put(dst, latin1, off, p)
 		off += p.Len()
 	}

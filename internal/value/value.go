@@ -197,7 +197,7 @@ func (v Value) BigInt() *big.Int { return (*big.Int)(v.p) }
 // Pointer requires that v is an object or an internal marker.
 func (v Value) Pointer() unsafe.Pointer { return v.p }
 
-// Identical compares the two words, so equal strings with different payloads are not identical.
-func Identical(a, b Value) bool { return a.p == b.p && a.bits() == b.bits() }
+// identical compares the two words, so equal strings with different payloads are not identical.
+func identical(a, b Value) bool { return a.p == b.p && a.bits() == b.bits() }
 
 func (v Value) bits() uint64 { return math.Float64bits(v.n) }

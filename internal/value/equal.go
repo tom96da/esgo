@@ -36,5 +36,5 @@ func sameNonNumber(a, b Value) bool {
 	case a.IsString():
 		return b.IsString() && Equal(a.Str(), b.Str())
 	}
-	return Identical(a, b)
+	return identical(a, b)
 }

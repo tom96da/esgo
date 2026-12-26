@@ -45,7 +45,7 @@ func KeyFromString(s String) Key {
 	if i, ok := arrayIndex(s); ok {
 		return IndexKey(i)
 	}
-	return AtomKey(InternString(s))
+	return AtomKey(internString(s))
 }
 
 // KeyFromNumber gives every integer below 2^32 - 1 an index key, -0 included.

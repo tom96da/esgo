@@ -146,7 +146,7 @@ func (p *parser) parseYield() Expr {
 	if p.tok.escaped() {
 		p.fail(start, "a keyword cannot contain escaped characters")
 	}
-	if p.g.inParams || p.g.inFieldInit {
+	if p.g.inParams {
 		p.fail(start, "a yield expression is not allowed here")
 	}
 	p.f.lastYield = start + 1
@@ -335,7 +335,7 @@ func (p *parser) parseAwait() Expr {
 	if p.tok.escaped() {
 		p.fail(start, "a keyword cannot contain escaped characters")
 	}
-	if p.g.inParams || p.g.inFieldInit {
+	if p.g.inParams {
 		p.fail(start, "an await expression is not allowed here")
 	}
 	p.f.lastAwait = start + 1

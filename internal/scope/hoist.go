@@ -229,8 +229,7 @@ func (h *hoister) declareFunctions() {
 			info.TopFuncs = append(info.TopFuncs, decl)
 		}
 		if h.declare {
-			b := h.an.declare(h.scope, decl.Name.Name, BindFunction, false, decl.Name, decl.Name.Start)
-			b.FuncDecl = decl
+			h.an.declare(h.scope, decl.Name.Name, BindFunction, false, decl.Name, decl.Name.Start)
 			h.scope.Funcs = append(h.scope.Funcs, decl)
 		}
 		h.varSeen[decl.Name.Name] = true

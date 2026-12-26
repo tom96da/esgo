@@ -116,10 +116,6 @@ func rootIn(roots map[*ObjectKind]*Shape, proto *Object, kind *ObjectKind) *Shap
 	return s
 }
 
-func (s *Shape) Proto() *Object    { return s.proto }
-func (s *Shape) Kind() *ObjectKind { return s.kind }
-func (s *Shape) ID() uint64        { return s.id }
-
 func (s *Shape) extensible() bool { return s.flags&shapeExtensible != 0 }
 
 // find returns the position of key in props, and -1 if the shape has no such property.

@@ -34,14 +34,10 @@ func (x *Internal) Value() value.Value { return value.FromInternal(unsafe.Pointe
 func InternalOf(v value.Value) *Internal { return (*Internal)(v.Pointer()) }
 
 // Code is the code slot of a source function in one agent, which all its closures share. Replacing code stores new
-// entries here. An arity entry is nil when the code has none, and then callers take CallN. Every entry that runs
-// JavaScript or a built-in counts the call depth and switches the realm on the callee side. The args of CallN and
-// Construct may lie on the value stack and stay valid only during the call, so an entry that keeps them copies them.
+// entries here. Every entry that runs JavaScript or a built-in counts the call depth and switches the realm on the
+// callee side. The args of CallN and Construct may lie on the value stack and stay valid only during the call, so an
+// entry that keeps them copies them.
 type Code struct {
-	Call0     func(a *Agent, f *Function, this value.Value) value.Value
-	Call1     func(a *Agent, f *Function, this, a0 value.Value) value.Value
-	Call2     func(a *Agent, f *Function, this, a0, a1 value.Value) value.Value
-	Call3     func(a *Agent, f *Function, this, a0, a1, a2 value.Value) value.Value
 	CallN     func(a *Agent, f *Function, this value.Value, args []value.Value) value.Value
 	Construct func(a *Agent, f *Function, args []value.Value, newTarget *Object) value.Value
 }

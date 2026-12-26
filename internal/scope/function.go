@@ -57,7 +57,6 @@ func evalVars(function *Function, s *Scope, prefix string) *Binding {
 // ownName declares the name of a named function expression in a scope of its own.
 func (an *analyzer) ownName(function *Function, id *syntax.Identifier) {
 	ns := an.push(KindFunctionName, nil)
-	function.NameScope = ns
 	b := an.declare(ns, id.Name, BindFunctionName, false, id, id.Start)
 	function.SelfName = b
 	an.info.References[id] = &Reference{Binding: b, Function: function, Decl: true}

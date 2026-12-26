@@ -60,7 +60,6 @@ type Binding struct {
 	Decl     *syntax.Identifier // The declaring identifier, the last one for a merged var, and nil when implicit.
 	Pos      syntax.Pos
 	Lexical  bool                // A lexically scoped declaration, for the rules of redeclaration.
-	FuncDecl *syntax.Function    // The last declaration of a BindFunction.
 	Async    bool                // A BindFunction declared async or as a generator, which cannot repeat (B.3.2).
 	Uninit   bool                // Starts in its temporal dead zone.
 	InitEnd  syntax.Pos          // Where references stop needing a check of the temporal dead zone, and 0 for never.
@@ -88,9 +87,6 @@ type Scope struct {
 	Dynamic *Binding
 }
 
-// Lookup returns the binding that s itself declares for name.
-func (s *Scope) Lookup(name string) *Binding { return s.Names[name] }
-
 // Function is the scope information of a function or of the top level.
 type Function struct {
 	Node         *syntax.Function // Nil for the top level.
@@ -98,7 +94,6 @@ type Function struct {
 	Strict       bool
 	Arrow        bool
 	Top          bool
-	NameScope    *Scope // The scope of the own name of a named function expression.
 	ParamScope   *Scope // Nil for the top level.
 	VarScope     *Scope // The ParamScope unless the parameters have expressions.
 	ParamExprs   bool   // The parameters have expressions, so the var declarations have their own scope.

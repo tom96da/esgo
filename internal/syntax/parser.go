@@ -104,7 +104,6 @@ type grammar struct {
 	awaitReserved bool // The word await is not an identifier, as in a module or a class static block.
 	inFunction    bool // [+Return].
 	inParams      bool // Inside the FormalParameters of the current function.
-	inFieldInit   bool // Inside a class field initializer, where yield and await are not operators.
 	superProperty bool
 	superCall     bool
 	newTarget     bool
