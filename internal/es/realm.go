@@ -21,7 +21,9 @@ const (
 	ArrayPrototypeToString
 	ArrayPrototypeValues
 	AsyncFromSyncIteratorPrototype
+	AsyncFunctionConstructor
 	AsyncFunctionPrototype
+	AsyncGeneratorFunctionConstructor
 	AsyncGeneratorFunctionPrototype
 	AsyncGeneratorPrototype
 	AsyncIteratorPrototype
@@ -55,6 +57,7 @@ const (
 	FunctionConstructor
 	FunctionPrototype
 	FunctionPrototypeHasInstance
+	GeneratorFunctionConstructor
 	GeneratorFunctionPrototype
 	GeneratorPrototype
 	Int8ArrayConstructor

@@ -13,8 +13,11 @@ import (
 
 // Function Objects (20.2).
 
-// functionConstructor is the Function constructor.
-type functionConstructor struct{}
+// functionConstructor is a constructor of functions of the kind kind.
+type functionConstructor struct {
+	ctor es.Intrinsic
+	kind es.DynamicFunctionKind
+}
 
 // functionPrototype is the this value of the methods of Function.prototype, which is a function.
 type functionPrototype struct{ *es.Object }
@@ -34,6 +37,7 @@ var functionBuiltin = es.BuiltinClass{
 	Constructor: &es.BuiltinConstructor[functionConstructor]{
 		Intrinsic: es.FunctionConstructor,
 		Length:    1,
+		Self:      functionConstructor{es.FunctionConstructor, es.NormalFunction},
 		Construct: functionConstructor.construct,
 		Properties: []es.Property[functionConstructor]{
 			{Name: "prototype", Value: es.FunctionPrototype, Attrs: es.ConstantAttrs},
@@ -66,11 +70,17 @@ var functionPrototypeHasInstanceBuiltin = es.BuiltinFunction[anyValue]{
 	Method:    anyValue.hasInstance,
 }
 
-// construct is the Function constructor, which makes a function of the current realm from the source text
+func (c functionConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+	return createDynamicFunction(a, c.ctor, newTarget, c.kind, args)
+}
+
+// createDynamicFunction is CreateDynamicFunction, which makes a function of the current realm from the source text
 // of its parameters and body.
-func (functionConstructor) construct(a *es.Agent, args []value.Value, newTarget *es.Object) value.Value {
+func createDynamicFunction(
+	a *es.Agent, constructor es.Intrinsic, newTarget *es.Object, kind es.DynamicFunctionKind, args []value.Value,
+) value.Value {
 	if newTarget == nil {
-		newTarget = a.Realm().Intrinsic(es.FunctionConstructor)
+		newTarget = a.Realm().Intrinsic(constructor)
 	}
 	var params value.Builder
 	body := value.Empty()
@@ -86,7 +96,7 @@ func (functionConstructor) construct(a *es.Agent, args []value.Value, newTarget 
 	if a.CreateDynamicFunction == nil {
 		a.ThrowTypeError("functions cannot be created from source text in this agent")
 	}
-	return a.CreateDynamicFunction(a, buildString(a, &params), body, newTarget).Value()
+	return a.CreateDynamicFunction(a, newTarget, kind, buildString(a, &params), body).Value()
 }
 
 func (obj functionPrototype) apply(a *es.Agent, args []value.Value) value.Value {

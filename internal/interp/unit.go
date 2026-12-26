@@ -76,12 +76,26 @@ func (in *Interp) ScriptEvaluation(s *exec.Script) value.Value {
 // createDynamicFunction is the part of CreateDynamicFunction that parses the source text of a function and creates it,
 // in the global environment of the current realm and with the prototype that newTarget gives.
 // An import() in its body takes the realm as its referrer, not the script or module that called the constructor.
-func (in *Interp) createDynamicFunction(a *es.Agent, params, body value.String, newTarget *es.Object) *es.Object {
-	code, err := frontend.DynamicFunction(params.ToWTF8(), body.ToWTF8(), in.features)
+func (in *Interp) createDynamicFunction(
+	a *es.Agent, newTarget *es.Object, kind es.DynamicFunctionKind, params, body value.String,
+) *es.Object {
+	async := kind == es.AsyncFunction || kind == es.AsyncGeneratorFunction
+	generator := kind == es.GeneratorFunction || kind == es.AsyncGeneratorFunction
+	code, err := frontend.DynamicFunction(async, generator, params.ToWTF8(), body.ToWTF8(), in.features)
 	if err != nil {
 		a.Throw(EarlyError(a, err).Value())
 	}
-	proto := es.GetPrototypeFromConstructor(a, newTarget, es.FunctionPrototype)
+	fallback := es.FunctionPrototype
+	switch kind {
+	case es.GeneratorFunction:
+		fallback = es.GeneratorFunctionPrototype
+	case es.AsyncFunction:
+		fallback = es.AsyncFunctionPrototype
+	case es.AsyncGeneratorFunction:
+		fallback = es.AsyncGeneratorFunctionPrototype
+	case es.NormalFunction:
+	}
+	proto := es.GetPrototypeFromConstructor(a, newTarget, fallback)
 	r := a.Realm()
 	rec := in.prepare(code.File, code.Templates)
 	rec.referrer = exec.Referrer{Realm: r}

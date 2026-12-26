@@ -51,10 +51,9 @@ func Eval(name, text string, ctx *lower.EvalContext, features feature.Set) (*ir.
 	return code, nil
 }
 
-// The source text around the parameters and the body of a function that the Function constructor makes, which a
+// The source text around the parameters and the body of a function that a constructor of functions makes, which a
 // script evaluates to that function.
 const (
-	dynamicStart  = "(function ("
 	dynamicParams = "\n) {\n"
 	dynamicEnd    = "\n})"
 )
@@ -62,7 +61,16 @@ const (
 // DynamicFunction parses, analyzes, lowers and normalizes a script whose completion value is a function with the
 // parameters params and the body body, which are WTF-8, and returns the first early error it finds. The parameters
 // and the body must each be complete on their own, as one could otherwise close the other.
-func DynamicFunction(params, body string, features feature.Set) (*ir.Script, error) {
+func DynamicFunction(async, generator bool, params, body string, features feature.Set) (*ir.Script, error) {
+	dynamicStart := "(function ("
+	switch {
+	case async && generator:
+		dynamicStart = "(async function* ("
+	case async:
+		dynamicStart = "(async function ("
+	case generator:
+		dynamicStart = "(function* ("
+	}
 	file := syntax.NewFile("Function", dynamicStart+params+dynamicParams+body+dynamicEnd)
 	prog, err := syntax.Parse(file, syntax.Options{Features: features})
 	if err != nil {

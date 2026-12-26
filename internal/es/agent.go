@@ -69,9 +69,9 @@ type Agent struct {
 	// text.
 	PerformEval func(a *Agent, x value.Value) value.Value
 	// CreateDynamicFunction is the part of CreateDynamicFunction that parses the parameters and the body of a function
-	// and creates it with the prototype that newTarget gives. It is nil in an agent that cannot evaluate
+	// of the kind and creates it with the prototype that newTarget gives. It is nil in an agent that cannot evaluate
 	// source text.
-	CreateDynamicFunction func(a *Agent, params, body value.String, newTarget *Object) *Object
+	CreateDynamicFunction func(a *Agent, newTarget *Object, kind DynamicFunctionKind, params, body value.String) *Object
 	// RegExpCreate is RegExpCreate for the literal at a site, which keeps what the first evaluation compiled. It
 	// is nil in an agent without regular expressions.
 	RegExpCreate func(a *Agent, pattern, flags value.String, site *any) *Object
@@ -98,6 +98,16 @@ type Agent struct {
 	ctx    context.Context
 	cancel context.CancelCauseFunc
 }
+
+// DynamicFunctionKind is the kind of a function that CreateDynamicFunction makes.
+type DynamicFunctionKind uint8
+
+const (
+	NormalFunction DynamicFunctionKind = iota
+	GeneratorFunction
+	AsyncFunction
+	AsyncGeneratorFunction
+)
 
 // NewAgent returns an agent record without a realm.
 func NewAgent() *Agent {
