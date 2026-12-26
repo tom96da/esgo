@@ -178,8 +178,7 @@ const (
 )
 
 func IsWhiteSpace(r rune) bool {
-	// The characters of Zs, from the space on, are written out, as Go's tables follow the Unicode version of Go and esgo
-	// picks its own.
+	// The characters of Zs, from the space on, are written out, which avoids a search of a table for each character.
 	switch r {
 	case '\t', '\v', '\f', zeroWidthNoBreakSpace,
 		' ', noBreakSpace, oghamSpace, narrowNoBreakSpace, mathSpace, ideographicSpace:

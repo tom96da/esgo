@@ -3,6 +3,8 @@
 // Copyright © 1991-2026 Unicode, Inc.
 // SPDX-License-Identifier: Unicode-3.0
 
+//go:build go1.27
+
 package ucd
 
 // canonicalSingle and canonicalSeveral have the full canonical decompositions.

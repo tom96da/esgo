@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 // Package ucd holds the case conversions and the normalization of the Unicode Standard, with the data that Go's
-// unicode package does not have.
+// unicode package does not have, of the Unicode version of that package.
 package ucd
 
 import (
@@ -15,7 +15,8 @@ import (
 	"github.com/tom96da/esgo/internal/chars"
 )
 
-//go:generate go run ./gen -version 17.0.0 -out tables.go
+//go:generate go run ./gen -version 17.0.0 -tag go1.27 -out tables_17.go
+//go:generate go run ./gen -version 15.0.0 -tag !go1.27 -out tables_15.go
 
 // row says what neighboring characters from first on map to, one after the other. The text has a character for each, or
 // parts between separators.
