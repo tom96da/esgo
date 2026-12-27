@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tom96da/esgo/internal/system"
 	"github.com/tom96da/esgo/internal/value"
 )
 
@@ -158,9 +159,25 @@ func CreateListFromArrayLike(a *Agent, obj value.Value, role string) []value.Val
 	list := o.NewElementList(n)
 	for i := float64(0); i < n; i++ {
 		a.Safepoint()
-		list = append(list, o.Get(a, value.KeyFromNumber(i), obj))
+		next := o.Get(a, value.KeyFromNumber(i), obj)
+		if len(list) == cap(list) { // Avoids asking for memory before a getter that may throw.
+			list = growList(a, list, n, role)
+		}
+		list = append(list, next)
 	}
 	return list
+}
+
+// growList throws RangeError when the system lacks the memory for a larger list. The list never needs more than n
+// values.
+func growList(a *Agent, list []value.Value, n float64, role string) []value.Value {
+	capacity := min(max(2*float64(len(list)), 1), n) //nolint:mnd // a doubling spares a copy at each step
+	grown, ok := system.Allocate[value.Value](len(list), int(capacity))
+	if !ok {
+		a.ThrowRangeError("there is not enough memory for the elements of " + role)
+	}
+	copy(grown, list)
+	return grown
 }
 
 func Invoke(a *Agent, val value.Value, k value.Key, args ...value.Value) value.Value {
