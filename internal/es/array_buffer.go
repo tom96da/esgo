@@ -3,7 +3,10 @@
 
 package es
 
-import "github.com/tom96da/esgo/internal/value"
+import (
+	"github.com/tom96da/esgo/internal/system"
+	"github.com/tom96da/esgo/internal/value"
+)
 
 // ArrayBuffer Objects (25.1).
 
@@ -35,7 +38,7 @@ func AllocateArrayBuffer(a *Agent, ctor *Object, byteLength, maxByteLength float
 	}
 	proto := GetPrototypeFromConstructor(a, ctor, ArrayBufferPrototype)
 	data := CreateByteDataBlock(a, byteLength)
-	if !addressesAvailable(maxByteLength) {
+	if !system.AddressesAvailable(int(maxByteLength)) {
 		throwBlockTooLarge(a)
 	}
 	return createArrayBuffer(a, proto, data, maxByteLength)

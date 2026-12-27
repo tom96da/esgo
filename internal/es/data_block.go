@@ -3,14 +3,12 @@
 
 package es
 
+import "github.com/tom96da/esgo/internal/system"
+
 // Data Blocks (6.2.9).
 
 // blockAlignment is the multiple that the capacity of a block is rounded up to, which aligns every element type.
 const blockAlignment = 8
-
-// questionSize is the size of a block from which the system is asked for the memory first. Keeps the common sizes free
-// of system calls.
-const questionSize = 64 << 20
 
 func CreateByteDataBlock(a *Agent, size float64) []byte {
 	block, ok := newBlock(size, size)
@@ -24,27 +22,10 @@ func throwBlockTooLarge(a *Agent) {
 	a.ThrowRangeError("there is not enough memory for the ArrayBuffer")
 }
 
+// newBlock asks the system for the memory before it makes the block.
 func newBlock(size, capacity float64) ([]byte, bool) {
-	if !addressesAvailable(capacity) {
-		return nil, false
-	}
 	n := (int(capacity) + blockAlignment - 1) &^ (blockAlignment - 1)
-	if !memoryAvailable(n) { // Keeps the allocation from ending the process, as no code can recover from that.
-		return nil, false
-	}
-	return make([]byte, int(size), n), true
-}
-
-func addressesAvailable(size float64) bool {
-	return size < questionSize || mappable(int(size), false)
-}
-
-func memoryAvailable(size int) bool {
-	const (
-		extra   = 64 << 20 // More than the heap maps beyond a block.
-		records = 256      // The heap keeps one byte of records for each this many bytes of a block.
-	)
-	return size < questionSize || mappable(size+extra+size/records, true)
+	return system.Allocate[byte](int(size), n)
 }
 
 // resizeBlock requires and keeps the bytes of block past its length at zero, and may change block. The block never
