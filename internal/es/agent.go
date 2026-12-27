@@ -44,6 +44,40 @@ type pendingJob struct {
 	scriptOrModule ScriptOrModule
 }
 
+// jobQueue holds the jobs that wait in a ring whose length is a power of two, which shrinks as well as grows so that it
+// takes memory in proportion to the jobs that wait.
+type jobQueue struct {
+	ring  []pendingJob
+	head  int
+	count int
+}
+
+func (q *jobQueue) push(job pendingJob) {
+	if q.count == len(q.ring) {
+		q.resize(max(2*q.count, 1)) //nolint:mnd // a doubling
+	}
+	q.ring[(q.head+q.count)&(len(q.ring)-1)] = job // Avoids a division by masking with a length that is a power of two.
+	q.count++
+}
+
+func (q *jobQueue) pop() pendingJob {
+	job := q.ring[q.head]
+	q.ring[q.head] = pendingJob{} // Keeps what the job holds from staying alive in the ring.
+	q.head = (q.head + 1) & (len(q.ring) - 1)
+	q.count--
+	if 4*q.count == len(q.ring) { // Avoids resizing back and forth around one length.
+		q.resize(2 * q.count) //nolint:mnd // twice the jobs that wait
+	}
+	return job
+}
+
+func (q *jobQueue) resize(n int) {
+	ring := make([]pendingJob, n)
+	moved := copy(ring, q.ring[q.head:min(q.head+q.count, len(q.ring))])
+	copy(ring[moved:], q.ring[:q.count-moved])
+	q.ring, q.head = ring, 0
+}
+
 // numberEntry is a number with its string, which is empty in an entry without a number.
 type numberEntry struct {
 	bits uint64
@@ -60,7 +94,6 @@ type Agent struct {
 	// weighs more, so that the limit keeps the Go stack bounded.
 	weight     int
 	depthLimit int
-	microtasks []pendingJob
 	yieldIn    int // The back edges left until the next yield.
 
 	// The work for the next safepoint, which any goroutine may add. The flag spares a safepoint the lock when nothing
@@ -106,6 +139,7 @@ type Agent struct {
 
 	globalSymbolRegistry map[value.Key]*value.Atom // The symbols by the strings that registered them.
 
+	microtasks jobQueue
 	// The ScriptOrModule that was active when the running job was queued.
 	jobScriptOrModule ScriptOrModule
 
@@ -146,7 +180,7 @@ func (a *Agent) Realm() *Realm            { return a.realm }
 func (a *Agent) SetRealm(r *Realm)        { a.realm = r }
 func (a *Agent) SetDepthLimit(n int)      { a.depthLimit = n }
 func (a *Agent) Depth() int               { return a.depth }
-func (a *Agent) EnqueueMicrotask(job Job) { a.microtasks = append(a.microtasks, pendingJob{job: job}) }
+func (a *Agent) EnqueueMicrotask(job Job) { a.microtasks.push(pendingJob{job: job}) }
 
 // Enter counts a call of the given weight into code of the realm r and makes r current. It throws RangeError past
 // the depth limit, and returns the realm that was current, which the end of the call makes current again.
@@ -232,10 +266,8 @@ func (a *Agent) BackEdge() {
 // a throw stay queued, so the caller decides whether to go on.
 func (a *Agent) RunMicrotasks() *Throw {
 	a.Safepoint() // Keeps a terminated agent from running jobs that reach no other safepoint.
-	for len(a.microtasks) > 0 {
-		pending := a.microtasks[0]
-		a.microtasks[0] = pendingJob{}
-		a.microtasks = a.microtasks[1:]
+	for a.microtasks.count > 0 {
+		pending := a.microtasks.pop()
 		saved := a.realm
 		if pending.realm != nil {
 			a.realm, a.jobScriptOrModule = pending.realm, pending.scriptOrModule

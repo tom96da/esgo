@@ -233,7 +233,7 @@ func (a *Agent) hostEnqueuePromiseJob(job Job, realm *Realm) {
 		a.EnqueueMicrotask(job)
 		return
 	}
-	a.microtasks = append(a.microtasks, pendingJob{job: job, realm: realm, scriptOrModule: a.GetActiveScriptOrModule()})
+	a.microtasks.push(pendingJob{job: job, realm: realm, scriptOrModule: a.GetActiveScriptOrModule()})
 }
 
 // PromiseResolve returns resolution itself when it is a promise whose constructor is ctor.
