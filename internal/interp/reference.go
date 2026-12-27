@@ -144,7 +144,8 @@ func (r *reference) putValue(frm *frame, val value.Value) {
 	baseObj := es.ReferenceBaseObject(a, r.base, r.name, r.source, es.BasePut)
 	k := r.propertyKey(a)
 	if !baseObj.Set(a, k, val, r.thisValue()) && r.strict {
-		es.ThrowReadOnly(a, k)
+		// Keeps the receiver out of the Go stack frame of a write that succeeds.
+		es.ThrowNotAssignable(a, baseObj, r.thisValue(), k, r.source)
 	}
 }
 

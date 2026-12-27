@@ -35,8 +35,8 @@ func (a *Agent) Get(v Value, key string) Value {
 func (a *Agent) Set(v Value, key string, w Value) {
 	agent := a.setup()
 	k := value.KeyFromGo(key)
-	if !es.ReferenceBaseObject(agent, v.v, k.Value(), "", es.BasePut).Set(agent, k, w.v, v.v) {
-		es.ThrowReadOnly(agent, k)
+	if obj := es.ReferenceBaseObject(agent, v.v, k.Value(), "", es.BasePut); !obj.Set(agent, k, w.v, v.v) {
+		es.ThrowNotAssignable(agent, obj, v.v, k, "")
 	}
 }
 
