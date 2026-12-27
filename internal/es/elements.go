@@ -7,6 +7,7 @@ import (
 	"slices"
 	"unsafe"
 
+	"github.com/tom96da/esgo/internal/system"
 	"github.com/tom96da/esgo/internal/value"
 )
 
@@ -38,10 +39,15 @@ func (e *elements) set(s []value.Value) {
 
 const maxUint32 = 1<<32 - 1
 
-// NewElementList returns an empty list for the first length elements of o. Avoids the copies of a list that grows, and
-// memory for elements that a length alone claims.
+// NewElementList returns an empty list for the first length elements of o, with room for those that o stores if the
+// system has the memory. Avoids the copies of a list that grows, and memory for elements that a length alone claims.
 func (o *Object) NewElementList(length float64) []value.Value {
-	return make([]value.Value, 0, int(min(length, float64(o.elems.n))))
+	stored := int(o.elems.n)
+	if o.Kind().typedArray {
+		stored, _ = As[TypedArray](o).Length()
+	}
+	list, _ := system.Allocate[value.Value](0, int(min(length, float64(stored))))
+	return list
 }
 
 // getIndexed reports false for an absent index.
