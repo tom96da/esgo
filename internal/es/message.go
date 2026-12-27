@@ -73,12 +73,12 @@ func propertyOr(key *value.Key, role string) string {
 	return "the property " + QuoteKey(*key) + " of " + role
 }
 
-// Described names v in the object of a message, after its source name when it has one.
+// Described names v in the object of a message, followed by the source name that holds it when it has one.
 func Described(name string, v value.Value) string {
 	if name == "" {
 		return DescribeValue(v)
 	}
-	return QuoteName(name) + ", which is " + DescribeValue(v)
+	return DescribeValue(v) + " in " + QuoteName(name)
 }
 
 // QuoteKey returns how a message names a property key or a binding.
