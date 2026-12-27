@@ -138,10 +138,12 @@ func (act *activation) step(a *es.Agent, t es.CompletionType, val value.Value) {
 		act.mode, act.sent = t, val
 		act.resuming, act.started = act.started, true
 		var result ctl
-		in, depth := act.frm.fn.in, a.Depth()
-		in.place(depth, act.frm)
+		interpreter, depth := act.frm.fn.in, a.Depth()
+		interpreter.place(depth, act.frm)
 		thrown := a.Catch(func() { result = act.body(act.frm) })
-		in.restore(depth)
+		if thrown != nil || result != ctlSuspend {
+			interpreter.restore(depth) // Keeps the settling out of the body's context, as AsyncBlockStart does.
+		}
 		if thrown != nil {
 			act.complete(a, es.CompletionThrow, thrown.Value)
 			return
@@ -155,8 +157,10 @@ func (act *activation) step(a *es.Agent, t es.CompletionType, val value.Value) {
 			act.complete(a, es.CompletionNormal, value.Undefined())
 			return
 		}
+		// Keeps the body's frame in the pool through Await and AsyncGeneratorYield, which run with its context.
 		if act.kind == suspendYield {
 			req, next := act.gen.AsyncGeneratorYield(a, act.out, act.caller)
+			interpreter.restore(depth)
 			if !next {
 				return
 			}
@@ -165,12 +169,14 @@ func (act *activation) step(a *es.Agent, t es.CompletionType, val value.Value) {
 		}
 		var promise *es.Object
 		if thrown := a.Catch(func() { promise = es.PromiseResolveIntrinsic(a, act.out) }); thrown != nil {
+			interpreter.restore(depth)
 			t, val = es.CompletionThrow, thrown.Value
 			continue
 		}
 		es.PerformPromiseThenNative(a, promise,
 			func(a *es.Agent, val value.Value) { act.resumeFromJob(a, es.CompletionNormal, val) },
 			func(a *es.Agent, reason value.Value) { act.resumeFromJob(a, es.CompletionThrow, reason) })
+		interpreter.restore(depth)
 		return
 	}
 }

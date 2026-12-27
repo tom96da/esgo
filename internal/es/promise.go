@@ -177,11 +177,7 @@ func (a *Agent) hostPromiseRejectionTracker(promise *Object, operation Rejection
 func NewPromiseReactionJob(a *Agent, reaction *PromiseReaction, arg value.Value) (Job, *Realm) {
 	job := func(a *Agent) {
 		if reaction.Native != nil {
-			// Avoids a closure for each await to carry the realm of its handlers.
-			saved := a.realm
-			a.realm = reaction.Realm
 			reaction.Native(a, arg)
-			a.realm = saved // Avoids a defer per job, as the catch of a throw restores the realm.
 			return
 		}
 		result, rejected := arg, reaction.Type == ReactionReject
@@ -199,6 +195,9 @@ func NewPromiseReactionJob(a *Agent, reaction *PromiseReaction, arg value.Value)
 			return
 		}
 		Call(a, reaction.Capability.Resolve, value.Undefined(), result)
+	}
+	if reaction.Native != nil {
+		return job, reaction.Realm
 	}
 	if reaction.Handler.IsUndefined() {
 		return job, nil
