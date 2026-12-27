@@ -33,6 +33,17 @@ const yieldEvery = 1 << 12
 // Job is work that an agent runs, from its microtask queue or at a safepoint.
 type Job func(a *Agent)
 
+// ScriptOrModule is a Script Record or a Module Record of the code that the agent's tier runs.
+type ScriptOrModule any
+
+// pendingJob is a job with the realm that it runs in and the ScriptOrModule that is active meanwhile, both nil for a
+// job that runs in the current realm.
+type pendingJob struct {
+	job            Job
+	realm          *Realm
+	scriptOrModule ScriptOrModule
+}
+
 // numberEntry is a number with its string, which is empty in an entry without a number.
 type numberEntry struct {
 	bits uint64
@@ -49,7 +60,7 @@ type Agent struct {
 	// weighs more, so that the limit keeps the Go stack bounded.
 	weight     int
 	depthLimit int
-	microtasks []Job
+	microtasks []pendingJob
 	yieldIn    int // The back edges left until the next yield.
 
 	// The work for the next safepoint, which any goroutine may add. The flag spares a safepoint the lock when nothing
@@ -66,6 +77,9 @@ type Agent struct {
 	// ReleaseFrames frees what the calls deeper than d and not deeper than last kept, when a throw ended them. It is nil
 	// in an agent whose calls keep nothing outside of Stack.
 	ReleaseFrames func(d, last int)
+	// ActiveScriptOrModule is GetActiveScriptOrModule over the calls that the tier runs, and nil when none of them has a
+	// script or a module. It is nil in an agent that runs no code of its own.
+	ActiveScriptOrModule func(a *Agent) ScriptOrModule
 	// PerformEval is PerformEval for an indirect eval of x. It is nil in an agent that cannot evaluate source
 	// text.
 	PerformEval func(a *Agent, x value.Value) value.Value
@@ -91,6 +105,9 @@ type Agent struct {
 	nullRoots map[*ObjectKind]*Shape // The root shapes of objects without a prototype.
 
 	globalSymbolRegistry map[value.Key]*value.Atom // The symbols by the strings that registered them.
+
+	// The ScriptOrModule that was active when the running job was queued.
+	jobScriptOrModule ScriptOrModule
 
 	// The context that the agent runs under, which only the agent's goroutine reads, and the function that ends the
 	// agent's own context, which any goroutine may call.
@@ -129,7 +146,7 @@ func (a *Agent) Realm() *Realm            { return a.realm }
 func (a *Agent) SetRealm(r *Realm)        { a.realm = r }
 func (a *Agent) SetDepthLimit(n int)      { a.depthLimit = n }
 func (a *Agent) Depth() int               { return a.depth }
-func (a *Agent) EnqueueMicrotask(job Job) { a.microtasks = append(a.microtasks, job) }
+func (a *Agent) EnqueueMicrotask(job Job) { a.microtasks = append(a.microtasks, pendingJob{job: job}) }
 
 // Enter counts a call of the given weight into code of the realm r and makes r current. It throws RangeError past
 // the depth limit, and returns the realm that was current, which the end of the call makes current again.
@@ -216,14 +233,30 @@ func (a *Agent) BackEdge() {
 func (a *Agent) RunMicrotasks() *Throw {
 	a.Safepoint() // Keeps a terminated agent from running jobs that reach no other safepoint.
 	for len(a.microtasks) > 0 {
-		job := a.microtasks[0]
-		a.microtasks[0] = nil
+		pending := a.microtasks[0]
+		a.microtasks[0] = pendingJob{}
 		a.microtasks = a.microtasks[1:]
-		if t := a.Catch(func() { job(a) }); t != nil {
+		saved := a.realm
+		if pending.realm != nil {
+			a.realm, a.jobScriptOrModule = pending.realm, pending.scriptOrModule
+		}
+		t := a.Catch(func() { pending.job(a) })
+		a.realm, a.jobScriptOrModule = saved, nil
+		if t != nil {
 			return t
 		}
 	}
 	return nil
+}
+
+// GetActiveScriptOrModule returns nil for null.
+func (a *Agent) GetActiveScriptOrModule() ScriptOrModule {
+	if a.ActiveScriptOrModule != nil {
+		if s := a.ActiveScriptOrModule(a); s != nil {
+			return s
+		}
+	}
+	return a.jobScriptOrModule
 }
 
 // NumberToString returns Number::toString(f) through the agent's cache of recent results.

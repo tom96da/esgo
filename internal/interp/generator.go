@@ -53,6 +53,9 @@ func (act *activation) Resume(a *es.Agent, t es.CompletionType, v value.Value) (
 	act.mode, act.sent = t, v
 	act.resuming, act.started = act.started, true
 	result, done := value.Undefined(), true
+	depth := a.Depth()
+	// A throw skips the restore, which the catch that ends the call makes instead.
+	act.frm.fn.in.place(depth, act.frm)
 	switch act.body(act.frm) {
 	case ctlSuspend:
 		result, done = act.out, false
@@ -63,6 +66,7 @@ func (act *activation) Resume(a *es.Agent, t es.CompletionType, v value.Value) (
 		result = act.frm.ret
 	case ctlNormal, ctlBreak, ctlContinue:
 	}
+	act.frm.fn.in.restore(depth)
 	a.Leave(saved, act.weight) // Avoids a defer per call, as the catch of a throw restores the depth and the realm.
 	return result, done
 }
@@ -96,8 +100,11 @@ func (fn *function) newActivation(a *es.Agent, f *es.Function, realm *es.Realm) 
 // start is the call of a generator or an async function, after OrdinaryCallBindThis.
 func (fn *function) start(a *es.Agent, f *es.Function, this value.Value, args []value.Value) value.Value {
 	act := fn.newActivation(a, f, f.Realm)
+	depth := a.Depth()
 	if fn.src.Generator {
+		fn.in.place(depth, act.frm)
 		fn.prologue(act.frm, this, args, value.Undefined())
+		fn.in.restore(depth)
 		fallback := es.GeneratorPrototype
 		if fn.src.Async {
 			fallback = es.AsyncGeneratorPrototype
@@ -107,7 +114,10 @@ func (fn *function) start(a *es.Agent, f *es.Function, this value.Value, args []
 		return act.gen.Value()
 	}
 	act.capability = es.NewPromiseCapabilityIntrinsic(a)
-	if thrown := a.Catch(func() { fn.prologue(act.frm, this, args, value.Undefined()) }); thrown != nil {
+	fn.in.place(depth, act.frm)
+	thrown := a.Catch(func() { fn.prologue(act.frm, this, args, value.Undefined()) })
+	fn.in.restore(depth)
+	if thrown != nil {
 		es.Call(a, act.capability.Reject, value.Undefined(), thrown.Value)
 		return act.capability.Promise.Value()
 	}
@@ -128,7 +138,11 @@ func (act *activation) step(a *es.Agent, t es.CompletionType, val value.Value) {
 		act.mode, act.sent = t, val
 		act.resuming, act.started = act.started, true
 		var result ctl
-		if thrown := a.Catch(func() { result = act.body(act.frm) }); thrown != nil {
+		in, depth := act.frm.fn.in, a.Depth()
+		in.place(depth, act.frm)
+		thrown := a.Catch(func() { result = act.body(act.frm) })
+		in.restore(depth)
+		if thrown != nil {
 			act.complete(a, es.CompletionThrow, thrown.Value)
 			return
 		}

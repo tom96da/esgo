@@ -226,19 +226,14 @@ func promiseJobRealm(a *Agent, callback *Object) *Realm {
 	return a.realm
 }
 
-// hostEnqueuePromiseJob runs the job with realm as the current realm, or the current one at the time it runs when
-// realm is nil.
+// hostEnqueuePromiseJob runs the job with realm as the current realm and the active script or module of the time it is
+// enqueued, or with the current realm at the time it runs when realm is nil.
 func (a *Agent) hostEnqueuePromiseJob(job Job, realm *Realm) {
 	if realm == nil {
 		a.EnqueueMicrotask(job)
 		return
 	}
-	a.EnqueueMicrotask(func(a *Agent) {
-		saved := a.realm
-		a.realm = realm
-		job(a)
-		a.realm = saved // Avoids a defer per job, as the catch of a throw restores the realm.
-	})
+	a.microtasks = append(a.microtasks, pendingJob{job: job, realm: realm, scriptOrModule: a.GetActiveScriptOrModule()})
 }
 
 // PromiseResolve returns resolution itself when it is a promise whose constructor is ctor.

@@ -100,7 +100,6 @@ func (in *Interp) ScriptEvaluation(s *exec.Script) value.Value {
 
 // createDynamicFunction is the part of CreateDynamicFunction that parses the source text of a function and creates it,
 // in the global environment of the current realm and with the prototype that newTarget gives.
-// An import() in its body takes the realm as its referrer, not the script or module that called the constructor.
 func (in *Interp) createDynamicFunction(
 	a *es.Agent, newTarget *es.Object, kind es.DynamicFunctionKind, params, body value.String,
 ) *es.Object {
@@ -123,7 +122,7 @@ func (in *Interp) createDynamicFunction(
 	proto := es.GetPrototypeFromConstructor(a, newTarget, fallback)
 	r := a.Realm()
 	rec := in.prepare(code.File, code.Templates)
-	rec.referrer = exec.Referrer{Realm: r}
+	rec.referrer = activeReferrer(a)
 	f := es.ObjectOf(in.runTop(r, rec.compiled(code.Body), r.GlobalObject().Value(), nil, nil))
 	f.SetPrototypeOf(a, proto)
 	f.DefineOwnProperty(a, keyName, es.DataDescriptor(nameValue("anonymous"), es.AttrConfigurable))

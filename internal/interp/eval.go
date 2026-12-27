@@ -22,7 +22,7 @@ type evalCall struct {
 	cells    []*es.Cell // The cells of ctx.Visible.
 	varEnv   *es.Object // The variable object of non-strict eval code in a function, nil for the global one.
 	inModule bool
-	referrer exec.Referrer // The script or module of the caller of a direct eval, and none for an indirect eval.
+	referrer exec.Referrer // The script or module of the code that called eval, and none when there is none.
 }
 
 type directEvalSite struct {
