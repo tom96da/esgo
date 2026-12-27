@@ -301,18 +301,38 @@ func compileGetTemplateObject(cp *compiler, call *ir.OpCall) expr {
 	}
 }
 
+// compileSubstitutionTemplate takes the head, the first substitution, a middle and a substitution for each of the
+// others, and the tail.
 func compileSubstitutionTemplate(cp *compiler, call *ir.OpCall) expr {
 	parts := cp.exprs(call.Args)
+	head, first, spans, tail := parts[0], parts[1], parts[2:len(parts)-1], parts[len(parts)-1]
 	return func(frm *frame) value.Value {
-		s := value.Empty()
-		for _, part := range parts {
-			var ok bool
-			if s, ok = value.Concat(s, part(frm).Str()); !ok { // Avoids a copy of both parts at each append.
+		// Joins from the left, which avoids a copy of both parts at each append, and throws only where the steps of the
+		// specification form a string past the longest one.
+		s, fits := value.Concat(head(frm).Str(), first(frm).Str())
+		rest := 0
+		for i := 0; i < len(spans); i += 2 {
+			middle, last := spans[i](frm).Str(), spans[i+1](frm).Str()
+			s, fits = join(s, fits, middle, last)
+			if rest += middle.Len() + last.Len(); rest > value.MaxLength {
 				es.ThrowInvalidStringLength(frm.agent)
 			}
 		}
+		if s, fits = join(s, fits, tail(frm).Str()); !fits {
+			es.ThrowInvalidStringLength(frm.agent)
+		}
 		return s.Value()
 	}
+}
+
+// join adds parts to s while it still fits in the longest string.
+func join(s value.String, fits bool, parts ...value.String) (value.String, bool) {
+	for _, part := range parts {
+		if fits {
+			s, fits = value.Concat(s, part)
+		}
+	}
+	return s, fits
 }
 
 // compileImportCall compiles EvaluateImportCall, which hands the module request to the host.
