@@ -549,7 +549,7 @@ func (cache *EnumerableKeyCache) Keys(a *Agent, obj *Object) []value.Key {
 	shape := obj.shape
 	// Avoids a list of its own for an object whose extension holds only private elements or the values of weak
 	// collections.
-	hasElements := obj.elems.n != 0 || obj.ext != nil && len(obj.ext.sparse) != 0
+	hasElements := obj.elems.n != 0 || obj.ext != nil && obj.ext.sparse != nil && len(obj.ext.sparse.props) != 0
 	isOfShape := obj.flags&objectLazy == 0 && !hasElements && !shape.dictionary()
 	if !isOfShape || !obj.hasOrdinaryProperties() {
 		keys, _ := EnumerableOwnProperties(a, obj, false)

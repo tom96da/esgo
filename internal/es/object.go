@@ -19,6 +19,7 @@ type Object struct {
 	slots []value.Value
 	elems elements
 	flags uint8
+	holes uint32 // The holes in elems. Avoids a larger size class by filling the padding after flags.
 	ext   *objectExt
 }
 
@@ -26,7 +27,7 @@ const objectLazy uint8 = 1 << iota // The own properties are installed on first 
 
 // objectExt holds the parts that few objects need.
 type objectExt struct {
-	sparse       map[uint32]*indexedProperty
+	sparse       *sparseElements        // Nil until the object has a sparse element. A delete may leave it empty.
 	ordinaryRoot *Shape                 // The root shape of the ordinary objects whose prototype this is.
 	roots        map[*ObjectKind]*Shape // The root shapes of the other kinds.
 	lazy         func(a *Agent, o *Object)

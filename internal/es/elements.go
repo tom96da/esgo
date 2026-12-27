@@ -4,6 +4,7 @@
 package es
 
 import (
+	"math/bits"
 	"slices"
 	"unsafe"
 
@@ -11,8 +12,8 @@ import (
 	"github.com/tom96da/esgo/internal/value"
 )
 
-// denseGapMax is how far past the dense end an index may be added and still stay dense.
-const denseGapMax = 1024
+// sparseElementBytes is the memory that an element of the sparse map takes, with its entry and its property.
+const sparseElementBytes = 48
 
 // elements is the store of an object's indexed data properties with default attributes, from index 0 on, with holes
 // for absent ones. Indexes far beyond it and properties with other attributes are sparse, in the object's extension.
@@ -39,6 +40,15 @@ func (e *elements) set(s []value.Value) {
 
 const maxUint32 = 1<<32 - 1
 
+// mapGroupSlots is how many entries a map of Go holds in its one group before it grows into a table.
+const mapGroupSlots = 8
+
+type sparseElements struct {
+	props   map[uint32]*indexedProperty
+	weighAt int // The number of elements at which they are weighed for the dense store again.
+	most    int // The most elements that the map has held.
+}
+
 // NewElementList returns an empty list for the first length elements of o, with room for those that o stores if the
 // system has the memory. Avoids the copies of a list that grows, and memory for elements that a length alone claims.
 func (o *Object) NewElementList(length float64) []value.Value {
@@ -57,8 +67,8 @@ func (o *Object) getIndexed(i uint32) (indexedProperty, bool) {
 			return indexedProperty{v: v, attrs: AttrDefault}, true
 		}
 	}
-	if o.ext != nil {
-		if p := o.ext.sparse[i]; p != nil {
+	if o.ext != nil && o.ext.sparse != nil {
+		if p := o.ext.sparse.props[i]; p != nil {
 			return *p, true
 		}
 	}
@@ -68,36 +78,126 @@ func (o *Object) getIndexed(i uint32) (indexedProperty, bool) {
 // putIndexed stores the own indexed property i, which must be absent or redefined by the caller's checks.
 func (o *Object) putIndexed(i uint32, p indexedProperty) {
 	dense := o.elems.slice()
-	sparse := o.ext != nil && o.ext.sparse[i] != nil
-	if p.attrs == AttrDefault && !p.v.IsInternal() && !sparse && int64(i) <= int64(len(dense))+denseGapMax {
+	var sparse *sparseElements
+	if o.ext != nil {
+		sparse = o.ext.sparse
+	}
+	inSparse := sparse != nil && sparse.props[i] != nil
+	if p.attrs == AttrDefault && !p.v.IsInternal() && !inSparse &&
+		(int64(i) < int64(len(dense)) || o.growsDensely(int(i)+1, 1)) {
 		for int64(len(dense)) <= int64(i) {
 			dense = append(dense, value.Hole())
+			o.holes++
+		}
+		if dense[i].IsHole() {
+			o.holes--
 		}
 		dense[i] = p.v
 		o.elems.set(dense)
 		return
 	}
-	if int64(i) < int64(len(dense)) {
+	if int64(i) < int64(len(dense)) && !dense[i].IsHole() {
 		dense[i] = value.Hole()
+		o.holes++
 	}
-	ext := o.extension()
-	if ext.sparse == nil {
-		ext.sparse = map[uint32]*indexedProperty{}
+	if sparse == nil {
+		sparse = &sparseElements{props: map[uint32]*indexedProperty{}, weighAt: 1}
+		o.extension().sparse = sparse
 	}
-	ext.sparse[i] = &p
+	sparse.props[i] = &p
+	sparse.most = max(sparse.most, len(sparse.props))
+	if !inSparse && len(sparse.props) >= sparse.weighAt { // Avoids weighing the map at each element that it gains.
+		o.densify()
+	}
+}
+
+// densify moves into the dense store the sparse elements that it then takes no more memory for.
+func (o *Object) densify() {
+	sparse := o.ext.sparse
+	if end, moving := o.weighSparse(); moving != 0 {
+		o.moveSparse(end)
+	}
+	if len(sparse.props) == 0 && sparse.most > mapGroupSlots {
+		o.ext.sparse = nil
+		return
+	}
+	sparse.weighAt = 2 * len(sparse.props) //nolint:mnd // twice as many elements pay for the next weighing
+}
+
+// weighSparse returns where the dense store would end with the sparse elements of default attributes that it then takes
+// no more memory for, and how many they are.
+func (o *Object) weighSparse() (int, int) {
+	start := int(o.elems.n)
+	var count, reach [33]int // By the bit length of the distance, which a 32-bit index bounds.
+	for i, p := range o.ext.sparse.props {
+		if p.attrs == AttrDefault && !p.v.IsInternal() {
+			distance := max(int(i)+1-start, 0)
+			group := bits.Len(uint(distance))
+			count[group]++
+			reach[group] = max(reach[group], distance)
+		}
+	}
+	end, moving := start, 0
+	for group, total, farthest := 0, 0, 0; group < len(count); group++ {
+		total, farthest = total+count[group], max(farthest, reach[group])
+		if o.growsDensely(start+farthest, total) {
+			end, moving = start+farthest, total
+		}
+	}
+	return end, moving
+}
+
+// growsDensely reports whether the dense store may grow to length slots for adding more elements. The slots it adds
+// take no more memory than those elements would sparse, and the whole store no more than all its elements would.
+func (o *Object) growsDensely(length, adding int) bool {
+	start, held := int(o.elems.n), int(o.elems.n)-int(o.holes)
+	return fitsDensely(length-start, adding) && fitsDensely(length, held+adding)
+}
+
+// fitsDensely reports whether n elements take no more memory in a dense store of length slots than in the sparse map.
+func fitsDensely(length, n int) bool {
+	return length*int(unsafe.Sizeof(value.Value{})) <= n*sparseElementBytes
+}
+
+// moveSparse moves the sparse elements with default attributes below end into the dense store.
+func (o *Object) moveSparse(end int) {
+	sparse := o.ext.sparse
+	dense := o.elems.slice()
+	dense = slices.Grow(dense, end-len(dense)) // Avoids growing the store again for each hole.
+	for len(dense) < end {
+		dense = append(dense, value.Hole())
+		o.holes++
+	}
+	for i, p := range sparse.props {
+		if p.attrs == AttrDefault && !p.v.IsInternal() && int(i) < end {
+			dense[i] = p.v
+			o.holes--
+			delete(sparse.props, i)
+		}
+	}
+	o.elems.set(dense)
 }
 
 // deleteIndexed trims the holes that the removal leaves at the end of the dense store.
 func (o *Object) deleteIndexed(i uint32) {
 	if dense := o.elems.slice(); int64(i) < int64(len(dense)) {
-		dense[i] = value.Hole()
+		if !dense[i].IsHole() {
+			dense[i] = value.Hole()
+			o.holes++
+		}
 		for len(dense) > 0 && dense[len(dense)-1].IsHole() {
 			dense = dense[:len(dense)-1]
+			o.holes--
 		}
 		o.elems.set(dense)
 	}
-	if o.ext != nil {
-		delete(o.ext.sparse, i)
+	if o.ext != nil && o.ext.sparse != nil {
+		sparse := o.ext.sparse
+		delete(sparse.props, i)
+		// Keeps a delete and an add in turn from making a map of one group again.
+		if len(sparse.props) == 0 && sparse.most > mapGroupSlots {
+			o.ext.sparse = nil
+		}
 	}
 }
 
@@ -116,10 +216,10 @@ func (o *Object) indexKeysFrom(start uint32) []uint32 {
 			}
 		}
 	}
-	if o.ext == nil || len(o.ext.sparse) == 0 {
+	if o.ext == nil || o.ext.sparse == nil || len(o.ext.sparse.props) == 0 {
 		return keys
 	}
-	for i := range o.ext.sparse {
+	for i := range o.ext.sparse.props {
 		if i >= start {
 			keys = append(keys, i)
 		}
