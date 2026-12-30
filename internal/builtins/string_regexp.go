@@ -207,25 +207,21 @@ func (recv stringCoercible) replaceAll(a *es.Agent, args []value.Value) value.Va
 	s := es.ToString(a, recv.this)
 	search := es.ToString(a, es.Argument(args, 0))
 	replace := newReplacer(a, es.Argument(args, 1))
-	var positions []int
+	var builder value.Builder
+	end := 0
+	// Avoids the List of the positions that the specification gathers first. No step of the search can be observed.
 	for from := 0; from <= s.Len(); {
 		a.Safepoint()
 		position := s.IndexOf(search, from)
 		if position < 0 {
 			break
 		}
-		positions = append(positions, position)
-		from = position + max(1, search.Len())
-	}
-	var builder value.Builder
-	end := 0
-	for _, position := range positions {
-		a.Safepoint()
 		match := &matchedText{s: s, matched: search, position: position, groups: value.Undefined()}
 		replacement := replace.replacement(a, match)
 		addSubstring(a, &builder, s, end, position)
 		addString(a, &builder, replacement)
 		end = position + search.Len()
+		from = position + max(1, search.Len())
 	}
 	addSubstring(a, &builder, s, end, s.Len())
 	return buildString(a, &builder).Value()
