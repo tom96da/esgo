@@ -220,20 +220,29 @@ func (objectConstructor) getPrototypeOf(a *es.Agent, args []value.Value) value.V
 }
 
 func (objectConstructor) groupBy(a *es.Agent, args []value.Value) value.Value {
-	var keys []value.Key
-	groups := map[value.Key][]value.Value{}
+	var groups []objectGroup
+	index := map[value.Key]int{} // Avoids an allocation for each group.
 	es.GroupBy(a, es.Argument(args, 0), es.Argument(args, 1), func(key, v value.Value) {
 		k := es.ToPropertyKey(a, key)
-		if _, ok := groups[k]; !ok {
-			keys = append(keys, k)
+		i, ok := index[k]
+		if !ok {
+			i = len(groups)
+			index[k] = i
+			groups = append(groups, objectGroup{key: k})
 		}
-		groups[k] = append(groups[k], v)
+		groups[i].elements.Append(v)
 	}, "the items of Object.groupBy", "the callback of Object.groupBy")
 	obj := es.OrdinaryObjectCreate(a, nil)
-	for _, k := range keys {
-		es.CreateDataPropertyOrThrow(a, obj, k, es.CreateArrayFromList(a, groups[k]).Value())
+	for i := range groups {
+		es.CreateDataPropertyOrThrow(a, obj, groups[i].key, es.CreateArrayFromList(a, groups[i].elements.Slice()).Value())
 	}
 	return obj.Value()
+}
+
+// objectGroup is a group of Object.groupBy, a Record with the fields [[Key]] and [[Elements]].
+type objectGroup struct {
+	key      value.Key
+	elements es.List[value.Value]
 }
 
 func (objectConstructor) hasOwn(a *es.Agent, args []value.Value) value.Value {

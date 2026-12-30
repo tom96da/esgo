@@ -94,17 +94,18 @@ func addEntriesFromIterable(a *es.Agent, iterable value.Value, add func(k, v val
 }
 
 func (mapConstructor) groupBy(a *es.Agent, args []value.Value) value.Value {
-	var groups keyedCollection[[]value.Value]
+	var groups keyedCollection[es.List[value.Value]]
 	es.GroupBy(a, es.Argument(args, 0), es.Argument(args, 1), func(k, v value.Value) {
-		if i, hash := groups.find(k); i >= 0 {
-			groups.entries[i].value = append(groups.entries[i].value, v)
-		} else {
-			groups.add(k, hash, []value.Value{v})
+		i, hash := groups.find(k)
+		if i < 0 {
+			groups.add(k, hash, es.List[value.Value]{})
+			i = len(groups.entries) - 1
 		}
+		groups.entries[i].value.Append(v)
 	}, "the items of Map.groupBy", "the callback of Map.groupBy")
 	obj := es.Create(a, a.Realm().Intrinsic(es.MapPrototype), mapKind, &mapObject{})
-	for _, group := range groups.entries {
-		obj.data.set(group.key, es.CreateArrayFromList(a, group.value).Value())
+	for i := range groups.entries {
+		obj.data.set(groups.entries[i].key, es.CreateArrayFromList(a, groups.entries[i].value.Slice()).Value())
 	}
 	return obj.Value()
 }

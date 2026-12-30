@@ -58,20 +58,22 @@ func (args *argList) eval(frm *frame) []value.Value {
 		}
 		return values
 	}
-	var values []value.Value
+	var values es.List[value.Value]
 	for i, x := range args.exprs {
-		v := x(frm)
+		arg := x(frm)
 		switch args.spread[i] {
 		case spreadNone:
-			values = append(values, v)
+			values.Append(arg)
 		case spreadIterate:
-			rec := es.GetIterator(frm.agent, v, es.IteratorSync, args.names[i], "")
-			values = append(values, es.IteratorToList(frm.agent, rec)...)
+			rec := es.GetIterator(frm.agent, arg, es.IteratorSync, args.names[i], "")
+			es.AppendIteratorValues(frm.agent, rec, &values)
 		case spreadList:
-			values = append(values, internalList(v)...)
+			for _, next := range internalList(arg) {
+				values.Append(next)
+			}
 		}
 	}
-	return values
+	return values.Slice()
 }
 
 func internalList(v value.Value) []value.Value {

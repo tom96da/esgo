@@ -261,7 +261,7 @@ func (recv stringCoercible) split(a *es.Agent, args []value.Value) value.Value {
 		}
 		return es.CreateArrayFromList(a, parts).Value()
 	}
-	var parts []value.Value
+	var parts es.List[value.Value]
 	start := 0
 	for {
 		a.Safepoint()
@@ -269,12 +269,12 @@ func (recv stringCoercible) split(a *es.Agent, args []value.Value) value.Value {
 		if i < 0 {
 			break
 		}
-		parts = append(parts, s.Sub(start, i).Value())
-		if float64(len(parts)) == limit {
-			return es.CreateArrayFromList(a, parts).Value()
+		parts.Append(s.Sub(start, i).Value())
+		if float64(parts.Len()) == limit {
+			return es.CreateArrayFromList(a, parts.Slice()).Value()
 		}
 		start = i + separator.Len()
 	}
-	parts = append(parts, s.Sub(start, s.Len()).Value())
-	return es.CreateArrayFromList(a, parts).Value()
+	parts.Append(s.Sub(start, s.Len()).Value())
+	return es.CreateArrayFromList(a, parts.Slice()).Value()
 }

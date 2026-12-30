@@ -63,42 +63,42 @@ func (obj regExpPrototype) match(a *es.Agent, args []value.Value) value.Value {
 	if re, ok := unmodifiedGlobalRegExp(a, obj.Object, flags); ok {
 		return re.matchDirect(a, s)
 	}
-	var matches []value.Value
+	var matches es.List[value.Value]
 	for {
 		a.Safepoint()
 		result := regExpExec(a, obj.Object, s)
 		if result == nil {
 			break
 		}
-		matches = append(matches, advancePastEmptyMatch(a, obj.Object, result, s, flags.unicode).Value())
+		matches.Append(advancePastEmptyMatch(a, obj.Object, result, s, flags.unicode).Value())
 	}
-	if matches == nil {
+	if matches.Len() == 0 {
 		return value.Null()
 	}
-	return es.CreateArrayFromList(a, matches).Value()
+	return es.CreateArrayFromList(a, matches.Slice()).Value()
 }
 
 func (obj *regExpObject) matchDirect(a *es.Agent, s value.String) value.Value {
-	var matches []value.Value
+	var matches es.List[value.Value]
 	if text, ok := s.Latin1(); ok { // Avoids converting Latin-1 text to UTF-16.
 		view := obj.matcher.Latin1()
 		view.Hooks = re7es.Hooks[byte]{
 			re7.OnCheckpoint(a.SafepointFunc()),
-			re7.OnResult(func(p re7.Piece[byte]) { matches = append(matches, s.Sub(p.Start, p.End).Value()) }),
+			re7.OnResult(func(p re7.Piece[byte]) { matches.Append(s.Sub(p.Start, p.End).Value()) }),
 		}
 		view.Match(text)
 	} else {
 		view := obj.matcher.UTF16()
 		view.Hooks = re7es.Hooks[uint16]{
 			re7.OnCheckpoint(a.SafepointFunc()),
-			re7.OnResult(func(p re7.Piece[uint16]) { matches = append(matches, s.Sub(p.Start, p.End).Value()) }),
+			re7.OnResult(func(p re7.Piece[uint16]) { matches.Append(s.Sub(p.Start, p.End).Value()) }),
 		}
 		view.Match(sharedUTF16(s))
 	}
-	if matches == nil {
+	if matches.Len() == 0 {
 		return value.Null()
 	}
-	return es.CreateArrayFromList(a, matches).Value()
+	return es.CreateArrayFromList(a, matches.Slice()).Value()
 }
 
 func (obj regExpPrototype) matchAll(a *es.Agent, args []value.Value) value.Value {
@@ -125,14 +125,14 @@ func (obj regExpPrototype) replace(a *es.Agent, args []value.Value) value.Value 
 	if re, ok := unmodifiedGlobalRegExp(a, obj.Object, flags); ok {
 		return re.replaceDirect(a, s, replace)
 	}
-	var results []*es.Object
+	var results es.List[*es.Object]
 	for {
 		a.Safepoint()
 		result := regExpExec(a, obj.Object, s)
 		if result == nil {
 			break
 		}
-		results = append(results, result)
+		results.Append(result)
 		if !flags.global {
 			break
 		}
@@ -140,7 +140,7 @@ func (obj regExpPrototype) replace(a *es.Agent, args []value.Value) value.Value 
 	}
 	var builder value.Builder
 	next := 0
-	for _, result := range results {
+	for _, result := range results.Slice() {
 		a.Safepoint()
 		match := readMatch(a, result, s)
 		replacement := replace.replacement(a, match)
@@ -325,7 +325,7 @@ func (obj regExpPrototype) split(a *es.Agent, args []value.Value) value.Value {
 		}
 		return es.CreateArrayFromList(a, []value.Value{s.Value()}).Value()
 	}
-	var parts []value.Value
+	var parts es.List[value.Value]
 	lastMatchEnd := 0
 	for searchIndex := 0; searchIndex < s.Len(); {
 		a.Safepoint()
@@ -339,23 +339,23 @@ func (obj regExpPrototype) split(a *es.Agent, args []value.Value) value.Value {
 			searchIndex = int(advanceStringIndex(s, float64(searchIndex), flags.unicode))
 			continue
 		}
-		parts = append(parts, s.Sub(lastMatchEnd, searchIndex).Value())
-		if float64(len(parts)) == limit {
-			return es.CreateArrayFromList(a, parts).Value()
+		parts.Append(s.Sub(lastMatchEnd, searchIndex).Value())
+		if float64(parts.Len()) == limit {
+			return es.CreateArrayFromList(a, parts.Slice()).Value()
 		}
 		lastMatchEnd = matchEnd
 		length := es.LengthOfArrayLike(a, result)
 		for n := float64(1); n < length; n++ {
 			a.Safepoint()
-			parts = append(parts, result.Get(a, value.KeyFromNumber(n), result.Value()))
-			if float64(len(parts)) == limit {
-				return es.CreateArrayFromList(a, parts).Value()
+			parts.Append(result.Get(a, value.KeyFromNumber(n), result.Value()))
+			if float64(parts.Len()) == limit {
+				return es.CreateArrayFromList(a, parts.Slice()).Value()
 			}
 		}
 		searchIndex = lastMatchEnd
 	}
-	parts = append(parts, s.Sub(lastMatchEnd, s.Len()).Value())
-	return es.CreateArrayFromList(a, parts).Value()
+	parts.Append(s.Sub(lastMatchEnd, s.Len()).Value())
+	return es.CreateArrayFromList(a, parts.Slice()).Value()
 }
 
 func (obj *regExpObject) splitDirect(a *es.Agent, s value.String, limit float64) value.Value {
@@ -366,7 +366,7 @@ func (obj *regExpObject) splitDirect(a *es.Agent, s value.String, limit float64)
 	if limit < maxSplitLimit {
 		n = int(limit)
 	}
-	var parts []value.Value
+	var parts es.List[value.Value]
 	if text, ok := s.Latin1(); ok { // Avoids converting Latin-1 text to UTF-16.
 		view := obj.matcher.Latin1()
 		view.Hooks = re7es.Hooks[byte]{
@@ -376,7 +376,7 @@ func (obj *regExpObject) splitDirect(a *es.Agent, s value.String, limit float64)
 				if p.Kind != re7.PieceMissing {
 					part = s.Sub(p.Start, p.End).Value()
 				}
-				parts = append(parts, part)
+				parts.Append(part)
 			}),
 		}
 		view.Split(text, n)
@@ -389,12 +389,12 @@ func (obj *regExpObject) splitDirect(a *es.Agent, s value.String, limit float64)
 				if p.Kind != re7.PieceMissing {
 					part = s.Sub(p.Start, p.End).Value()
 				}
-				parts = append(parts, part)
+				parts.Append(part)
 			}),
 		}
 		view.Split(sharedUTF16(s), n)
 	}
-	return es.CreateArrayFromList(a, parts).Value()
+	return es.CreateArrayFromList(a, parts.Slice()).Value()
 }
 
 // splitterMaking holds a splitter whose object is made only when it is needed. No code of a program sees that step.

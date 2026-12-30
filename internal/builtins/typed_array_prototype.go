@@ -115,15 +115,15 @@ func (ta typedArrayPrototype) fill(a *es.Agent, args []value.Value) value.Value 
 func (ta typedArrayPrototype) filter(a *es.Agent, args []value.Value) value.Value {
 	length := ta.validateTypedArrayBounds(a)
 	callback := ta.callback(a, args, "the callback of %TypedArray%.prototype.filter")
-	var kept []value.Value
+	var kept es.List[value.Value]
 	for k := range length {
 		a.Safepoint()
 		if v := ta.Element(k); es.ToBoolean(ta.callWith(a, callback, es.Argument(args, 1), k, v)) {
-			kept = append(kept, v)
+			kept.Append(v)
 		}
 	}
-	result := ta.typedArraySpeciesCreate(a, value.Number(float64(len(kept))))
-	for n, v := range kept {
+	result := ta.typedArraySpeciesCreate(a, value.Number(float64(kept.Len())))
+	for n, v := range kept.Slice() {
 		a.Safepoint()
 		result.SetElement(a, n, v)
 	}

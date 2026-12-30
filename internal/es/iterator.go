@@ -237,12 +237,18 @@ func CreateIteratorResultObject(a *Agent, v value.Value, done bool) *Object {
 }
 
 func IteratorToList(a *Agent, rec *IteratorRecord) []value.Value {
-	var list []value.Value
+	var list List[value.Value]
+	AppendIteratorValues(a, rec, &list)
+	return list.Slice()
+}
+
+// AppendIteratorValues steps the iterator of rec to its end and appends each value to list.
+func AppendIteratorValues(a *Agent, rec *IteratorRecord, list *List[value.Value]) {
 	for {
 		v, ok := IteratorStepValue(a, rec)
 		if !ok {
-			return list
+			return
 		}
-		list = append(list, v)
+		list.Append(v)
 	}
 }
