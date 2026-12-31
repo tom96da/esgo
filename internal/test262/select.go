@@ -5,6 +5,7 @@ package test262
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"io/fs"
 	"os"
@@ -79,7 +80,8 @@ func findTests(root string, sel *selection) ([]string, error) {
 
 // planCases reads the metadata of each test file and returns its cases with the reason to skip each and the groups
 // each counts under.
-func planCases(root string, paths []string, enabled feature.Set, cat *catalog, engine Engine) ([]*testCase, error) {
+func planCases(ctx context.Context, root string, paths []string, enabled feature.Set, cat *catalog, engine Engine,
+) ([]*testCase, error) {
 	groups := cat.proposalGroups(enabled)
 	host := map[string]bool{}
 	for _, name := range engine.HostFeatures() {
@@ -87,6 +89,9 @@ func planCases(root string, paths []string, enabled feature.Set, cat *catalog, e
 	}
 	cases := make([]*testCase, 0, len(paths))
 	for _, rel := range paths {
+		if ctx.Err() != nil {
+			return nil, context.Cause(ctx) //nolint:wrapcheck // the cause of an interrupt is the whole message
+		}
 		src, err := readTest(root, rel)
 		if err != nil {
 			return nil, err

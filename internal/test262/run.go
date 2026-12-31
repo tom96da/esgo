@@ -35,15 +35,18 @@ const (
 )
 
 // Run selects the cases, runs them in a pool of workers and reports them, until ctx ends. It returns an error when
-// the run cannot go on, and how the run ended otherwise.
+// the run cannot go on, with Interrupted when ctx ended it, and how the run ended otherwise.
 func Run(ctx context.Context, engine Engine, opts *Options) (Outcome, error) {
 	began := time.Now()
 	run, err := newRunSetup(opts)
 	if err != nil {
 		return Unexpected, err
 	}
-	planned, err := plan(engine, run)
+	planned, err := plan(ctx, engine, run)
 	if err != nil {
+		if errors.Is(err, context.Cause(ctx)) {
+			return Interrupted, err
+		}
 		return Unexpected, err
 	}
 	if len(planned.cases) == 0 {
@@ -76,6 +79,9 @@ func Run(ctx context.Context, engine Engine, opts *Options) (Outcome, error) {
 		run.warn(warning)
 	}
 	if err != nil {
+		if s.stopped == interrupted {
+			return Interrupted, err
+		}
 		return Unexpected, err
 	}
 	return s.outcome(), nil
@@ -127,7 +133,7 @@ type planned struct {
 	groups []string
 }
 
-func plan(engine Engine, run *runSetup) (*planned, error) {
+func plan(ctx context.Context, engine Engine, run *runSetup) (*planned, error) {
 	sel, err := newSelection(run.Patterns)
 	if err != nil {
 		return nil, err
@@ -143,7 +149,7 @@ func plan(engine Engine, run *runSetup) (*planned, error) {
 	if err != nil {
 		return nil, err
 	}
-	cases, err := planCases(run.Root, paths, run.features, cat, engine)
+	cases, err := planCases(ctx, run.Root, paths, run.features, cat, engine)
 	if err != nil {
 		return nil, err
 	}

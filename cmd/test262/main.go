@@ -55,6 +55,9 @@ func run(args []string) int {
 	outcome, err := test262.Run(ctx, esgo{}, runner)
 	if err != nil {
 		printError(err)
+		if outcome == test262.Interrupted {
+			return exitInterrupted
+		}
 		return exitError
 	}
 	switch outcome {
