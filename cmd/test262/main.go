@@ -72,11 +72,14 @@ func run(args []string) int {
 
 func completeOptions(runner *test262.Options) (*test262.Options, error) {
 	runner.Stdout, runner.Stderr, runner.Warn = os.Stdout, os.Stderr, warn
-	exe, err := os.Executable()
-	if err != nil {
-		return nil, fmt.Errorf("finding the worker executable: %w", err)
+	if runner.Pool == test262.PoolProcess {
+		exe, err := os.Executable()
+		if err != nil {
+			return nil, fmt.Errorf("finding the worker executable: %w", err)
+		}
+		runner.WorkerCommand, runner.WorkerEnv = []string{exe}, []string{workerEnv + "=1"}
 	}
-	runner.WorkerCommand, runner.WorkerEnv = []string{exe}, []string{workerEnv + "=1"}
+	var err error
 	if runner.CacheFile, err = cacheFile(); err != nil {
 		warn(err)
 	}
