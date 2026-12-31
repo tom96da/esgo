@@ -36,7 +36,7 @@ func run(args []string) int {
 	opts, err := parseOptions(args)
 	if err != nil {
 		printError(err)
-		fmt.Fprintf(os.Stderr, "Run %s --help for the usage.\n", programName())
+		fmt.Fprintln(os.Stderr, "Run test262 --help for the usage.")
 		return exitError
 	}
 	if opts.help {
@@ -64,7 +64,7 @@ func run(args []string) int {
 	case test262.Expected:
 		return exitPass
 	case test262.NoTests:
-		fmt.Fprintf(os.Stderr, "%s: no test matched\n", programName())
+		fmt.Fprintln(os.Stderr, "test262: no test matched")
 		return exitFail
 	case test262.Interrupted:
 		return exitInterrupted
@@ -78,7 +78,7 @@ func completeOptions(runner *test262.Options) (*test262.Options, error) {
 	if runner.Pool == test262.PoolProcess {
 		exe, err := os.Executable()
 		if err != nil {
-			return nil, fmt.Errorf("finding the worker executable: %w", err)
+			return nil, fmt.Errorf("find the worker executable: %w", err)
 		}
 		runner.WorkerCommand, runner.WorkerEnv = []string{exe}, []string{workerEnv + "=1"}
 	}
@@ -104,18 +104,16 @@ func serveWorker() int {
 	return exitPass
 }
 
-func programName() string { return filepath.Base(os.Args[0]) }
+func printError(err error) { fmt.Fprintf(os.Stderr, "test262: %v\n", err) }
 
-func printError(err error) { fmt.Fprintf(os.Stderr, "%s: %v\n", programName(), err) }
-
-func warn(err error) { fmt.Fprintf(os.Stderr, "%s: warning: %v\n", programName(), err) }
+func warn(err error) { fmt.Fprintf(os.Stderr, "test262: warning: %v\n", err) }
 
 // cacheFile is where the record of the last runs is kept as the cache of times and statuses. It is apart for each
 // program, so that runners of different engines do not mix.
 func cacheFile() (string, error) {
 	dir, err := os.UserCacheDir()
 	if err != nil {
-		return "", fmt.Errorf("finding the cache: %w", err)
+		return "", fmt.Errorf("find the cache: %w", err)
 	}
 	program := ""
 	if info, ok := debug.ReadBuildInfo(); ok {
@@ -124,7 +122,7 @@ func cacheFile() (string, error) {
 	if program == "" {
 		exe, err := os.Executable()
 		if err != nil {
-			return "", fmt.Errorf("finding the cache: %w", err)
+			return "", fmt.Errorf("find the cache: %w", err)
 		}
 		program = filepath.Base(exe)
 	}

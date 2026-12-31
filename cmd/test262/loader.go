@@ -89,16 +89,16 @@ func (host *testHost) read(path string) (string, error) {
 	dir := strings.TrimSuffix(host.test.File, filepath.FromSlash(host.test.Path))
 	rel, err := filepath.Rel(dir, path)
 	if err != nil {
-		return "", fmt.Errorf("the module %s: %w", path, err)
+		return "", fmt.Errorf("read the module %s: %w", path, err)
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return "", fmt.Errorf("the test directory: %w", err)
+		return "", fmt.Errorf("open the test directory: %w", err)
 	}
 	defer root.Close()
 	b, err := root.ReadFile(rel)
 	if err != nil {
-		return "", fmt.Errorf("the module %s: %w", rel, err)
+		return "", fmt.Errorf("read the module %s: %w", rel, err)
 	}
 	return string(b), nil
 }

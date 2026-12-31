@@ -103,22 +103,22 @@ func startChild(ctx context.Context, command, env []string, config *workerConfig
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		stop()
-		return nil, fmt.Errorf("starting a worker: %w", err)
+		return nil, fmt.Errorf("start a worker: %w", err)
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		stop()
-		return nil, fmt.Errorf("starting a worker: %w", err)
+		return nil, fmt.Errorf("start a worker: %w", err)
 	}
 	if err := cmd.Start(); err != nil {
 		stop()
-		return nil, fmt.Errorf("starting a worker: %w", err)
+		return nil, fmt.Errorf("start a worker: %w", err)
 	}
 	c.stdin, c.enc = stdin, json.NewEncoder(stdin)
 	go c.read(stdout)
 	if err := c.enc.Encode(config); err != nil {
 		c.close()
-		return nil, fmt.Errorf("configuring a worker: %w", err)
+		return nil, fmt.Errorf("configure a worker: %w", err)
 	}
 	return c, nil
 }

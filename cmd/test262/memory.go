@@ -5,7 +5,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path"
 	"strconv"
@@ -52,7 +51,7 @@ func parseSize(s string) (uint64, error) {
 	i := strings.LastIndexAny(s, "0123456789.") + 1
 	number, err := strconv.ParseFloat(s[:i], 64)
 	if err != nil || number <= 0 {
-		return 0, fmt.Errorf("%w: %q", errNotSize, s)
+		return 0, errNotSize
 	}
 	var share float64
 	switch unit := strings.ToLower(s[i:]); {
@@ -65,7 +64,7 @@ func parseSize(s string) (uint64, error) {
 	default:
 		scale, ok := unitScale(unit)
 		if !ok {
-			return 0, fmt.Errorf("%w: %q", errNotSize, s)
+			return 0, errNotSize
 		}
 		return uint64(number * scale), nil
 	}
@@ -121,8 +120,7 @@ func cgroupMemoryLimit() uint64 {
 		default:
 			continue
 		}
-		limit, err := readNumber(file)
-		if err == nil && limit < cgroup1NoLimit {
+		if limit, ok := readNumber(file); ok && limit < cgroup1NoLimit {
 			return limit
 		}
 	}
@@ -130,21 +128,19 @@ func cgroupMemoryLimit() uint64 {
 }
 
 // readNumber reads a number from a file of the cgroup file system, through a root that keeps the path from leaving it.
-func readNumber(file string) (uint64, error) {
+// It reports whether it could.
+func readNumber(file string) (uint64, bool) {
 	root, err := os.OpenRoot(cgroupRoot)
 	if err != nil {
-		return 0, fmt.Errorf("reading %s: %w", file, err)
+		return 0, false
 	}
 	defer root.Close()
 	b, err := root.ReadFile(strings.TrimPrefix(file, "/"))
 	if err != nil {
-		return 0, fmt.Errorf("reading %s: %w", file, err)
+		return 0, false
 	}
 	n, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("reading %s: %w", file, err)
-	}
-	return n, nil
+	return n, err == nil
 }
 
 // physicalMemory reads the total physical memory on Linux, and returns 0 elsewhere.

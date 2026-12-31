@@ -97,14 +97,14 @@ type runSetup struct {
 func newRunSetup(opts *Options) (*runSetup, error) {
 	root, err := filepath.Abs(opts.Root)
 	if err != nil {
-		return nil, fmt.Errorf("the Test262 checkout: %w", err)
+		return nil, fmt.Errorf("find the Test262 checkout: %w", err)
 	}
 	if info, err := os.Stat(filepath.Join(root, "test")); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("%w: %s", ErrNoCheckout, root)
 	}
 	features, err := feature.Parse(strings.Join(opts.Features, ","))
 	if err != nil {
-		return nil, fmt.Errorf("the proposals: %w", err)
+		return nil, fmt.Errorf("parse the proposals: %w", err)
 	}
 	copied := *opts
 	copied.Root = root
@@ -171,7 +171,7 @@ func readInputs(run *runSetup) (*inputs, error) {
 		}
 	}
 	if run.Compare != "" {
-		if input.earlier, err = readRecord(run.Compare); err != nil {
+		if input.earlier, err = readRecord(run.Compare, "the record"); err != nil {
 			return nil, err
 		}
 	}
@@ -191,7 +191,7 @@ func (input *inputs) write(run *runSetup, s *summary) (error, error) {
 	if run.OutputFile != "" {
 		rec := record{}
 		rec.add(s.results)
-		err = rec.write(run.OutputFile)
+		err = rec.write(run.OutputFile, "the record")
 	}
 	if run.CacheFile != "" {
 		warning = writeCache(run.CacheFile, input.cache, s.results)

@@ -63,17 +63,13 @@ func findTests(root string, sel *selection) ([]string, error) {
 		if entry.IsDir() || filepath.Ext(entry.Name()) != ".js" || strings.Contains(entry.Name(), "_FIXTURE") {
 			return nil
 		}
-		rel, err := filepath.Rel(dir, file)
-		if err != nil {
-			return fmt.Errorf("test file: %w", err)
-		}
-		if rel = filepath.ToSlash(rel); sel.match(rel) {
+		if rel := filepath.ToSlash(strings.TrimPrefix(file, dir+string(filepath.Separator))); sel.match(rel) {
 			paths = append(paths, rel)
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("listing the tests: %w", err)
+		return nil, fmt.Errorf("list the tests: %w", err)
 	}
 	return paths, nil
 }
@@ -124,7 +120,7 @@ func testFile(root, rel string) string { return filepath.Join(root, "test", file
 func readTest(root, rel string) (string, error) {
 	b, err := os.ReadFile(testFile(root, rel))
 	if err != nil {
-		return "", fmt.Errorf("reading a test: %w", err)
+		return "", fmt.Errorf("read a test: %w", err)
 	}
 	return string(b), nil
 }

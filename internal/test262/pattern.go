@@ -32,7 +32,7 @@ func parsePattern(arg string) (*pattern, error) {
 	if strings.ContainsAny(text, "*?{") {
 		glob, err := compileGlob(strings.TrimSuffix(text, "/"))
 		if err != nil {
-			return nil, fmt.Errorf("pattern %q: %w", arg, err)
+			return nil, fmt.Errorf("parse the pattern %q: %w", arg, err)
 		}
 		p.glob = glob
 	}
@@ -84,7 +84,7 @@ func compileGlob(glob string) (*regexp.Regexp, error) {
 	b.WriteString("(?:/.*)?$")
 	re, err := regexp.Compile(b.String())
 	if err != nil {
-		return nil, fmt.Errorf("glob: %w", err)
+		return nil, fmt.Errorf("compile the glob: %w", err)
 	}
 	return re, nil
 }

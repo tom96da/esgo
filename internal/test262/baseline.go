@@ -45,7 +45,7 @@ func readBaseline(file string, creating bool) (*baseline, error) {
 		if creating && errors.Is(err, fs.ErrNotExist) {
 			return b, nil
 		}
-		return nil, fmt.Errorf("reading the baseline: %w", err)
+		return nil, fmt.Errorf("read the baseline: %w", err)
 	}
 	var comments []string
 	n := 0
@@ -142,7 +142,7 @@ func (b *baseline) update(file string, results []*result) error {
 			b.entries[id] = &expectation{statuses: []Status{r.Status}}
 		}
 	}
-	return writeFile(file, b.text())
+	return writeFile(file, b.text(), "the baseline")
 }
 
 func (b *baseline) text() string {

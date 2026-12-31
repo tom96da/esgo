@@ -71,11 +71,11 @@ func ServeWorker(engine Engine, in io.Reader, out io.Writer) error {
 	dec := json.NewDecoder(in)
 	var config workerConfig
 	if err := dec.Decode(&config); err != nil {
-		return fmt.Errorf("reading the configuration: %w", err)
+		return fmt.Errorf("read the configuration: %w", err)
 	}
 	features, err := feature.Parse(strings.Join(config.Features, ","))
 	if err != nil {
-		return fmt.Errorf("the proposals: %w", err)
+		return fmt.Errorf("parse the proposals: %w", err)
 	}
 	responses := &responder{enc: json.NewEncoder(out)}
 	if config.MemoryLimit > 0 {
@@ -95,7 +95,7 @@ func readRequests(dec *json.Decoder, requests chan<- request) error {
 		if err := dec.Decode(&req); errors.Is(err, io.EOF) {
 			return nil
 		} else if err != nil {
-			return fmt.Errorf("reading a request: %w", err)
+			return fmt.Errorf("read a request: %w", err)
 		}
 		requests <- req
 	}
@@ -127,7 +127,7 @@ func (r *responder) send(resp *response) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.enc.Encode(resp); err != nil {
-		return fmt.Errorf("writing a response: %w", err)
+		return fmt.Errorf("write a response: %w", err)
 	}
 	return nil
 }
@@ -207,7 +207,7 @@ func (w *worker) include(name string) (Include, error) {
 	}
 	b, err := os.ReadFile(filepath.Join(w.root, "harness", filepath.FromSlash(name)))
 	if err != nil {
-		return Include{}, fmt.Errorf("reading the harness: %w", err)
+		return Include{}, fmt.Errorf("read the harness: %w", err)
 	}
 	w.harness[name] = string(b)
 	return Include{Name: name, Source: string(b)}, nil

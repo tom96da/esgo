@@ -7,7 +7,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"runtime"
 	"slices"
@@ -20,6 +19,7 @@ import (
 )
 
 var (
+	errNotDefined   = errors.New("option provided but not defined")
 	errMissingValue = errors.New("missing value")
 	errNoEffect     = errors.New("no effect")
 	errNotCount     = errors.New("not a whole number above 0")
@@ -41,6 +41,9 @@ const (
 	poolProcess   = "process"
 	poolGoroutine = "goroutine"
 )
+
+// impliedValue is the value of an option that is given without one. A boolean option reads it as true.
+const impliedValue = "true"
 
 // options are the options of the command line. A memory limit of 0 is none.
 type options struct {
@@ -67,8 +70,7 @@ func parseOptions(args []string) (*options, error) {
 	opts := &options{
 		maxWorkers: runtime.GOMAXPROCS(0), timeout: defaultTimeout, pool: poolProcess, reporter: reporterDefault,
 	}
-	flags := flag.NewFlagSet(programName(), flag.ContinueOnError)
-	flags.SetOutput(io.Discard) // Keeps the flags from printing the error, which is returned.
+	flags := flag.NewFlagSet("test262", flag.ContinueOnError)
 	flags.StringVar(&opts.root, "test262", defaultRoot, "the Test262 checkout in `dir`")
 	flags.Var((*listValue)(&opts.features), "features",
 		"the proposals to enable as `names` separated by commas, and the option may be repeated")
@@ -82,25 +84,28 @@ func parseOptions(args []string) (*options, error) {
 			"the available memory divided by the workers")
 	flags.Var((*sizeValue)(&opts.memoryLimit), "memory-limit",
 		"the memory `size`, such as 1GiB or 50%, at which a running test is stopped")
-	flags.Var((*bailValue)(&opts.bail), "bail", "stop after one unexpected test, or after n given as -bail=n")
+	flags.Var((*bailValue)(&opts.bail), "bail", "stop after one unexpected test, or after n given as --bail=n")
 	flags.StringVar(&opts.baseline, "baseline", "", "the `file` of the tests not expected to pass")
 	flags.BoolVar(&opts.updateBaseline, "update-baseline", false, "rewrite the baseline from this run")
 	flags.StringVar(&opts.outputFile, "output-file", "", "the `file` that the record of results goes to")
 	flags.StringVar(&opts.compare, "compare", "", "an earlier record in `file` to compare with")
 	flags.Var(&choiceValue{&opts.reporter, []string{reporterDefault, reporterJSON}}, "reporter",
 		"the `form` of the report, which is default or json")
-	err := flags.Parse(optionsFirst(flags, args))
+	patterns, err := setOptions(flags, args)
 	if errors.Is(err, flag.ErrHelp) {
-		flags.SetOutput(os.Stdout)
-		fmt.Fprintf(os.Stdout, "Usage: %s [options] [patterns...]\n", programName())
+		var list strings.Builder
+		flags.SetOutput(&list)
 		flags.PrintDefaults()
+		fmt.Fprint(os.Stdout, "Usage: test262 [options] [patterns...]")
+		// The flag package starts the line of each option with one hyphen. The runner's options have two.
+		fmt.Fprint(os.Stdout, strings.ReplaceAll("\n"+list.String(), "\n  -", "\n  --"))
 		opts.help = true
 		return opts, nil
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the error of the flag package names the option
+		return nil, err
 	}
-	opts.patterns = flags.Args()
+	opts.patterns = patterns
 	workerMemoryLimitSet := false
 	flags.Visit(func(f *flag.Flag) { workerMemoryLimitSet = workerMemoryLimitSet || f.Name == "worker-memory-limit" })
 	if err := opts.check(workerMemoryLimitSet); err != nil {
@@ -109,32 +114,41 @@ func parseOptions(args []string) (*options, error) {
 	return opts, nil
 }
 
-// optionsFirst moves the patterns after the options, behind "--", as the flag package stops at the first argument
-// that is not an option. An option that takes a value and has no "=" keeps the next argument as its value.
-func optionsFirst(flags *flag.FlagSet, args []string) []string {
-	var options, patterns []string
+// setOptions sets the options in args and returns the patterns among them. Options may follow patterns. Every argument
+// after "--" is a pattern. An option that takes a value and has no "=" takes the next argument as its value.
+// The errors name each option with the two hyphens of the runner's options.
+func setOptions(flags *flag.FlagSet, args []string) ([]string, error) {
+	var patterns []string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
-			patterns = append(patterns, args[i+1:]...)
-			break
+			return append(patterns, args[i+1:]...), nil
 		}
 		if len(arg) < 2 || arg[0] != '-' {
 			patterns = append(patterns, arg)
 			continue
 		}
-		options = append(options, arg)
-		name, _, inline := strings.Cut(strings.TrimLeft(arg, "-"), "=")
-		if f := flags.Lookup(name); f != nil && !inline && !isBoolFlag(f) {
-			if i+1 == len(args) {
-				// Leaves the missing value for the flag package to report.
-				return options
-			}
+		name, value, inline := strings.Cut(strings.TrimPrefix(arg[1:], "-"), "=")
+		f := flags.Lookup(name)
+		switch {
+		case f == nil && (name == "h" || name == "help"):
+			return nil, flag.ErrHelp
+		case f == nil:
+			return nil, fmt.Errorf("%w: --%s", errNotDefined, name)
+		case inline:
+		case isBoolFlag(f):
+			value = impliedValue
+		case i+1 == len(args):
+			return nil, fmt.Errorf("%w: --%s needs a value", errMissingValue, name)
+		default:
 			i++
-			options = append(options, args[i])
+			value = args[i]
+		}
+		if err := flags.Set(name, value); err != nil {
+			return nil, fmt.Errorf("set --%s to %q: %w", name, value, err)
 		}
 	}
-	return append(append(options, "--"), patterns...)
+	return patterns, nil
 }
 
 // isBoolFlag reports whether an option takes no value of its own, which the flag package tells by this method.
@@ -159,7 +173,7 @@ func (o *options) check(workerMemoryLimitSet bool) error {
 		return fmt.Errorf("%w: --update-baseline needs --baseline", errMissingValue)
 	}
 	if _, err := feature.Parse(strings.Join(o.features, ",")); err != nil {
-		return fmt.Errorf("--features: %w", err)
+		return fmt.Errorf("parse the proposals: %w", err)
 	}
 	return nil
 }
@@ -217,7 +231,7 @@ func (v *bailValue) String() string { return strconv.Itoa(int(*v)) }
 func (*bailValue) IsBoolFlag() bool { return true }
 
 func (v *bailValue) Set(s string) error {
-	if s == "true" {
+	if s == impliedValue {
 		*v = 1
 		return nil
 	}

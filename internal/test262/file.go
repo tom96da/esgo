@@ -11,11 +11,12 @@ import (
 
 const filePerm = 0o644
 
-// writeFile replaces a file with text, so that a reader never sees it half written.
-func writeFile(file, text string) error {
+// writeFile replaces a file with text in one step. A reader never sees the file half written. It names the file in
+// its error by role.
+func writeFile(file, text, role string) error {
 	tmp, err := os.CreateTemp(filepath.Dir(file), filepath.Base(file)+".*")
 	if err != nil {
-		return fmt.Errorf("writing %s: %w", file, err)
+		return fmt.Errorf("write %s: %w", role, err)
 	}
 	// Removes nothing once the file is renamed.
 	defer os.Remove(tmp.Name())
@@ -30,7 +31,7 @@ func writeFile(file, text string) error {
 		err = os.Rename(tmp.Name(), file)
 	}
 	if err != nil {
-		return fmt.Errorf("writing %s: %w", file, err)
+		return fmt.Errorf("write %s: %w", role, err)
 	}
 	return nil
 }

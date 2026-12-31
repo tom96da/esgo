@@ -78,7 +78,7 @@ func (rep *reporter) writeJSON(s *summary) error {
 		file.AssertionResults = append(file.AssertionResults, rep.jsonCase(r))
 	}
 	if err := json.NewEncoder(rep.out).Encode(out); err != nil {
-		return fmt.Errorf("writing the report: %w", err)
+		return fmt.Errorf("write the report: %w", err)
 	}
 	return nil
 }

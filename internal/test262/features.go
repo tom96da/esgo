@@ -37,7 +37,7 @@ func readCatalog(root string) (*catalog, error) {
 	file := filepath.Join(root, "features.txt")
 	b, err := os.ReadFile(file)
 	if err != nil {
-		return nil, fmt.Errorf("reading the features: %w", err)
+		return nil, fmt.Errorf("read the features: %w", err)
 	}
 	c := &catalog{harness: map[string]bool{}, isProposal: map[string]bool{}}
 	section, seen := "", false

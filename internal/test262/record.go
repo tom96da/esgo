@@ -4,7 +4,6 @@
 package test262
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -46,26 +45,24 @@ func milliseconds(d time.Duration) float64 { return float64(d) / float64(time.Mi
 // record holds results by their cases, as the record of results that a run writes.
 type record map[caseID]*result
 
-func readRecord(file string) (record, error) {
+// readRecord names the file in its error by role.
+func readRecord(file, role string) (record, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return nil, fmt.Errorf("reading the record: %w", err)
+		return nil, fmt.Errorf("read %s: %w", role, err)
 	}
 	rec := record{}
-	lines := bufio.NewScanner(bytes.NewReader(data))
-	lines.Buffer(nil, len(data)+1)
-	for n := 1; lines.Scan(); n++ {
-		if len(bytes.TrimSpace(lines.Bytes())) == 0 {
+	n := 0
+	for line := range bytes.Lines(data) {
+		n++
+		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
 		r := &result{}
-		if err := json.Unmarshal(lines.Bytes(), r); err != nil {
-			return nil, fmt.Errorf("reading the record: %s:%d: %w", file, n, err)
+		if err := json.Unmarshal(line, r); err != nil {
+			return nil, fmt.Errorf("read %s: %s:%d: %w", role, file, n, err)
 		}
 		rec[r.id()] = r
-	}
-	if err := lines.Err(); err != nil {
-		return nil, fmt.Errorf("reading the record: %s: %w", file, err)
 	}
 	return rec, nil
 }
@@ -76,7 +73,8 @@ func (rec record) add(results []*result) {
 	}
 }
 
-func (rec record) write(file string) error {
+// write names the file in its error by role.
+func (rec record) write(file, role string) error {
 	results := make([]*result, 0, len(rec))
 	for _, r := range rec {
 		results = append(results, r)
@@ -86,10 +84,10 @@ func (rec record) write(file string) error {
 	enc := json.NewEncoder(&b)
 	for _, r := range results {
 		if err := enc.Encode(r); err != nil {
-			return fmt.Errorf("writing the record: %w", err)
+			return fmt.Errorf("write %s: %w", role, err)
 		}
 	}
-	return writeFile(file, b.String())
+	return writeFile(file, b.String(), role)
 }
 
 func sortResults(results []*result) {
@@ -98,7 +96,7 @@ func sortResults(results []*result) {
 
 // readCache reads the cache of the last runs. A cache that does not exist reads as empty.
 func readCache(file string) (record, error) {
-	rec, err := readRecord(file)
+	rec, err := readRecord(file, "the cache")
 	if errors.Is(err, fs.ErrNotExist) {
 		return record{}, nil
 	}
@@ -109,9 +107,9 @@ func readCache(file string) (record, error) {
 func writeCache(file string, cache record, results []*result) error {
 	cache.add(results)
 	if err := os.MkdirAll(filepath.Dir(file), cacheDirPerm); err != nil {
-		return fmt.Errorf("writing the cache: %w", err)
+		return fmt.Errorf("write the cache: %w", err)
 	}
-	return cache.write(file)
+	return cache.write(file, "the cache")
 }
 
 // change is a case whose status or message differs from an earlier record. Before is nil for a case that the earlier
