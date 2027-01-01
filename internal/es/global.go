@@ -51,7 +51,23 @@ func (r *Realm) SetMutableBinding(a *Agent, name *value.Atom, val value.Value, s
 		b.V = val
 		return
 	}
-	ObjectEnvironmentSetMutableBinding(a, r.globalObject, name, val, strict)
+	o := r.globalObject
+	// Avoids the steps of Set for a writable data property. They change only its value.
+	if i := r.ordinarySlot(name); i >= 0 && o.shape.props[i].attrs&(AttrAccessor|AttrWritable) == AttrWritable {
+		o.slots[i] = val
+		return
+	}
+	ObjectEnvironmentSetMutableBinding(a, o, name, val, strict)
+}
+
+// ordinarySlot returns the slot of name among the own properties of the global object, or -1. For an ordinary object
+// with all its properties installed, the steps of HasProperty, Get and Set reach that slot without running any code.
+func (r *Realm) ordinarySlot(name *value.Atom) int {
+	o := r.globalObject
+	if o.shape.kind != ordinaryKind || o.flags&objectLazy != 0 {
+		return -1
+	}
+	return o.shape.find(name)
 }
 
 // GetBindingValue requires a name that the environment binds.
@@ -62,19 +78,18 @@ func (r *Realm) GetBindingValue(a *Agent, name *value.Atom, strict bool) value.V
 		}
 		return b.V
 	}
-	if r.globalObject.plain() { // Avoids searching twice for most variables.
-		if i := r.globalObject.shape.find(name); i >= 0 {
-			return readStored(a, r.globalObject.slots[i], r.globalObject.shape.props[i].attrs, r.globalObject.Value())
-		}
+	o := r.globalObject
+	if i := r.ordinarySlot(name); i >= 0 { // Avoids searching twice for most variables.
+		return readStored(a, o.slots[i], o.shape.props[i].attrs, o.Value())
 	}
 	k := value.AtomKey(name)
-	if !r.globalObject.HasProperty(a, k) {
+	if !o.HasProperty(a, k) {
 		if strict {
 			ThrowNotDefined(a, k)
 		}
 		return value.Undefined()
 	}
-	return r.globalObject.Get(a, k, r.globalObject.Value())
+	return o.Get(a, k, o.Value())
 }
 
 func (r *Realm) DeleteBinding(a *Agent, name *value.Atom) bool {
