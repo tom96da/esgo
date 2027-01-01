@@ -91,7 +91,12 @@ Setting a memory limit for Go, such as `GOMEMLIMIT`, is left to the program. Dee
 
 ## Platforms
 
-esgo is checked on Linux (amd64), Windows (amd64) and js/wasm in Node.js, with Test262 on each.
+esgo is checked with Test262 on
+
+- Linux (amd64, arm64)
+- macOS (arm64)
+- Windows (amd64)
+- js/wasm in Node.js
 
 ## License
 
