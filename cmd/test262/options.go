@@ -29,6 +29,8 @@ var (
 
 const defaultRoot = "testdata/test262"
 
+const defaultBaseline = "testdata/test262-baseline.txt"
+
 // defaultTimeout is long enough that a case which reaches it is taken for stuck rather than slow.
 const defaultTimeout = 5 * time.Second
 
@@ -85,7 +87,7 @@ func parseOptions(args []string) (*options, error) {
 	flags.Var((*sizeValue)(&opts.memoryLimit), "memory-limit",
 		"the memory `size`, such as 1GiB or 50%, at which a running test is stopped")
 	flags.Var((*bailValue)(&opts.bail), "bail", "stop after one unexpected test, or after n given as --bail=n")
-	flags.StringVar(&opts.baseline, "baseline", "", "the `file` of the tests not expected to pass")
+	flags.StringVar(&opts.baseline, "baseline", defaultBaseline, "the `file` of the tests not expected to pass")
 	flags.BoolVar(&opts.updateBaseline, "update-baseline", false, "rewrite the baseline from this run")
 	flags.StringVar(&opts.outputFile, "output-file", "", "the `file` that the record of results goes to")
 	flags.StringVar(&opts.compare, "compare", "", "an earlier record in `file` to compare with")
