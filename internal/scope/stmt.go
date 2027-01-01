@@ -4,6 +4,7 @@
 package scope
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/tom96da/esgo/internal/syntax"
@@ -19,6 +20,11 @@ func (an *analyzer) stmts(list []syntax.Stmt) {
 }
 
 func (an *analyzer) block(node syntax.Node, list []syntax.Stmt) {
+	// Avoids a scope for a block that declares nothing lexically. Its environment would hold nothing.
+	if !slices.ContainsFunc(list, declaresLexically) { // Avoids collecting the names only to test for them.
+		an.stmts(list)
+		return
+	}
 	s := an.push(KindBlock, node)
 	an.lexicals(list, s, false)
 	an.stmts(list)
@@ -177,8 +183,7 @@ func (an *analyzer) switchStmt(s *syntax.SwitchStmt) {
 	an.pop()
 }
 
-// tryStmt analyzes a try statement. The catch parameter has a scope of its own, and the catch block may not declare
-// its names lexically.
+// tryStmt analyzes a try statement. The catch parameter has a scope of its own.
 func (an *analyzer) tryStmt(s *syntax.TryStmt) {
 	an.block(s.Block, s.Block.List)
 	if s.Catch != nil {
@@ -186,15 +191,7 @@ func (an *analyzer) tryStmt(s *syntax.TryStmt) {
 		if s.Param != nil {
 			an.catchParam(param, s.Param)
 		}
-		body := an.push(KindBlock, s.Catch)
-		an.lexicals(s.Catch.List, body, false)
-		for _, b := range body.Decls {
-			if param.Names[b.Name] != nil {
-				an.failRedeclaration(b.Pos, b.Name)
-			}
-		}
-		an.stmts(s.Catch.List)
-		an.pop()
+		an.catchBlock(param, s.Catch)
 		an.pop()
 	}
 	if s.Finally != nil {
@@ -212,4 +209,22 @@ func (an *analyzer) catchParam(param *Scope, pattern syntax.Node) {
 		}
 	}
 	an.bindingPattern(pattern, BindCatch)
+}
+
+// catchBlock analyzes the Block of a Catch. The Block may not declare the names of the parameter lexically.
+func (an *analyzer) catchBlock(param *Scope, block *syntax.BlockStmt) {
+	// Avoids a scope for a catch block that declares nothing lexically. Its environment would hold nothing.
+	if !slices.ContainsFunc(block.List, declaresLexically) { // Avoids collecting the names only to test for them.
+		an.stmts(block.List)
+		return
+	}
+	body := an.push(KindBlock, block)
+	an.lexicals(block.List, body, false)
+	for _, b := range body.Decls {
+		if param.Names[b.Name] != nil {
+			an.failRedeclaration(b.Pos, b.Name)
+		}
+	}
+	an.stmts(block.List)
+	an.pop()
 }

@@ -52,7 +52,9 @@ func (l *lowerer) resetCompletion(p ir.Pos, out *[]ir.Stmt) {
 func (l *lowerer) stmt(s syntax.Stmt, out *[]ir.Stmt) {
 	switch s := s.(type) {
 	case *syntax.BlockStmt:
-		*out = append(*out, l.scopedBlock(s, s.List))
+		if len(s.List) > 0 { // Avoids IR for { }.
+			*out = append(*out, l.scopedBlock(s, s.List))
+		}
 	case *syntax.VarDecl:
 		l.varDecl(s, out)
 	case *syntax.EmptyStmt:

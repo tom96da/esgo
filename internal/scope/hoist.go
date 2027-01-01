@@ -304,9 +304,12 @@ func isTopFunctionName(body []syntax.Stmt, name string) bool {
 
 // lexicalNamesOf returns the names that the items of a statement list declare lexically, functions included.
 func lexicalNamesOf(list []syntax.Stmt) map[string]bool {
-	names := map[string]bool{}
+	var names map[string]bool // Avoids a map for a list that declares nothing lexically.
 	for _, s := range list {
 		for _, id := range lexicalIdentifiersOf(s) {
+			if names == nil {
+				names = map[string]bool{}
+			}
 			names[id.Name] = true
 		}
 	}
@@ -338,4 +341,21 @@ func lexicalIdentifiersOf(s syntax.Stmt) []*syntax.Identifier {
 		return lexicalIdentifiersOf(s.Decl)
 	}
 	return nil
+}
+
+// declaresLexically reports whether one item of a statement list declares lexically, functions included.
+func declaresLexically(s syntax.Stmt) bool {
+	switch s := s.(type) {
+	case *syntax.VarDecl:
+		return s.Kind != syntax.DeclVar
+	case *syntax.LabelledStmt:
+		return declaresLexically(s.Body)
+	case *syntax.Function:
+		return s.Name != nil
+	case *syntax.Class:
+		return s.Name != nil
+	case *syntax.ExportDecl:
+		return declaresLexically(s.Decl)
+	}
+	return false
 }
