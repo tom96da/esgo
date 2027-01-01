@@ -134,7 +134,7 @@ func (h *hoister) forStmt(s syntax.Stmt, inBlock bool) {
 
 // forHead hoists the var declaration of a for head, and returns the names that a lexical one declares.
 func (h *hoister) forHead(decl *syntax.VarDecl) map[string]bool {
-	names := map[string]bool{}
+	var names map[string]bool // Avoids a map for a head that declares nothing lexically.
 	if decl == nil {
 		return names
 	}
@@ -144,6 +144,9 @@ func (h *hoister) forHead(decl *syntax.VarDecl) map[string]bool {
 	}
 	for _, declarator := range decl.List {
 		for _, id := range syntax.BoundNames(nil, declarator.Target) {
+			if names == nil {
+				names = map[string]bool{}
+			}
 			names[id.Name] = true
 		}
 	}
@@ -173,9 +176,12 @@ func (h *hoister) tryStmt(s *syntax.TryStmt) {
 	if s.Catch != nil {
 		// A catch parameter that is one name does not keep a function from being declared as a var, and a pattern does
 		// (B.3.2, B.3.4).
-		params := map[string]bool{}
+		var params map[string]bool // Avoids a map for a catch clause without a pattern.
 		if _, simple := s.Param.(*syntax.Identifier); !simple && s.Param != nil {
 			for _, id := range syntax.BoundNames(nil, s.Param) {
+				if params == nil {
+					params = map[string]bool{}
+				}
 				params[id.Name] = true
 			}
 		}
